@@ -1,0 +1,64 @@
+import type { Session } from '@supabase/supabase-js'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { supabase } from '../../lib/supabase'
+import type { Profilo } from '../../types/database'
+import { AuthContext, type StatoAuth } from './contesto'
+
+/** Tiene traccia di chi è collegato e del suo profilo */
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient()
+  const [sessione, setSessione] = useState<Session | null>(null)
+  const [caricamento, setCaricamento] = useState(true)
+
+  useEffect(() => {
+    // Sessione salvata sul telefono (funziona anche offline)
+    supabase.auth.getSession().then(({ data }) => {
+      setSessione(data.session)
+      setCaricamento(false)
+    })
+
+    // Login, logout, rinnovo automatico della sessione
+    const { data } = supabase.auth.onAuthStateChange((_evento, nuovaSessione) => {
+      setSessione(nuovaSessione)
+      setCaricamento(false)
+    })
+    return () => data.subscription.unsubscribe()
+  }, [])
+
+  const idUtente = sessione?.user.id
+
+  // Il profilo è visibile solo agli utenti ATTIVI (regola nel database):
+  // se torna vuoto, l'account è stato disattivato.
+  const queryProfilo = useQuery({
+    queryKey: ['profilo', idUtente],
+    enabled: Boolean(idUtente),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('profili')
+        .select('id, nome, ruolo, attivo, created_at')
+        .eq('id', idUtente!)
+        .maybeSingle()
+      if (error) throw error
+      return data as Profilo | null
+    },
+  })
+
+  const esci = useCallback(async () => {
+    await supabase.auth.signOut()
+    queryClient.clear() // nessun dato resta in memoria dopo l'uscita
+  }, [queryClient])
+
+  const valore = useMemo<StatoAuth>(
+    () => ({
+      caricamento,
+      sessione,
+      profilo: queryProfilo.data ?? null,
+      accountDisattivato: queryProfilo.isSuccess && queryProfilo.data === null,
+      esci,
+    }),
+    [caricamento, sessione, queryProfilo.data, queryProfilo.isSuccess, esci],
+  )
+
+  return <AuthContext value={valore}>{children}</AuthContext>
+}

@@ -1,0 +1,104 @@
+@import "tailwindcss";
+
+/* =====================================================================
+   COLORI DELL'APP
+   Cambiano con il tema: <html data-tema="scuro"> (predefinito) o "chiaro".
+   Nei componenti si usano come classi Tailwind: bg-sfondo, text-testo,
+   border-bordo, bg-primario, text-disponibile, bg-guasto/15, ecc.
+   ===================================================================== */
+:root,
+[data-tema="scuro"] {
+  color-scheme: dark;
+  --c-sfondo: #0b0f14;
+  --c-superficie: #131a22;
+  --c-superficie-2: #1b2430;
+  --c-bordo: #263241;
+  --c-testo: #e6edf3;
+  --c-testo-tenue: #8b9bb0;
+  --c-primario: #8b5cf6;
+  --c-primario-forte: #7c3aed;
+  --c-su-primario: #ffffff;
+
+  /* Colori di stato: uguali in tutta l'app */
+  --c-disponibile: #22c55e; /* verde */
+  --c-impegnato: #3b82f6;   /* blu */
+  --c-fuori: #f97316;       /* arancione */
+  --c-guasto: #ef4444;      /* rosso: guasto, ritardo, perso */
+  --c-dismesso: #8b95a3;    /* grigio */
+}
+
+[data-tema="chiaro"] {
+  color-scheme: light;
+  --c-sfondo: #f2f4f7;
+  --c-superficie: #ffffff;
+  --c-superficie-2: #eceff3;
+  --c-bordo: #d5dbe3;
+  --c-testo: #0f172a;
+  --c-testo-tenue: #556479;
+  --c-primario: #7c3aed;
+  --c-primario-forte: #6d28d9;
+  --c-su-primario: #ffffff;
+
+  --c-disponibile: #15803d;
+  --c-impegnato: #1d4ed8;
+  --c-fuori: #c2410c;
+  --c-guasto: #dc2626;
+  --c-dismesso: #6b7280;
+}
+
+@theme inline {
+  --color-sfondo: var(--c-sfondo);
+  --color-superficie: var(--c-superficie);
+  --color-superficie-2: var(--c-superficie-2);
+  --color-bordo: var(--c-bordo);
+  --color-testo: var(--c-testo);
+  --color-testo-tenue: var(--c-testo-tenue);
+  --color-primario: var(--c-primario);
+  --color-primario-forte: var(--c-primario-forte);
+  --color-su-primario: var(--c-su-primario);
+  --color-disponibile: var(--c-disponibile);
+  --color-impegnato: var(--c-impegnato);
+  --color-fuori: var(--c-fuori);
+  --color-guasto: var(--c-guasto);
+  --color-dismesso: var(--c-dismesso);
+
+  --font-sans: system-ui, -apple-system, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* Margini di sicurezza per notch, isola dinamica e barra Home dell'iPhone */
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--c-sfondo);
+    color: var(--c-testo);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    min-height: 100dvh;
+    /* Niente "rimbalzo" che ricarica la pagina quando si scorre in cima */
+    overscroll-behavior-y: none;
+  }
+
+  /* Su iPhone i campi sotto i 16px fanno zoomare la pagina: li evitiamo */
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  button,
+  a {
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: manipulation;
+  }
+}
