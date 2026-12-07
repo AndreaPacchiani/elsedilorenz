@@ -6,11 +6,55 @@ import { createClient } from '@supabase/supabase-js'
  * - in locale dal file .env
  * - su Netlify da "Site configuration → Environment variables"
  */
-const url = import.meta.env.VITE_SUPABASE_URL?.trim()
-const chiave = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim()
 
-/** false = mancano le variabili: l'app mostra una pagina con le istruzioni */
-export const supabaseConfigurato = Boolean(url && chiave)
+/** Ripulisce un valore incollato: spazi e virgolette in più */
+function pulisci(valore?: string): string | undefined {
+  const v = valore?.trim().replace(/^["']+|["']+$/g, '').trim()
+  return v || undefined
+}
+
+/** Tiene solo "https://xxxx.supabase.co", anche se è stato incollato un indirizzo più lungo */
+function soloOrigine(valore?: string): string | undefined {
+  if (!valore) return undefined
+  try {
+    return new URL(/^https?:\/\//.test(valore) ? valore : `https://${valore}`).origin
+  } catch {
+    return undefined
+  }
+}
+
+/** true se è stata inserita per errore la chiave SEGRETA (non deve mai stare nell'app) */
+function eChiaveSegreta(chiave?: string): boolean {
+  if (!chiave) return false
+  if (chiave.startsWith('sb_secret_')) return true
+  // vecchio formato: una JWT con ruolo "service_role"
+  try {
+    const parti = chiave.split('.')
+    if (parti.length !== 3) return false
+    const dati = JSON.parse(atob(parti[1].replace(/-/g, '+').replace(/_/g, '/')))
+    return dati?.role === 'service_role'
+  } catch {
+    return false
+  }
+}
+
+const url = soloOrigine(pulisci(import.meta.env.VITE_SUPABASE_URL))
+const chiave = pulisci(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY)
+
+/** Variabili mancanti o non valide (vuoto = tutto a posto) */
+export const variabiliMancanti: string[] = [
+  ...(url ? [] : ['VITE_SUPABASE_URL']),
+  ...(chiave ? [] : ['VITE_SUPABASE_PUBLISHABLE_KEY']),
+]
+
+/** È stata messa la chiave segreta al posto di quella pubblica */
+export const chiaveSegretaInserita = eChiaveSegreta(chiave)
+
+/** false = configurazione da sistemare: l'app mostra una pagina con le istruzioni */
+export const supabaseConfigurato = variabiliMancanti.length === 0 && !chiaveSegretaInserita
+
+/** Server a cui è collegata l'app (es. "abcd1234.supabase.co"), utile per i controlli */
+export const hostSupabase = url ? new URL(url).host : null
 
 export const supabase = createClient(
   url || 'https://configurazione-mancante.invalid',

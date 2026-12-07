@@ -5,6 +5,15 @@ import { supabase } from '../../lib/supabase'
 import type { Profilo } from '../../types/database'
 import { AuthContext, type StatoAuth } from './contesto'
 
+/** Testo leggibile di un errore di Supabase (che non è sempre un Error) */
+function descriviErrore(errore: unknown): string {
+  if (errore && typeof errore === 'object') {
+    const e = errore as { code?: string; message?: string }
+    return [e.code, e.message].filter(Boolean).join(' ') || 'Errore sconosciuto'
+  }
+  return String(errore)
+}
+
 /** Tiene traccia di chi è collegato e del suo profilo */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
@@ -55,9 +64,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sessione,
       profilo: queryProfilo.data ?? null,
       accountDisattivato: queryProfilo.isSuccess && queryProfilo.data === null,
+      erroreProfilo: queryProfilo.error ? descriviErrore(queryProfilo.error) : null,
+      riprovaProfilo: () => void queryProfilo.refetch(),
       esci,
     }),
-    [caricamento, sessione, queryProfilo.data, queryProfilo.isSuccess, esci],
+    [caricamento, sessione, queryProfilo, esci],
   )
 
   return <AuthContext value={valore}>{children}</AuthContext>

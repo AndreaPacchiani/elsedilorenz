@@ -4,17 +4,22 @@ import { Navigate, useLocation, useNavigate } from 'react-router'
 import { Campo } from '../../components/ui/Campo'
 import { Pulsante } from '../../components/ui/Pulsante'
 import { useOnline } from '../../lib/online'
-import { supabase } from '../../lib/supabase'
+import { hostSupabase, supabase } from '../../lib/supabase'
 import { useAuth } from './useAuth'
 
 /** Traduce gli errori di Supabase in messaggi comprensibili */
 function messaggioErrore(messaggio: string): string {
   const m = messaggio.toLowerCase()
   if (m.includes('invalid login credentials')) return 'Email o password non corretti.'
-  if (m.includes('email not confirmed')) return 'Email non confermata: chiedi al titolare di confermare il tuo utente.'
-  if (m.includes('fetch') || m.includes('network')) return 'Impossibile collegarsi: controlla la connessione.'
+  if (m.includes('email not confirmed')) return 'Email non confermata: il tuo utente va confermato in Supabase (Authentication → Users).'
+  if (m.includes('secret api key')) return 'Su Netlify è stata messa la chiave segreta: va usata la Publishable key.'
+  if (m.includes('api key') || m.includes('apikey') || m.includes('invalid jwt'))
+    return 'La chiave di Supabase non è valida: ricontrolla VITE_SUPABASE_PUBLISHABLE_KEY su Netlify e rifai il deploy.'
+  if (m.includes('fetch') || m.includes('network') || m.includes('load failed'))
+    return 'Impossibile raggiungere Supabase: controlla la connessione e l\'indirizzo VITE_SUPABASE_URL su Netlify.'
   if (m.includes('rate limit') || m.includes('too many')) return 'Troppi tentativi. Aspetta qualche minuto e riprova.'
-  return 'Accesso non riuscito. Riprova.'
+  if (m.includes('database error')) return 'Errore del database: controlla di aver eseguito lo script SQL (README, punto 2.2).'
+  return 'Accesso non riuscito.'
 }
 
 /** Pagina di accesso: solo email e password, nessuna registrazione */
@@ -27,7 +32,7 @@ export function Accesso() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [mostraPassword, setMostraPassword] = useState(false)
-  const [errore, setErrore] = useState<string | null>(null)
+  const [errore, setErrore] = useState<{ testo: string; dettaglio: string } | null>(null)
   const [invio, setInvio] = useState(false)
 
   // Pagina da cui si era arrivati (per tornarci dopo il login)
@@ -39,14 +44,21 @@ export function Accesso() {
     e.preventDefault()
     setErrore(null)
     setInvio(true)
-    const { error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password,
-    })
-    setInvio(false)
-    if (error) {
-      setErrore(messaggioErrore(error.message))
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      })
+      if (error) {
+        setErrore({ testo: messaggioErrore(error.message), dettaglio: `${error.status ?? ''} ${error.message}`.trim() })
+        return
+      }
+    } catch (e) {
+      const testo = e instanceof Error ? e.message : String(e)
+      setErrore({ testo: messaggioErrore(testo), dettaglio: testo })
       return
+    } finally {
+      setInvio(false)
     }
     naviga(destinazione, { replace: true })
   }
@@ -93,9 +105,11 @@ export function Accesso() {
           />
 
           {errore && (
-            <p role="alert" className="rounded-xl border border-guasto/40 bg-guasto/10 px-4 py-3 text-sm text-guasto">
-              {errore}
-            </p>
+            <div role="alert" className="rounded-xl border border-guasto/40 bg-guasto/10 px-4 py-3 text-sm text-guasto">
+              <p>{errore.testo}</p>
+              {/* Testo originale dell'errore: utile da mandare a chi fa assistenza */}
+              <p className="mt-1 break-all font-mono text-xs opacity-75">Dettaglio: {errore.dettaglio}</p>
+            </div>
           )}
           {!online && (
             <p className="rounded-xl border border-fuori/40 bg-fuori/10 px-4 py-3 text-sm text-fuori">
@@ -117,6 +131,9 @@ export function Accesso() {
 
         <p className="mt-8 text-center text-sm text-testo-tenue">
           Non hai un account? Gli utenti li crea il titolare.
+        </p>
+        <p className="mt-3 text-center font-mono text-xs text-testo-tenue/70">
+          Server: {hostSupabase} · v{__VERSIONE_APP__}
         </p>
       </div>
     </div>

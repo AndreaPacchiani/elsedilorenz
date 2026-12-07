@@ -10,6 +10,9 @@ export type StatoAuth = {
   profilo: Profilo | null
   /** true se il database dice che il profilo non è attivo (o non esiste) */
   accountDisattivato: boolean
+  /** Errore nel leggere il profilo (es. database non preparato). null se tutto ok */
+  erroreProfilo: string | null
+  riprovaProfilo: () => void
   esci: () => Promise<void>
 }
 
