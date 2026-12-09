@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
-const SFONDO = '#0b0f14'
+const SFONDO = '#000000'
 
 export default defineConfig({
   // Versione e data di build, mostrate in Impostazioni (per capire se hai l'ultima versione)
@@ -12,9 +12,20 @@ export default defineConfig({
     __DATA_BUILD__: JSON.stringify(new Date().toISOString()),
   },
   build: {
-    // React + Supabase + router pesano ~600 KB (≈180 KB compressi): normale
-    // per questa app, e dopo il primo avvio restano salvati sul telefono.
-    chunkSizeWarningLimit: 1000,
+    // Le librerie usate all'avvio (React, router, Supabase, dati, GSAP)
+    // stanno in file a sé: cambiano di rado, quindi dopo un aggiornamento
+    // dell'app il telefono riscarica solo il codice dell'app.
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler|react-router)[\\/]/, priority: 3 },
+            { name: 'supabase', test: /node_modules[\\/](@supabase|iceberg-js|tslib)[\\/]/, priority: 2 },
+            { name: 'librerie', test: /node_modules[\\/](@tanstack|gsap|@gsap|sonner|idb-keyval)[\\/]/, priority: 1 },
+          ],
+        },
+      },
+    },
   },
   plugins: [
     react(),
@@ -45,11 +56,30 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // Guscio dell'app salvato sul telefono: si apre anche senza rete
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff2}'],
+        // Guscio dell'app salvato sul telefono: si apre anche senza rete.
+        // "wasm" = il lettore di codici dello scanner (funziona offline)
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff2,wasm}'],
         globIgnores: ['splash/**'], // le schermate di avvio iOS le gestisce iOS
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         navigateFallback: '/index.html',
         cleanupOutdatedCaches: true,
+        runtimeCaching: [
+          {
+            // Foto degli articoli (Thomann e Supabase): salvate al primo
+            // caricamento, poi visibili anche offline. I link firmati di
+            // Supabase cambiano il "?token=..." ogni ora: si ignora nel confronto.
+            urlPattern: ({ request, url }) =>
+              request.destination === 'image' &&
+              (url.hostname.endsWith('static-thomann.de') || url.hostname.endsWith('.supabase.co')),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'foto-articoli',
+              matchOptions: { ignoreSearch: true },
+              expiration: { maxEntries: 800, maxAgeSeconds: 60 * 60 * 24 * 60 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+        ],
       },
     }),
   ],

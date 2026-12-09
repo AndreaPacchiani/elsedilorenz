@@ -1,13 +1,14 @@
-import { LoaderCircle } from 'lucide-react'
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { Attivita } from './Caricamento'
 
 type Variante = 'primario' | 'secondario' | 'pericolo' | 'fantasma'
 
+// Stili dei pulsanti di iOS: pieno, grigio con testo colorato, rosso tenue, solo testo
 const CLASSI_VARIANTE: Record<Variante, string> = {
-  primario: 'bg-primario text-su-primario active:bg-primario-forte',
-  secondario: 'bg-superficie-2 text-testo border border-bordo active:brightness-110',
-  pericolo: 'bg-guasto/15 text-guasto border border-guasto/40 active:bg-guasto/25',
-  fantasma: 'bg-transparent text-testo active:bg-superficie-2',
+  primario: 'bg-primario-pieno text-su-primario shadow-sm shadow-primario/25 active:bg-primario-forte',
+  secondario: 'bg-testo/[0.08] text-primario active:bg-testo/[0.14]',
+  pericolo: 'bg-guasto/12 text-guasto active:bg-guasto/22',
+  fantasma: 'bg-transparent text-primario active:bg-testo/[0.06]',
 }
 
 type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -21,7 +22,11 @@ type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
   pieno?: boolean
 }
 
-/** Pulsante con area di tocco ampia (almeno 48px), usabile anche con i guanti */
+/**
+ * Pulsante a capsula, come su iOS, con area di tocco ampia (almeno 48px,
+ * usabile anche con i guanti). Al tocco si rimpicciolisce con una molla
+ * (animazione GSAP comune a tutta l'app, vedi lib/animazioni.ts).
+ */
 export function Pulsante({
   variante = 'primario',
   grande = false,
@@ -38,18 +43,18 @@ export function Pulsante({
     <button
       type={type}
       disabled={disabled || caricamento}
+      data-tocco
       className={[
-        'inline-flex items-center justify-center gap-2 rounded-2xl px-5 font-semibold',
-        'transition active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50',
-        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primario',
-        grande ? 'min-h-14 text-lg' : 'min-h-12 text-base',
+        'inline-flex items-center justify-center gap-2 rounded-full px-5 font-semibold tracking-[-0.01em]',
+        'disabled:pointer-events-none disabled:opacity-40',
+        grande ? 'min-h-14 text-[17px]' : 'min-h-12 text-[16px]',
         pieno ? 'w-full' : '',
         CLASSI_VARIANTE[variante],
         className,
       ].join(' ')}
       {...resto}
     >
-      {caricamento ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : icona}
+      {caricamento ? <Attivita className="text-xl" /> : icona}
       {children}
     </button>
   )

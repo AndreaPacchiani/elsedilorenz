@@ -8,17 +8,25 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
 | Step | Contenuto | Stato |
 |---|---|---|
 | 1 | Setup, login, PWA installabile, tab bar, tema scuro/chiaro | ✅ |
-| 2 | Inventario: articoli, pezzi, foto, ricerca, QR, scanner, cache offline | |
-| 3 | Clienti/fornitori + lavori (senza controllo disponibilità) | |
-| 4 | Disponibilità per date con avvisi (rosso = conflitto sui confermati, arancione = solo con le opzioni) | |
-| 5 | Manutenzione (lista "Da riparare", apertura/chiusura interventi) | |
-| 6 | Uscita e rientro (scansione continua, rientro parziale, mancanti, aggiornamento in tempo reale) | |
-| 7 | Sub-noleggi | |
-| 8 | Dashboard | |
-| 9 | Rifiniture, README completo | |
+| 2 | Inventario: articoli, pezzi, foto, ricerca, QR, scanner, cache offline | ✅ |
+| 3 | Clienti/fornitori, lavori con materiale (senza controllo disponibilità), preventivi PDF, statistiche | ✅ |
+| 4 | Disponibilità per date con avvisi (rosso = conflitto sui confermati, arancione = solo con le opzioni) | ✅ |
+| 5 | Manutenzione (lista "Da riparare", apertura/chiusura interventi) | ✅ |
+| 6 | Uscita e rientro (scansione continua, rientro parziale, mancanti, aggiornamento in tempo reale) | ✅ |
+| 7 | Sub-noleggi (fornitore, lavoro, materiale a catalogo o libero, costo e margine) | ✅ |
+| 8 | Dashboard (oggi e domani, ritardi, mancanti, conflitti, materiale fuori, riparazioni, opzioni, preventivi, sub-noleggi) | ✅ |
+| 9 | Rifiniture: pagine separate, elenchi senza limite di 1000 righe, accessibilità, README con il manuale | ✅ |
 
-**Fase 2 (non ora):** kit, etichette QR stampabili, packing list PDF,
-preventivi, calendario, export CSV/backup, ruoli admin/tecnico.
+**Fase 2 (non ora):**
+- **kit**: gruppi di articoli che si aggiungono al lavoro in un colpo
+  (es. «Impianto piccolo»), con la disponibilità controllata pezzo per pezzo;
+- **etichette QR stampabili in serie** (foglio A4 di etichette, per
+  categoria o per articolo), oltre a quella singola che c'è già;
+- **packing list PDF** del lavoro, da stampare per il furgone;
+- **calendario** dei lavori (mese e settimana);
+- **export CSV e backup** (il piano gratuito di Supabase non fa backup);
+- **ruoli admin/tecnico**: oggi tutti gli utenti attivi possono tutto;
+  il campo `ruolo` c'è già nel database.
 
 ## Decisioni prese
 
@@ -40,13 +48,27 @@ preventivi, calendario, export CSV/backup, ruoli admin/tecnico.
 - **Clienti e fornitori in un'unica tabella** (`anagrafiche`) con due flag.
 - **Stati e quantità cambiano solo tramite funzioni del database** (permessi
   per colonna), che scrivono sempre nello storico `movimenti` (sola lettura).
+- **Foto degli articoli**: `articoli.foto_path` contiene o un percorso nel bucket
+  privato `foto` (foto scattata o dalla galleria, ridotta a max 1600 px JPEG
+  sul telefono prima del caricamento) oppure un link `https://` a una foto
+  ufficiale online. Le foto del bucket si mostrano con link firmati di 1 ora.
+  Le foto ufficiali sono dei produttori: vanno bene per uso interno, non
+  per materiale pubblicato (preventivi, sito) senza permesso.
 - **Archiviazione invece di eliminazione**: il database impedisce di eliminare
   ciò che ha una storia.
 - **Utenti**: `profili.attivo = false` blocca subito un utente; `ruolo` è già
   presente per la fase 2.
-- **Offline**: sola lettura. Il guscio dell'app è in cache (service worker);
-  dallo step 2 i dati verranno salvati sul telefono (TanStack Query + IndexedDB).
-  La ricerca nell'inventario avviene sul telefono (istantanea, anche offline).
+- **Offline**: sola lettura. Il guscio dell'app e il lettore dello scanner
+  (`.wasm`) sono in cache (service worker). I dati letti (inventario,
+  categorie, ubicazioni, profilo, link delle foto) restano salvati sul
+  telefono in IndexedDB per 7 giorni (TanStack Query persist) e vengono
+  cancellati all'uscita. Le foto di Thomann e Supabase sono salvate dal
+  service worker (CacheFirst, `ignoreSearch` per i link firmati). Le schede
+  si aprono subito usando i dati dell'elenco già in memoria.
+- **Scanner**: lettore nativo del browser se c'è (Android), altrimenti
+  ZXing WebAssembly (iPhone), con il file `.wasm` incluso nell'app. Riconosce
+  codice pezzo, codice articolo e numero di serie (prima nei dati in memoria,
+  poi nel database). La fotocamera richiede https (o localhost).
 - **Aggiornamenti dell'app**: `registerType: 'prompt'`: l'app chiede prima di
   aggiornarsi, così non si ricarica a metà di un carico.
 - **Tab bar**: Dashboard · Inventario · [Scansiona al centro] · Lavori · Altro.
@@ -54,11 +76,241 @@ preventivi, calendario, export CSV/backup, ruoli admin/tecnico.
   arancione fuori, rosso guasto/ritardo/perso, grigio dismesso. Colore
   principale dell'interfaccia: viola (non usato dagli stati). Definiti in
   `src/index.css` e `src/lib/stati.ts`.
+- **Grafica in stile Apple** (richiesta del 09/12/2026): colori di sistema di
+  iOS (in tema chiaro le varianti "accessibili", leggibili su fondo chiaro),
+  sfondo nero / grigio raggruppato, schede senza bordo, carattere San
+  Francisco (`-apple-system`), pulsanti a capsula, campi grigi senza bordo,
+  separatori delle liste che partono dal testo (`lista-ios`), titoli dei
+  gruppi `titolo-gruppo`. Barra in basso e barre fisse sono capsule di
+  «vetro» (`vetro`: sfocatura, bordo sottile, riflesso), come in iOS 26.
+  Titoli grandi che si riducono nella barra scorrendo, notifiche di vetro,
+  fogli che salgono dal basso (`components/ui/Foglio.tsx`).
+- **Animazioni con GSAP** (`gsap` + `@gsap/react`, tutto in
+  `src/lib/animazioni.ts`): curve «ios» (quella dei fogli di UIKit) e
+  «ios-molla». Usate per: ingresso delle pagine (da destra andando avanti, da
+  sinistra tornando, dissolvenza tra le voci della barra; poi i blocchi in
+  sequenza), titolo grande ↔ barra (ScrollTrigger), pillola che scorre nella
+  barra in basso e nei filtri, pressione dei pulsanti con molla (un solo
+  ascoltatore per tutta l'app), fogli trascinabili (Draggable), esito della
+  scansione (molla se va bene, scossa se c'è un problema), barra di
+  avanzamento di carico e rientro, barre delle statistiche, accesso (scossa
+  con le credenziali sbagliate). Con «Riduci movimento» attivo sul telefono le
+  animazioni diventano quasi istantanee. Gli elementi `fixed` non vengono mai
+  spostati con transform durante le transizioni (li trascinerebbe).
+- **Pagine caricate quando servono** (`lazy` nel router, step 9): **tutte**
+  le pagine dopo il login sono pezzi a sé; quelle delle schede in basso
+  (`src/app/pagine.ts`) si scaricano subito dopo l'avvio, quando il
+  telefono è libero, così cambiare scheda resta immediato. Le librerie usate
+  all'avvio stanno in tre file separati (`react`, `supabase`, `librerie`:
+  dati, GSAP, notifiche) che cambiano di rado: dopo un aggiornamento si
+  riscarica solo il codice dell'app (~45 KB). Il service worker salva tutto
+  per l'uso offline.
+- **Elenchi senza limite** (step 9): Supabase restituisce al massimo 1000
+  righe per richiesta; inventario, lavori, rubrica, sub-noleggi,
+  riparazioni, lavori di un articolo, pezzi di un lavoro e statistiche si
+  leggono a blocchi da 1000 (`lib/paginazione.ts`, ordine stabile con `id`
+  in fondo). Restano con un limite solo le liste che non possono crescere
+  tanto (fornitori, mancanti, righe di un lavoro).
+- **Contrasto** (step 9): tutti i testi almeno 4,5:1 nei due temi. In tema
+  scuro il viola dei testi è più chiaro (`#b583f0`), i pulsanti pieni usano
+  `primario-pieno` (`#8e44d1`, testo bianco 5,4:1); blu e rosso sono le
+  varianti accessibili di Apple (`#409cff`, `#ff6961`); i badge hanno il
+  fondo al 10%. Le icone bianche su cerchi colorati sono decorative (il
+  testo accanto dice la stessa cosa). I grafici sono gruppi di pulsanti con
+  `aria-pressed` e hanno sempre la tabella.
+- **Preventivi** (anticipati dalla fase 2 su richiesta): nascono dal materiale
+  del lavoro con i prezzi di listino (`prezzo_giorno_eur`), poi si correggono:
+  prezzo per riga, sconto % oppure **il mio prezzo finale** (imponibile scritto
+  a mano, che sostituisce il calcolo; nel PDF compare come "Sconto riservato").
+  Niente righe libere né costi interni/margine. Numerazione per anno (12/2026)
+  assegnata dal database.
+- **Più giorni = coefficienti**: tabella modificabile in Altro → Dati azienda
+  (1 g = 1, 2 g = 1,5 … 7 g = 3,25; oltre: +0,25 al giorno). Giorni di
+  noleggio = giorni di calendario tra uscita e rientro (esce venerdì, rientra
+  lunedì = 3). Il coefficiente si può cambiare a mano nel singolo preventivo.
+- **Conti uguali ovunque**: `src/features/preventivi/calcolo.ts` (editor, PDF,
+  statistiche). importo = q.tà × €/giorno × coefficiente; imponibile = prezzo
+  finale se c'è, altrimenti listino − sconto %; IVA dalle impostazioni (22%).
+- **PDF intestato** creato sul telefono con `pdf-lib` (caricato solo quando
+  serve): logo e dati azienda, cliente, evento, righe, totali, condizioni, IBAN,
+  spazio per la firma. Si scarica o si condivide (WhatsApp, mail) dal menu del
+  telefono; da computer anche "Stampa".
+- **Stati dei lavori a mano**: opzione ↔ confermato, annullato, chiuso, riapri
+  (funzione `cambia_stato_lavoro`). "Fuori" e "rientrato" li impostano uscita
+  e rientro (step 6). I lavori non si eliminano: si annullano.
+- **Statistiche** calcolate sul telefono: contano i lavori confermati o svolti;
+  fatturato = imponibile dei preventivi accettati, nel mese di uscita del
+  lavoro. Utilizzo = pezzi × giorni fuori ÷ (pezzi posseduti × giorni del
+  periodo). Il ricavo per articolo divide il prezzo accettato in proporzione al
+  listino delle righe. Nell'editor del preventivo lo storico suggerisce lo
+  sconto medio accettato dal cliente.
+- **Disponibilità per date** (step 4, `0004_disponibilita.sql`): funzioni
+  `disponibilita(da, a, escludi_lavoro)` e `impegni_nel_periodo(...)`, con i
+  permessi di chi le chiama (vale la RLS). Regole:
+  - posseduti = pezzi non in manutenzione, persi o dismessi; per gli articoli a
+    quantità: quantità totale − manutenzioni aperte (lo step 5 deve restare
+    coerente con questa regola);
+  - si guarda il **momento peggiore** del periodo, non la somma: due lavori in
+    giorni diversi possono usare gli stessi pezzi. Gli istanti controllati sono
+    gli inizi dei lavori e gli inizi e le fini dei sub-noleggi;
+  - contano opzioni, confermati e lavori fuori; un lavoro **fuori in ritardo**
+    tiene il materiale finché non rientra (anche per i periodi futuri);
+  - rosso = quantità > liberi contando i confermati; arancione = quantità >
+    liberi contando anche le opzioni;
+  - oltre i liberi serve «Aggiungi comunque»: la riga è salvata con
+    `forzata = true` (sovrapprenotazione consapevole, badge «forzato»);
+  - confermare un'opzione (anche dal preventivo accettato) con conflitti rossi
+    chiede conferma elencando il materiale e gli altri lavori;
+  - dallo step 6 un lavoro fuori impegna solo ciò che non è ancora rientrato;
+    i mancanti di un lavoro rientrato o chiuso restano impegnati senza fine
+    finché non sono ritrovati o dati per persi.
+- **Manutenzione** (step 5, `0005_manutenzione.sql`): l'app non scrive stato
+  e righe di `manutenzioni`, usa le funzioni `apri_manutenzione`,
+  `segna_in_riparazione` e `chiudi_manutenzione`, che scrivono sempre
+  `movimenti` (`guasto`, poi `riparato` o `dismesso`, con `manutenzione_id`).
+  Regole:
+  - si segnala solo un pezzo in magazzino (`disponibile`): quello fuori con un
+    lavoro si segnala al rientro (step 6: `apri_manutenzione` ha già
+    `p_lavoro_id` per il lavoro di provenienza). Un pezzo ha al massimo una
+    riparazione aperta (indice unico);
+  - a quantità: non più dei pezzi non già in manutenzione; restano nella
+    quantità totale e la disponibilità li toglie (regola dello step 4). La
+    rettifica della quantità non può scendere sotto i guasti aperti;
+  - esiti: riparato / nessun guasto → il pezzo torna disponibile;
+    non riparabile → pezzo `dismesso`, oppure (a quantità) la quantità totale
+    cala;
+  - `dismetti_pezzo` rifiuta i pezzi in manutenzione: si chiude la riparazione
+    come «non riparabile», così la lista resta pulita;
+  - stati: `aperta` = «Da riparare», `in_riparazione` = consegnato al tecnico o
+    al laboratorio (si può tornare indietro);
+  - il laboratorio esterno è un fornitore in anagrafica (`laboratorio_id`)
+    oppure un nome libero (`riparatore_nome`); per l'interno il nome è il
+    tecnico;
+  - la vista «Chiuse» mostra l'ultimo anno con la spesa totale; nello scanner
+    la scelta «Segnala guasto» apre il modulo invece della scheda;
+  - nell'inventario i disponibili degli articoli a quantità tolgono i guasti
+    (le query incorporano le manutenzioni non chiuse, filtro
+    `guasti.stato <> chiusa`).
+- **Uscita e rientro** (step 6, `0006_uscita_rientro.sql`): sempre online
+  (in magazzino c'è rete); ogni scansione chiama subito una funzione del
+  database che cambia lo stato e scrive `movimenti` (`uscita`,
+  `annullo_uscita`, `rientro`, `rientro_danneggiato`, `rettifica`, `perso`…).
+  Regole:
+  - **la scansione è facoltativa** (richiesta del 09/12/2026): la fotocamera
+    si spegne con «A mano» (scelta ricordata sul telefono), il codice si può
+    scrivere, ogni riga si spunta col dito e ci sono «Carica tutto» e «Segna
+    tutto». Funziona anche con le pistole barcode;
+  - **carico** (`/lavori/:id/carico`, lavori confermati o fuori): pezzi con
+    codice uno per uno (`carica_pezzo`), articoli a quantità con il contatore
+    (`carica_quantita`). Un pezzo di un articolo non previsto dà l'errore
+    `MS001`, uno in più del richiesto `MS002`: l'app propone «Aggiungi al
+    lavoro» / «Aggiungine uno» e richiama con `p_aggiungi = true`. «Conferma
+    uscita» porta il lavoro a fuori; «Annulla uscita» è possibile solo finché
+    non è rientrato nulla;
+  - **rientro** (`/lavori/:id/rientro`): la lista si spunta da sola alla
+    scansione, con vibrazione e suono (verde = ok, giallo = già letto,
+    arancione = avviso, rosso = errore) e il conteggio «47 / 52 rientrati».
+    Casi: già letto, «appartiene a #124» (con link), «non era uscito», codice
+    sconosciuto. Filtri Mancano / Rientrati / Tutto. Si può fare in più volte
+    («Continua più tardi»), anche da più telefoni insieme;
+  - **danni**: «Segnala danno» apre una riparazione collegata al lavoro
+    (`segnala_danno_rientro`): il pezzo va in manutenzione, il lavoro lo conta
+    come rientrato danneggiato;
+  - **chiudi rientro** mostra il riepilogo dei mancanti e chiede: «i mancanti
+    restano da cercare» (stato `mancante`, rossi sul lavoro e in Dashboard)
+    oppure «dai per persi» (pezzo `perso`, a quantità cala la quantità
+    totale). Un mancante resta rosso finché non è **ritrovato** (anche
+    scansionandolo, dal rientro o dallo scanner) o **perso**
+    (`risolvi_mancante`). Il lavoro passa a `rientrato`;
+  - **verbale** (`controlli_rientro`, solo lettura per l'app): esito
+    (completo / mancanti / persi), rientrati su usciti, mancanti, danni e chi
+    ha controllato. Si condivide come testo (WhatsApp, mail); il PDF non c'è;
+  - **tempo reale**: Supabase Realtime su `lavoro_pezzi`, `lavoro_righe` e
+    `lavori` (filtro `lavoro_id`). Le cancellazioni non si possono filtrare,
+    quindi arrivano tutte e l'app ricarica solo se serve (attesa di 350 ms per
+    raggruppare);
+  - **scanner generale**: un pezzo fuori con un lavoro o mancante mostra un
+    pannello rapido «Segna rientrato» / «Ritrovato» con il link al lavoro;
+    la scheda di un pezzo fuori dice con quale lavoro;
+  - `cambia_stato_lavoro` non annulla né riapre un lavoro con materiale
+    caricato: prima si scarica (o si annulla l'uscita).
+- **Sub-noleggi** (step 7, `0007_subnoleggi.sql`): in Altro → Sub-noleggi
+  (lista In corso / Riconsegnati / Annullati, quelli in ritardo in cima),
+  scheda e modulo. Ognuno ha un fornitore (anagrafica segnata come
+  fornitore, si può creare al volo), un lavoro facoltativo, date di ritiro e
+  riconsegna, costo e note. Regole:
+  - **materiale**: righe a catalogo (contano nella disponibilità) o libere
+    per ciò che non abbiamo («Ledwall 4×3»);
+  - **stati**: prenotato → ritirato → riconsegnato, oppure annullato; si
+    torna indietro di un passo se segnato per sbaglio, un annullato si
+    riapre. Lo stato cambia solo con `cambia_stato_subnoleggio`, «ritirato»
+    vuole almeno una riga. Riconsegnati e annullati non si modificano più,
+    tranne costo e note. Non si eliminano: si annullano;
+  - **disponibilità**: un sub-noleggio **collegato a un lavoro** è riservato
+    a quel lavoro: riduce il suo impegno e ciò che si carica dal magazzino
+    (non ha i nostri codici, non si scansiona) e **non** aggiunge pezzi
+    liberi agli altri. Uno **senza lavoro** (o con il lavoro annullato)
+    aggiunge pezzi liberi a tutti tra ritiro e riconsegna. Così il conto
+    resta giusto anche se lavoro e sub-noleggio rientrano in giorni diversi.
+    Le righe del lavoro restano intere (vanno nel preventivo); sulla scheda
+    si legge «di cui N sub-noleggiati» e nel carico «+ N sub-noleggiati»;
+  - **dal lavoro**: l'avviso rosso dei conflitti ha «Manca materiale?
+    Sub-noleggia», che apre il modulo già compilato con il lavoro, le sue
+    date e i pezzi che mancano; la card «Sub-noleggi» del lavoro li elenca
+    con il costo. Sulla scheda del fornitore c'è la sua lista;
+  - **niente `movimenti`**: lo storico è del nostro materiale; del
+    sub-noleggio restano `ritirato_at`, `riconsegnato_at` e chi l'ha creato;
+  - **statistiche**: il costo conta nel mese del lavoro collegato (se il
+    lavoro è nel conteggio) altrimenti nel mese del ritiro; gli annullati
+    non contano. Riquadri «Margine» (fatturato − sub-noleggi) e «Spesa
+    sub-noleggi», misura «Sub-noleggi» nel grafico, «Lavori con
+    sub-noleggi» (margine più basso in cima) e «Spesa per fornitore»; i
+    clienti mostrano il margine. Mai nei preventivi né nel PDF.
+
+- **Dashboard** (step 8, `0008_dashboard.sql`): sostituisce la scheda
+  «Avanzamento dell'app». Dall'alto:
+  - **saluto e stato**: «Tutto in ordine» in verde, oppure in rosso le cose
+    da sistemare (rientri in ritardo, mancanti, confermati senza materiale);
+  - **Oggi** e **Domani**: uscite e rientri con l'ora. In cima a «Oggi», in
+    rosso, i rientri in ritardo (di qualsiasi giorno) e le uscite dei
+    confermati che dovevano già partire. Ogni riga apre il lavoro e ha il
+    pulsante del momento: «Carico» per un confermato, «Rientro» per un lavoro
+    fuori. Uscite e rientri già fatti restano, con la spunta verde;
+  - **Situazione**: un riquadro per ogni cosa, con il numero (che conta fino
+    al valore, GSAP) e una nota. Rossi se c'è qualcosa, grigi a zero.
+    Ognuno apre la sua lista (`/situazione/:filtro`, la Dashboard resta
+    attiva nella barra in basso): rientri in ritardo, mancanti (la lista
+    con i pezzi), conflitti (per lavoro, con «Sub-noleggia quello che
+    manca» già compilato), materiale fuori (pezzi per lavoro), opzioni con
+    l'evento entro **7 giorni** (anche quelle passate e mai decise),
+    preventivi «inviati» con la data di più di **7 giorni** fa (non
+    annullati, con l'imponibile). Da riparare e sub-noleggi aprono le loro
+    pagine;
+  - **Prossimi 14 giorni**: colonne con i lavori in corso ogni giorno,
+    confermati e fuori alla base, opzioni sopra con il tratteggio. Due toni
+    dello stesso blu (`--c-grafico-confermati`, `--c-grafico-opzioni`)
+    verificati con il validatore della skill dataviz nei due temi; legenda
+    sempre visibile, lettura del giorno al tocco, tabella con tutti i
+    numeri. Un lavoro fuori in ritardo occupa i giorni finché non rientra.
+  Conflitti e pezzi fuori arrivano da `conflitti_confermati()` e
+  `materiale_fuori()` (stesso conto della scheda del lavoro, con i permessi
+  di chi chiama); il resto dalle query già in memoria per le altre pagine.
+  Se la migrazione manca, la dashboard lo dice invece di dare errore; se un
+  dato non arriva, il suo riquadro resta senza numero, compare «Riprova» e
+  «Tutto in ordine» non si mostra finché ritardi, mancanti e conflitti non
+  sono noti.
+
+## Risposte già date (da applicare negli step successivi)
+
+- **Costi dei sub-noleggi nelle statistiche** (step 7, risposta del
+  09/12/2026): **sì, come margine** del lavoro (fatturato − sub-noleggi),
+  anche per cliente e per lavoro. Solo dentro l'app, mai nei preventivi né
+  nel PDF. *(Applicata nello step 7.)*
 
 ## Domande ancora aperte (per ora valgono le scelte predefinite)
 
-1. In magazzino c'è rete? Se no, uscita/rientro offline (con coda di invio)
-   come step aggiuntivo dopo l'MVP.
+1. ~~In magazzino c'è rete?~~ **Sì, sempre** (risposta del 09/12/2026): uscita e
+   rientro salvano subito ogni scansione, niente coda offline.
 2. "Impegnato" va bene come descritto sopra?
 3. Esiste già un inventario in Excel da importare? Ci sono già etichette/codici
    sui pezzi?
@@ -70,4 +322,37 @@ preventivi, calendario, export CSV/backup, ruoli admin/tecnico.
 - Lo schema SQL è stato provato su PostgreSQL 16 con una simulazione minima di
   Supabase (ruoli `anon`/`authenticated`, `auth.uid()`, `storage`): RLS,
   permessi per colonna, codici automatici e protezioni verificati.
-- I tipi in `src/types/database.ts` dallo step 2 saranno generati dallo schema.
+- Dallo step 4 le migrazioni e gli script di prova si provano anche con
+  PGlite (PostgreSQL in WebAssembly, `npm i @electric-sql/pglite` in una
+  cartella temporanea, fuori dal progetto), simulando ruoli, `auth.uid()`,
+  `storage` e i permessi predefiniti che Supabase dà su `public`. Verificati:
+  0001 → 0008, magazzino, lavori, conflitti, riparazioni e uscite di prova,
+  script di rimozione, `disponibilita()` come utente attivo e bloccata per
+  `anon`; per lo step 5: apertura, avanzamento e chiusura con tutti gli esiti,
+  gli errori attesi (doppia apertura, troppi pezzi, pezzo dismesso, scrittura
+  diretta vietata) e lo storico; per lo step 6: carico, uscita, annullo,
+  rientro parziale, danni, chiusura con mancanti o persi, ritrovati, verbale,
+  disponibilità durante e dopo il rientro, errori attesi (`MS001`/`MS002`,
+  pezzo fuori con un altro lavoro, mai uscito) e funzioni interne non
+  chiamabili; per lo step 7: 0007, sub-noleggi di prova (e il rifiuto di
+  rieseguirli), rimozione da entrambi gli script, liberi con un
+  sub-noleggio collegato (riservato al lavoro) e senza lavoro (liberi in più
+  per tutti), `carica_tutto` che non carica i sub-noleggiati, messaggio
+  `MS002`, errori attesi (fornitore che non è fornitore, stato scritto
+  direttamente, ritiro senza righe, modifiche a sub-noleggio chiuso,
+  eliminazione, passaggio non permesso, `anon`); per lo step 8: le due
+  funzioni della dashboard sui dati di prova (il conflitto di
+  `conflitti_prova.sql` trovato uguale al conto a mano, i pezzi fuori dei
+  lavori di `uscite_prova.sql`) e bloccate per `anon`.
+- Dallo step 8 le schermate nuove si guardano anche con Chrome senza
+  finestra (`--headless --screenshot`), su una pagina temporanea che
+  mostra la dashboard con dati finti, nei due temi. La pagina non resta nel
+  progetto.
+- La catena dello scanner (QR generato → letto da ZXing WebAssembly) è
+  provata in Node con `qrcode` e `zxing-wasm` sui codici veri dell'app.
+- I tipi in `src/types/database.ts` per ora sono scritti a mano (solo le
+  colonne che l'app legge).
+- Nelle query con tabelle collegate si indica sempre la relazione con
+  `!nome_fkey` (es. `ubicazioni!articoli_ubicazione_id_fkey`): `pezzi`,
+  `movimenti` e `manutenzioni` collegano più tabelle insieme e senza
+  indicazione Supabase potrebbe rifiutare la query come ambigua.

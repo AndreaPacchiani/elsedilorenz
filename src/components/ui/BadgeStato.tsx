@@ -12,12 +12,12 @@ export function BadgeStato({ colore, etichetta, tratteggiato = false }: Props) {
   return (
     <span
       className={[
-        'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1',
-        tratteggiato ? 'bg-transparent ring-0 outline-1 outline-dashed outline-current' : '',
+        'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[12px] font-semibold leading-5',
+        tratteggiato ? 'bg-transparent outline-1 -outline-offset-1 outline-dashed outline-current' : '',
         CLASSI_BADGE[colore],
       ].join(' ')}
     >
-      <span className="size-2 rounded-full bg-current" aria-hidden />
+      <span className="size-1.5 rounded-full bg-current" aria-hidden />
       {etichetta}
     </span>
   )

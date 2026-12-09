@@ -7,7 +7,7 @@ import { useSyncExternalStore } from 'react'
 export type Tema = 'scuro' | 'chiaro'
 
 const CHIAVE = 'tema'
-const COLORE_BARRA: Record<Tema, string> = { scuro: '#0b0f14', chiaro: '#f2f4f7' }
+const COLORE_BARRA: Record<Tema, string> = { scuro: '#000000', chiaro: '#f2f2f7' }
 const ascoltatori = new Set<() => void>()
 
 function temaAttuale(): Tema {

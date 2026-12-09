@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /* =====================================================================
-   COLORI DELL'APP
+   COLORI DELL'APP (stile Apple: colori di sistema di iOS)
    Cambiano con il tema: <html data-tema="scuro"> (predefinito) o "chiaro".
    Nei componenti si usano come classi Tailwind: bg-sfondo, text-testo,
    border-bordo, bg-primario, text-disponibile, bg-guasto/15, ecc.
@@ -9,41 +9,63 @@
 :root,
 [data-tema="scuro"] {
   color-scheme: dark;
-  --c-sfondo: #0b0f14;
-  --c-superficie: #131a22;
-  --c-superficie-2: #1b2430;
-  --c-bordo: #263241;
-  --c-testo: #e6edf3;
-  --c-testo-tenue: #8b9bb0;
-  --c-primario: #8b5cf6;
-  --c-primario-forte: #7c3aed;
+  --c-sfondo: #000000;            /* systemBackground */
+  --c-superficie: #1c1c1e;        /* secondarySystemBackground: le schede */
+  --c-superficie-2: #2c2c2e;      /* campi, icone, righe premute */
+  --c-bordo: rgb(84 84 88 / 0.55); /* separator */
+  --c-testo: #ffffff;
+  --c-testo-tenue: #98989f;       /* secondaryLabel */
+  --c-primario: #b583f0;          /* viola per testi e icone: 6:1 sulle schede */
+  --c-primario-pieno: #8e44d1;    /* viola dei pulsanti pieni: testo bianco 5,4:1 */
+  --c-primario-forte: #7d3cc0;    /* pulsante premuto */
   --c-su-primario: #ffffff;
 
-  /* Colori di stato: uguali in tutta l'app */
-  --c-disponibile: #22c55e; /* verde */
-  --c-impegnato: #3b82f6;   /* blu */
-  --c-fuori: #f97316;       /* arancione */
-  --c-guasto: #ef4444;      /* rosso: guasto, ritardo, perso */
-  --c-dismesso: #8b95a3;    /* grigio */
+  /* Vetro (barre e menu traslucidi, come la "Liquid Glass" di iOS) */
+  --c-vetro: rgb(28 28 30 / 0.68);
+  --c-vetro-bordo: rgb(255 255 255 / 0.12);
+  --c-vetro-riflesso: rgb(255 255 255 / 0.08);
+  --c-ombra: rgb(0 0 0 / 0.45);
+
+  /* Colori di stato: uguali in tutta l'app (colori di sistema Apple) */
+  --c-disponibile: #30d158; /* verde */
+  --c-impegnato: #409cff;   /* blu (variante accessibile di Apple) */
+  --c-fuori: #ff9f0a;       /* arancione */
+  --c-guasto: #ff6961;      /* rosso: guasto, ritardo, perso (variante accessibile) */
+  --c-dismesso: #8e8e93;    /* grigio */
+
+  /* Grafico della dashboard: lavori confermati e opzioni (stesso blu,
+     due toni verificati con il validatore della skill dataviz) */
+  --c-grafico-confermati: #409cff;
+  --c-grafico-opzioni: #1f5ad1;
 }
 
 [data-tema="chiaro"] {
   color-scheme: light;
-  --c-sfondo: #f2f4f7;
+  --c-sfondo: #f2f2f7;            /* systemGroupedBackground */
   --c-superficie: #ffffff;
-  --c-superficie-2: #eceff3;
-  --c-bordo: #d5dbe3;
-  --c-testo: #0f172a;
-  --c-testo-tenue: #556479;
-  --c-primario: #7c3aed;
-  --c-primario-forte: #6d28d9;
+  --c-superficie-2: #e9e9ee;
+  --c-bordo: rgb(60 60 67 / 0.18);
+  --c-testo: #000000;
+  --c-testo-tenue: #6c6c70;
+  --c-primario: #8944ab;
+  --c-primario-pieno: #8944ab;
+  --c-primario-forte: #74388f;
   --c-su-primario: #ffffff;
 
-  --c-disponibile: #15803d;
-  --c-impegnato: #1d4ed8;
-  --c-fuori: #c2410c;
-  --c-guasto: #dc2626;
-  --c-dismesso: #6b7280;
+  --c-vetro: rgb(255 255 255 / 0.72);
+  --c-vetro-bordo: rgb(0 0 0 / 0.06);
+  --c-vetro-riflesso: rgb(255 255 255 / 0.9);
+  --c-ombra: rgb(0 0 0 / 0.12);
+
+  /* Varianti "accessibili" di Apple: leggibili su fondo chiaro */
+  --c-disponibile: #1e7b34;
+  --c-impegnato: #0040dd;
+  --c-fuori: #c93400;
+  --c-guasto: #d70015;
+  --c-dismesso: #6c6c70;
+
+  --c-grafico-confermati: #0040dd;
+  --c-grafico-opzioni: #5b8cf0;
 }
 
 @theme inline {
@@ -54,6 +76,7 @@
   --color-testo: var(--c-testo);
   --color-testo-tenue: var(--c-testo-tenue);
   --color-primario: var(--c-primario);
+  --color-primario-pieno: var(--c-primario-pieno);
   --color-primario-forte: var(--c-primario-forte);
   --color-su-primario: var(--c-su-primario);
   --color-disponibile: var(--c-disponibile);
@@ -61,8 +84,19 @@
   --color-fuori: var(--c-fuori);
   --color-guasto: var(--c-guasto);
   --color-dismesso: var(--c-dismesso);
+  --color-vetro: var(--c-vetro);
+  --color-grafico-confermati: var(--c-grafico-confermati);
+  --color-grafico-opzioni: var(--c-grafico-opzioni);
 
-  --font-sans: system-ui, -apple-system, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* San Francisco su iPhone e Mac, il carattere di sistema altrove */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro", system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Angoli più morbidi, come iOS */
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.875rem;
+  --radius-2xl: 1.375rem;
+  --radius-3xl: 1.75rem;
 }
 
 /* Margini di sicurezza per notch, isola dinamica e barra Home dell'iPhone */
@@ -73,6 +107,29 @@
   padding-bottom: env(safe-area-inset-bottom);
 }
 
+/* Superficie di vetro: sfocatura dello sfondo, bordo sottile e riflesso in alto */
+@utility vetro {
+  background-color: var(--c-vetro);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 var(--c-vetro-riflesso),
+    0 0 0 0.5px var(--c-vetro-bordo),
+    0 10px 30px -8px var(--c-ombra);
+}
+
+/* Titolo di gruppo sopra le liste, come nelle Impostazioni di iOS */
+@utility titolo-gruppo {
+  margin-bottom: 0.5rem;
+  padding-inline: 1rem;
+  font-size: 0.8125rem;
+  line-height: 1.1rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--c-testo-tenue);
+}
+
 @layer base {
   html,
   body {
@@ -80,19 +137,34 @@
     color: var(--c-testo);
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
 
   body {
     min-height: 100dvh;
+    font-size: 17px;
+    letter-spacing: -0.012em;
     /* Niente "rimbalzo" che ricarica la pagina quando si scorre in cima */
     overscroll-behavior-y: none;
+  }
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.022em;
   }
 
   /* Su iPhone i campi sotto i 16px fanno zoomare la pagina: li evitiamo */
   input,
   select,
   textarea {
-    font-size: 16px;
+    font-size: 17px;
+  }
+
+  ::selection {
+    background-color: color-mix(in oklab, var(--c-primario) 35%, transparent);
   }
 
   button,
@@ -100,5 +172,125 @@
     -webkit-user-select: none;
     user-select: none;
     touch-action: manipulation;
+  }
+
+  /* Le righe premute si illuminano in fretta e si spengono piano, come iOS */
+  a,
+  button {
+    transition: background-color 0.25s ease-out, color 0.2s ease-out;
+  }
+  a:active,
+  button:active {
+    transition-duration: 0s;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--c-primario);
+    outline-offset: 2px;
+    border-radius: 0.5rem;
+  }
+
+  /* Indicatore di attività di iOS: 8 lineette che si accendono in giro */
+  .attivita-ios {
+    position: relative;
+    display: inline-block;
+    width: 1.25em;
+    height: 1.25em;
+  }
+  .attivita-ios > i {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    width: 12%;
+    height: 30%;
+    margin-left: -6%;
+    border-radius: 999px;
+    background: currentColor;
+    transform-origin: 50% 166.66%;
+    opacity: 0.18;
+    animation: attivita-ios 0.8s linear infinite;
+  }
+  @keyframes attivita-ios {
+    0% {
+      opacity: 0.85;
+    }
+    100% {
+      opacity: 0.18;
+    }
+  }
+}
+
+/* Stampa (preventivi): solo il foglio, su A4 */
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+  html,
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+}
+
+/* Notifiche (sonner) come quelle di iOS: capsule di vetro, icone colorate */
+[data-sonner-toaster] [data-sonner-toast].toast-ios {
+  border-radius: 1.25rem;
+  border: none;
+  padding: 14px 16px;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  color: var(--c-testo);
+  background-color: var(--c-vetro);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 var(--c-vetro-riflesso),
+    0 0 0 0.5px var(--c-vetro-bordo),
+    0 12px 32px -10px var(--c-ombra);
+}
+[data-sonner-toaster] [data-sonner-toast].toast-ios [data-description] {
+  color: var(--c-testo-tenue);
+}
+[data-sonner-toaster] [data-sonner-toast].toast-ios[data-type="success"] [data-icon] {
+  color: var(--c-disponibile);
+}
+[data-sonner-toaster] [data-sonner-toast].toast-ios[data-type="error"] [data-icon] {
+  color: var(--c-guasto);
+}
+[data-sonner-toaster] [data-sonner-toast].toast-ios[data-type="warning"] [data-icon] {
+  color: var(--c-fuori);
+}
+[data-sonner-toaster] [data-sonner-toast].toast-ios[data-type="info"] [data-icon] {
+  color: var(--c-impegnato);
+}
+[data-sonner-toaster] [data-sonner-toast].toast-ios [data-button] {
+  border-radius: 999px;
+  background: var(--c-primario);
+  color: var(--c-su-primario);
+  font-weight: 600;
+  height: 30px;
+  padding: 0 14px;
+}
+[data-sonner-toaster] [data-sonner-toast].toast-ios [data-close-button] {
+  background: var(--c-superficie);
+  border-color: var(--c-bordo);
+  color: var(--c-testo-tenue);
+}
+
+/* Liste raggruppate di iOS: separatori sottili che partono dal testo, non dal bordo.
+   Il rientro si cambia con [--rientro:3.75rem] (es. righe con icona). */
+@utility lista-ios {
+  & > * + * {
+    position: relative;
+  }
+  & > * + *::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: var(--rientro, 1rem);
+    border-top: 0.5px solid var(--c-bordo);
+    pointer-events: none;
   }
 }

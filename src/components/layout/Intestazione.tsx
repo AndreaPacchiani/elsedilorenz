@@ -1,6 +1,7 @@
 import { ChevronLeft } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
+import { gsap, ScrollTrigger, useGSAP } from '../../lib/animazioni'
 
 type Props = {
   titolo: string
@@ -11,29 +12,90 @@ type Props = {
   azioni?: ReactNode
 }
 
-/** Intestazione delle pagine in stile iOS: titolo grande, resta in alto scorrendo */
+/**
+ * Intestazione delle pagine come su iOS: titolo grande che scorre via con la
+ * pagina; quando sparisce sotto la barra, la barra diventa di vetro e mostra
+ * il titolo piccolo al centro (animazioni GSAP legate allo scorrimento).
+ */
 export function Intestazione({ titolo, sottotitolo, indietro = false, azioni }: Props) {
   const naviga = useNavigate()
+  const barra = useRef<HTMLElement>(null)
+  const grande = useRef<HTMLDivElement>(null)
+
+  useGSAP(() => {
+    const altezzaBarra = () => barra.current?.offsetHeight ?? 60
+    const fondo = barra.current?.querySelector('[data-fondo]')
+    const piccolo = barra.current?.querySelector('[data-piccolo]')
+
+    // Il titolo grande sfuma mentre passa sotto la barra
+    gsap.to(grande.current, {
+      opacity: 0,
+      y: -6,
+      ease: 'none',
+      scrollTrigger: {
+        trigger: grande.current,
+        start: () => `top top+=${altezzaBarra()}`,
+        end: () => `bottom top+=${altezzaBarra()}`,
+        scrub: true,
+      },
+    })
+
+    // Quando è passato: barra di vetro e titolo piccolo
+    ScrollTrigger.create({
+      trigger: grande.current,
+      start: () => `bottom-=8 top+=${altezzaBarra()}`,
+      end: 'max',
+      onToggle: ({ isActive }) => {
+        gsap.to(fondo ?? [], { autoAlpha: isActive ? 1 : 0, duration: 0.25, ease: 'power1.out', overwrite: true })
+        gsap.to(piccolo ?? [], {
+          autoAlpha: isActive ? 1 : 0,
+          y: isActive ? 0 : 6,
+          duration: 0.3,
+          ease: isActive ? 'ios' : 'power1.in',
+          overwrite: true,
+        })
+      },
+    })
+  })
 
   return (
-    <header className="pt-safe sticky top-0 z-20 border-b border-bordo/60 bg-sfondo/85 backdrop-blur-lg">
-      <div className="flex min-h-16 items-center gap-2 px-4 py-2">
-        {indietro && (
-          <button
-            type="button"
-            onClick={() => naviga(-1)}
-            className="-ml-2 flex size-12 items-center justify-center rounded-full text-primario active:bg-superficie-2"
-            aria-label="Indietro"
+    <>
+      <header ref={barra} className="pt-safe sticky top-0 z-20">
+        <div
+          data-fondo
+          className="invisible absolute inset-0 border-b border-bordo bg-sfondo/75 opacity-0 backdrop-blur-xl backdrop-saturate-150"
+          aria-hidden
+        />
+        <div className="relative flex h-13 items-center gap-2 px-3">
+          {indietro && (
+            <button
+              type="button"
+              onClick={() => naviga(-1)}
+              className="vetro flex size-11 shrink-0 items-center justify-center rounded-full text-testo"
+              aria-label="Indietro"
+            >
+              <ChevronLeft className="size-6 -translate-x-px" strokeWidth={2.4} />
+            </button>
+          )}
+          <p
+            data-piccolo
+            className="pointer-events-none invisible absolute inset-x-24 truncate text-center text-[17px] font-semibold opacity-0"
+            aria-hidden
           >
-            <ChevronLeft className="size-7" />
-          </button>
-        )}
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-2xl font-bold tracking-tight">{titolo}</h1>
-          {sottotitolo && <p className="truncate text-sm text-testo-tenue">{sottotitolo}</p>}
+            {titolo}
+          </p>
+          {azioni && (
+            <div className="vetro ml-auto flex items-center rounded-full px-0.5 text-primario [&_a]:size-11 [&_button]:size-11">
+              {azioni}
+            </div>
+          )}
         </div>
-        {azioni && <div className="flex items-center gap-1">{azioni}</div>}
+      </header>
+
+      <div ref={grande} className="px-4 pb-2 pt-0.5">
+        <h1 className="line-clamp-2 text-[34px] font-bold leading-[1.15] tracking-[-0.025em]">{titolo}</h1>
+        {sottotitolo && <p className="mt-0.5 truncate text-[15px] text-testo-tenue">{sottotitolo}</p>}
       </div>
-    </header>
+    </>
   )
 }

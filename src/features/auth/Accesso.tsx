@@ -1,8 +1,9 @@
 import { Eye, EyeOff, LogIn } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router'
 import { Campo } from '../../components/ui/Campo'
 import { Pulsante } from '../../components/ui/Pulsante'
+import { gsap, useGSAP } from '../../lib/animazioni'
 import { useOnline } from '../../lib/online'
 import { hostSupabase, supabase } from '../../lib/supabase'
 import { useAuth } from './useAuth'
@@ -34,6 +35,26 @@ export function Accesso() {
   const [mostraPassword, setMostraPassword] = useState(false)
   const [errore, setErrore] = useState<{ testo: string; dettaglio: string } | null>(null)
   const [invio, setInvio] = useState(false)
+  const rif = useRef<HTMLDivElement>(null)
+
+  // Ingresso: il logo arriva con una molla, poi il resto sale in sequenza
+  useGSAP(
+    () => {
+      gsap
+        .timeline()
+        .from('[data-logo]', { scale: 0.5, opacity: 0, rotate: -10, duration: 0.95, ease: 'ios-molla' })
+        .from('[data-entra]', { opacity: 0, y: 18, duration: 0.6, stagger: 0.07 }, '-=0.6')
+    },
+    { scope: rif },
+  )
+
+  // Credenziali sbagliate: il modulo "scuote la testa", come lo sblocco di iPhone
+  useGSAP(
+    () => {
+      if (errore) gsap.to('[data-modulo]', { keyframes: { x: [0, -12, 10, -7, 4, 0] }, duration: 0.5, ease: 'none' })
+    },
+    { scope: rif, dependencies: [errore] },
+  )
 
   // Pagina da cui si era arrivati (per tornarci dopo il login)
   const destinazione = (posizione.state as { da?: string } | null)?.da ?? '/'
@@ -64,15 +85,24 @@ export function Accesso() {
   }
 
   return (
-    <div className="pt-safe pb-safe flex min-h-dvh flex-col justify-center px-6">
-      <div className="mx-auto w-full max-w-sm">
+    <div ref={rif} className="pt-safe pb-safe relative flex min-h-dvh flex-col justify-center overflow-hidden px-6">
+      {/* bagliore viola dietro al logo */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute left-1/2 top-[18%] size-[28rem] -translate-x-1/2 rounded-full bg-primario/25 blur-[110px]"
+      />
+      <div className="relative mx-auto w-full max-w-sm">
         <div className="mb-10 flex flex-col items-center text-center">
-          <img src="/logo.svg" alt="" className="mb-5 size-20 rounded-3xl shadow-lg shadow-primario/20" />
-          <h1 className="text-3xl font-bold tracking-tight">Magazzino</h1>
-          <p className="mt-1 text-testo-tenue">Accedi per continuare</p>
+          <img data-logo src="/logo.svg" alt="" className="mb-6 size-24 rounded-[1.6rem] shadow-2xl shadow-primario/35" />
+          <h1 data-entra className="text-[34px] font-bold tracking-[-0.03em]">
+            Magazzino
+          </h1>
+          <p data-entra className="mt-1 text-[17px] text-testo-tenue">
+            Accedi per continuare
+          </p>
         </div>
 
-        <form onSubmit={accedi} className="space-y-4" noValidate>
+        <form data-entra data-modulo onSubmit={accedi} className="space-y-4 rounded-3xl bg-superficie/80 p-5 backdrop-blur-xl" noValidate>
           <Campo
             etichetta="Email"
             type="email"
@@ -105,14 +135,14 @@ export function Accesso() {
           />
 
           {errore && (
-            <div role="alert" className="rounded-xl border border-guasto/40 bg-guasto/10 px-4 py-3 text-sm text-guasto">
+            <div role="alert" className="rounded-xl bg-guasto/12 px-4 py-3 text-sm text-guasto">
               <p>{errore.testo}</p>
               {/* Testo originale dell'errore: utile da mandare a chi fa assistenza */}
               <p className="mt-1 break-all font-mono text-xs opacity-75">Dettaglio: {errore.dettaglio}</p>
             </div>
           )}
           {!online && (
-            <p className="rounded-xl border border-fuori/40 bg-fuori/10 px-4 py-3 text-sm text-fuori">
+            <p className="rounded-xl bg-fuori/12 px-4 py-3 text-sm text-fuori">
               Sei offline: per accedere la prima volta serve la connessione.
             </p>
           )}
@@ -129,10 +159,10 @@ export function Accesso() {
           </Pulsante>
         </form>
 
-        <p className="mt-8 text-center text-sm text-testo-tenue">
+        <p data-entra className="mt-8 text-center text-[13px] text-testo-tenue">
           Non hai un account? Gli utenti li crea il titolare.
         </p>
-        <p className="mt-3 text-center font-mono text-xs text-testo-tenue/70">
+        <p data-entra className="mt-3 text-center font-mono text-[11px] text-testo-tenue/70">
           Server: {hostSupabase} · v{__VERSIONE_APP__}
         </p>
       </div>

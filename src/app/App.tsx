@@ -1,10 +1,10 @@
-import { QueryClientProvider } from '@tanstack/react-query'
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { RouterProvider } from 'react-router/dom'
 import { Toaster } from 'sonner'
 import { AggiornamentoApp } from '../components/layout/AggiornamentoApp'
 import { AuthProvider } from '../features/auth/AuthProvider'
 import { ConfigurazioneMancante } from '../features/auth/ConfigurazioneMancante'
-import { queryClient } from '../lib/queryClient'
+import { daSalvare, DURATA_CACHE_MS, persister, queryClient } from '../lib/queryClient'
 import { supabaseConfigurato } from '../lib/supabase'
 import { useTema } from '../lib/tema'
 import { router } from './router'
@@ -16,11 +16,21 @@ export function App() {
   return (
     <>
       {supabaseConfigurato ? (
-        <QueryClientProvider client={queryClient}>
+        // I dati salvati sul telefono vengono ricaricati all'avvio: l'inventario
+        // si consulta anche offline. Una nuova versione dell'app li scarta.
+        <PersistQueryClientProvider
+          client={queryClient}
+          persistOptions={{
+            persister,
+            maxAge: DURATA_CACHE_MS,
+            buster: __VERSIONE_APP__,
+            dehydrateOptions: { shouldDehydrateQuery: daSalvare },
+          }}
+        >
           <AuthProvider>
             <RouterProvider router={router} />
           </AuthProvider>
-        </QueryClientProvider>
+        </PersistQueryClientProvider>
       ) : (
         <ConfigurazioneMancante />
       )}
@@ -28,10 +38,10 @@ export function App() {
       <Toaster
         position="top-center"
         theme={tema === 'chiaro' ? 'light' : 'dark'}
-        richColors
         closeButton
+        gap={10}
         offset="calc(env(safe-area-inset-top) + 12px)"
-        toastOptions={{ className: 'text-base' }}
+        toastOptions={{ className: 'toast-ios' }}
       />
     </>
   )

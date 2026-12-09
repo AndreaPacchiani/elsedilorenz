@@ -1,6 +1,7 @@
 import type { Session } from '@supabase/supabase-js'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { svuotaCache } from '../../lib/queryClient'
 import { supabase } from '../../lib/supabase'
 import type { Profilo } from '../../types/database'
 import { AuthContext, type StatoAuth } from './contesto'
@@ -16,7 +17,6 @@ function descriviErrore(errore: unknown): string {
 
 /** Tiene traccia di chi è collegato e del suo profilo */
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const queryClient = useQueryClient()
   const [sessione, setSessione] = useState<Session | null>(null)
   const [caricamento, setCaricamento] = useState(true)
 
@@ -55,8 +55,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const esci = useCallback(async () => {
     await supabase.auth.signOut()
-    queryClient.clear() // nessun dato resta in memoria dopo l'uscita
-  }, [queryClient])
+    await svuotaCache() // nessun dato resta sul telefono dopo l'uscita
+  }, [])
+
+  // Se la sessione finisce in altro modo (scaduta, password cambiata altrove)
+  // si cancellano comunque i dati salvati
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((evento) => {
+      if (evento === 'SIGNED_OUT') void svuotaCache()
+    })
+    return () => data.subscription.unsubscribe()
+  }, [])
 
   const valore = useMemo<StatoAuth>(
     () => ({

@@ -1,71 +1,105 @@
 import { ClipboardList, Ellipsis, LayoutDashboard, Package, ScanLine } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { NavLink } from 'react-router'
+import { useRef, type ReactNode } from 'react'
+import { Link, NavLink, useLocation } from 'react-router'
+import { gsap, useGSAP } from '../../lib/animazioni'
 
-type Voce = { a: string; etichetta: string; icona: ReactNode; esatto?: boolean }
+/** attiva: quando la voce è quella della pagina aperta */
+type Voce = { a: string; etichetta: string; icona: ReactNode; attiva: (percorso: string) => boolean }
+
+const sotto = (base: string) => (p: string) => p === base || p.startsWith(base + '/')
 
 const SINISTRA: Voce[] = [
-  { a: '/', etichetta: 'Dashboard', icona: <LayoutDashboard />, esatto: true },
-  { a: '/inventario', etichetta: 'Inventario', icona: <Package /> },
+  // le liste aperte dai riquadri della dashboard restano sotto la Dashboard
+  { a: '/', etichetta: 'Dashboard', icona: <LayoutDashboard />, attiva: (p) => p === '/' || sotto('/situazione')(p) },
+  { a: '/inventario', etichetta: 'Inventario', icona: <Package />, attiva: sotto('/inventario') },
 ]
 const DESTRA: Voce[] = [
-  { a: '/lavori', etichetta: 'Lavori', icona: <ClipboardList /> },
-  { a: '/altro', etichetta: 'Altro', icona: <Ellipsis /> },
+  { a: '/lavori', etichetta: 'Lavori', icona: <ClipboardList />, attiva: sotto('/lavori') },
+  { a: '/altro', etichetta: 'Altro', icona: <Ellipsis />, attiva: sotto('/altro') },
 ]
 
 function VoceTab({ voce }: { voce: Voce }) {
+  const { pathname } = useLocation()
+  const attiva = voce.attiva(pathname)
   return (
-    <NavLink
+    <Link
       to={voce.a}
-      end={voce.esatto}
-      className={({ isActive }) =>
-        [
-          'flex min-h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors',
-          '[&>svg]:size-6',
-          isActive ? 'text-primario' : 'text-testo-tenue active:text-testo',
-        ].join(' ')
-      }
+      data-tab
+      aria-current={attiva ? 'page' : undefined}
+      className={[
+        'relative z-10 flex h-[3.4rem] flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-semibold tracking-normal',
+        '[&>svg]:size-[22px] transition-colors duration-300',
+        attiva ? 'text-primario' : 'text-testo',
+      ].join(' ')}
     >
       {voce.icona}
       {voce.etichetta}
-    </NavLink>
+    </Link>
   )
 }
 
 /**
- * Barra di navigazione in basso.
- * "Scansiona" è al centro, più grande e rialzato: sempre sotto il pollice.
+ * Barra di navigazione in basso, capsula di vetro che "galleggia" come in
+ * iOS 26. Sotto la voce attiva scorre una pillola (animazione GSAP).
+ * "Scansiona" è al centro, pieno e colorato: sempre sotto il pollice.
  */
 export function TabBar() {
+  const capsula = useRef<HTMLDivElement>(null)
+  const pillola = useRef<HTMLSpanElement>(null)
+  const prima = useRef(true)
+  const { pathname } = useLocation()
+
+  useGSAP(
+    () => {
+      const posiziona = (subito: boolean) => {
+        const attiva = capsula.current?.querySelector<HTMLElement>('[data-tab][aria-current="page"]')
+        if (!attiva) {
+          gsap.to(pillola.current, { autoAlpha: 0, scale: 0.85, duration: 0.25 })
+          return
+        }
+        const dove = { x: attiva.offsetLeft, width: attiva.offsetWidth, autoAlpha: 1, scale: 1 }
+        if (subito) gsap.set(pillola.current, dove)
+        else gsap.to(pillola.current, { ...dove, duration: 0.55, ease: 'ios-molla' })
+      }
+      posiziona(prima.current)
+      prima.current = false
+
+      const ridimensiona = () => posiziona(true)
+      window.addEventListener('resize', ridimensiona)
+      return () => window.removeEventListener('resize', ridimensiona)
+    },
+    { dependencies: [pathname], scope: capsula },
+  )
+
   return (
     <nav
       aria-label="Navigazione principale"
-      className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-bordo bg-superficie/95 backdrop-blur-lg"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(env(safe-area-inset-bottom),0.75rem)]"
     >
-      <div className="mx-auto grid max-w-xl grid-cols-5">
+      <div ref={capsula} className="vetro pointer-events-auto relative mx-auto grid max-w-md grid-cols-5 items-center rounded-full p-1">
+        <span
+          ref={pillola}
+          aria-hidden
+          className="invisible absolute left-0 top-1 h-[3.4rem] rounded-full bg-testo/[0.09] opacity-0"
+        />
+
         {SINISTRA.map((v) => (
           <VoceTab key={v.a} voce={v} />
         ))}
 
-        <NavLink
-          to="/scansiona"
-          aria-label="Scansiona"
-          className="flex min-h-16 flex-col items-center justify-end pb-2.5 text-[11px] font-semibold"
-        >
+        <NavLink to="/scansiona" aria-label="Scansiona" className="relative z-10 flex h-[3.4rem] items-center justify-center">
           {({ isActive }) => (
-            <>
-              <span
-                className={[
-                  '-mt-7 mb-1 flex size-16 items-center justify-center rounded-full',
-                  'bg-primario text-su-primario shadow-lg shadow-primario/30 ring-4 ring-sfondo',
-                  'transition active:scale-95',
-                  isActive ? 'bg-primario-forte' : '',
-                ].join(' ')}
-              >
-                <ScanLine className="size-8" />
-              </span>
-              <span className={isActive ? 'text-primario' : 'text-testo-tenue'}>Scansiona</span>
-            </>
+            <span
+              className={[
+                'flex size-[3.1rem] items-center justify-center rounded-full text-su-primario',
+                'bg-linear-to-b from-primario-pieno to-primario-forte shadow-lg shadow-primario/40',
+                'ring-1 ring-inset ring-white/20',
+                isActive ? 'scale-105' : '',
+                'transition-transform duration-300',
+              ].join(' ')}
+            >
+              <ScanLine className="size-6" strokeWidth={2.3} />
+            </span>
           )}
         </NavLink>
 
