@@ -11,7 +11,7 @@ import { useAuth } from './useAuth'
  * mandato alla pagina di accesso. Nessuna pagina è visibile senza login.
  */
 export function RichiedeLogin() {
-  const { caricamento, sessione, accountDisattivato, erroreProfilo, riprovaProfilo, esci } = useAuth()
+  const { caricamento, sessione, accountDisattivato, erroreProfilo, riprovaProfilo, esci, profiloInArrivo } = useAuth()
   const posizione = useLocation()
   const online = useOnline()
 
@@ -21,13 +21,17 @@ export function RichiedeLogin() {
     return <Navigate to="/accesso" replace state={{ da: posizione.pathname }} />
   }
 
+  // Il ruolo decide cosa si vede: si aspetta il profilo (offline si prosegue
+  // con quello salvato o, senza, con la vista da dipendente)
+  if (profiloInArrivo && online) return <SchermataCaricamento />
+
   if (accountDisattivato) {
     return (
       <div className="flex min-h-dvh items-center justify-center">
         <StatoVuoto
           icona={<UserX />}
           titolo="Account non attivo"
-          testo="Il tuo utente è stato disattivato. Se pensi sia un errore, contatta il titolare."
+          testo="Il tuo utente è stato disattivato. Se pensi sia un errore, contatta il responsabile."
           azione={
             <Pulsante variante="secondario" onClick={() => void esci()}>
               Esci

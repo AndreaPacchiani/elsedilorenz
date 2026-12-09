@@ -11,7 +11,7 @@
 --    - "Matrimonio con mancanti (prova)" rientrato, mancano un microfono e
 --                                       2 cavi: rossi sulla scheda del lavoro
 --
---  Usa le stesse funzioni dell'app (0006), a nome del primo utente attivo:
+--  Usa le stesse funzioni dell'app (0006), a nome del primo responsabile attivo:
 --  lo storico e i verbali sono quelli veri.
 --
 --  COME SI USA
@@ -42,7 +42,8 @@ begin
   end if;
 
   -- Le funzioni dell'app vogliono un utente attivo: si usa il primo
-  select id into v_utente from public.profili where attivo order by created_at limit 1;
+  -- (un responsabile, se ci sono i ruoli dello step 10)
+  select id into v_utente from public.profili where attivo order by (ruolo = 'admin') desc, created_at limit 1;
   if v_utente is null then
     raise exception 'Nessun utente attivo: crea prima il tuo utente (README, punto 2.4)';
   end if;

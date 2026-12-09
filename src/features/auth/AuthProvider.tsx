@@ -45,7 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('profili')
-        .select('id, nome, ruolo, attivo, created_at')
+        .select('id, nome, ruolo, attivo, username, telefono, created_at')
         .eq('id', idUtente!)
         .maybeSingle()
       if (error) throw error
@@ -72,12 +72,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       caricamento,
       sessione,
       profilo: queryProfilo.data ?? null,
+      admin: queryProfilo.data?.ruolo === 'admin' && queryProfilo.data.attivo,
+      profiloInArrivo: Boolean(idUtente) && queryProfilo.isPending,
       accountDisattivato: queryProfilo.isSuccess && queryProfilo.data === null,
       erroreProfilo: queryProfilo.error ? descriviErrore(queryProfilo.error) : null,
       riprovaProfilo: () => void queryProfilo.refetch(),
       esci,
     }),
-    [caricamento, sessione, queryProfilo, esci],
+    [caricamento, sessione, queryProfilo, esci, idUtente],
   )
 
   return <AuthContext value={valore}>{children}</AuthContext>

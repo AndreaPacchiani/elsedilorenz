@@ -9,6 +9,7 @@ import { Pulsante } from '../../components/ui/Pulsante'
 import { Miniatura } from './Miniatura'
 import { SchermataErrore } from './SchermataErrore'
 import { useUrlFotoElenco } from './foto'
+import { useAuth } from '../auth/useAuth'
 import {
   conteggio,
   descrizioneArticolo,
@@ -63,6 +64,7 @@ function RigaArticolo({ articolo, foto }: { articolo: ArticoloConPezzi; foto?: s
 }
 
 export function Inventario() {
+  const { admin } = useAuth()
   const elenco = useElencoInventario()
   const naviga = useNavigate()
   // Ricerca e categoria restano nell'indirizzo: tornando indietro da una
@@ -126,7 +128,7 @@ export function Inventario() {
   }, [indice, categorie, ricercaDifferita, categoria])
 
   const nTrovati = gruppi.reduce((n, g) => n + g.articoli.length, 0)
-  const nuovoArticolo = (
+  const nuovoArticolo = admin && (
     <Link
       to="/inventario/nuovo"
       aria-label="Nuovo articolo"
@@ -139,7 +141,7 @@ export function Inventario() {
   if (elenco.isError && !elenco.data) {
     return (
       <>
-        <Intestazione titolo="Inventario" azioni={nuovoArticolo} />
+        <Intestazione titolo="Inventario" azioni={nuovoArticolo || undefined} />
         <SchermataErrore errore={elenco.error} riprova={() => void elenco.refetch()} />
       </>
     )
@@ -150,7 +152,7 @@ export function Inventario() {
       <Intestazione
         titolo="Inventario"
         sottotitolo={elenco.data ? `${elenco.data.length} articoli` : 'Caricamento…'}
-        azioni={nuovoArticolo}
+        azioni={nuovoArticolo || undefined}
       />
 
       <div className="space-y-3 px-4 pt-3">
@@ -185,11 +187,13 @@ export function Inventario() {
         <StatoVuoto
           icona={<Package />}
           titolo="Inventario vuoto"
-          testo="Aggiungi il primo articolo, oppure carica il magazzino di prova (istruzioni nel README)."
+          testo={admin ? 'Aggiungi il primo articolo, oppure carica il magazzino di prova (istruzioni nel README).' : 'Il responsabile non ha ancora inserito il materiale.'}
           azione={
-            <Pulsante icona={<Plus className="size-5" />} onClick={() => naviga('/inventario/nuovo')}>
-              Nuovo articolo
-            </Pulsante>
+            admin && (
+              <Pulsante icona={<Plus className="size-5" />} onClick={() => naviga('/inventario/nuovo')}>
+                Nuovo articolo
+              </Pulsante>
+            )
           }
         />
       ) : nTrovati === 0 ? (

@@ -1,6 +1,7 @@
-import { ClipboardList, Ellipsis, LayoutDashboard, Package, ScanLine } from 'lucide-react'
+import { CalendarDays, ClipboardList, Ellipsis, LayoutDashboard, Package, ScanLine, Sun } from 'lucide-react'
 import { useRef, type ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
+import { useAuth } from '../../features/auth/useAuth'
 import { gsap, useGSAP } from '../../lib/animazioni'
 
 /** attiva: quando la voce è quella della pagina aperta */
@@ -16,6 +17,16 @@ const SINISTRA: Voce[] = [
 const DESTRA: Voce[] = [
   { a: '/lavori', etichetta: 'Lavori', icona: <ClipboardList />, attiva: sotto('/lavori') },
   { a: '/altro', etichetta: 'Altro', icona: <Ellipsis />, attiva: sotto('/altro') },
+]
+
+// Dipendenti: la loro giornata, le loro date, il magazzino
+const SINISTRA_DIPENDENTE: Voce[] = [
+  { a: '/', etichetta: 'Oggi', icona: <Sun />, attiva: (p) => p === '/' || sotto('/lavori')(p) },
+  { a: '/calendario', etichetta: 'Calendario', icona: <CalendarDays />, attiva: sotto('/calendario') },
+]
+const DESTRA_DIPENDENTE: Voce[] = [
+  { a: '/inventario', etichetta: 'Inventario', icona: <Package />, attiva: sotto('/inventario') },
+  { a: '/altro', etichetta: 'Altro', icona: <Ellipsis />, attiva: (p) => sotto('/altro')(p) || sotto('/compensi')(p) },
 ]
 
 function VoceTab({ voce }: { voce: Voce }) {
@@ -48,6 +59,9 @@ export function TabBar() {
   const pillola = useRef<HTMLSpanElement>(null)
   const prima = useRef(true)
   const { pathname } = useLocation()
+  const { admin } = useAuth()
+  const sinistra = admin ? SINISTRA : SINISTRA_DIPENDENTE
+  const destra = admin ? DESTRA : DESTRA_DIPENDENTE
 
   useGSAP(
     () => {
@@ -68,7 +82,7 @@ export function TabBar() {
       window.addEventListener('resize', ridimensiona)
       return () => window.removeEventListener('resize', ridimensiona)
     },
-    { dependencies: [pathname], scope: capsula },
+    { dependencies: [pathname, admin], scope: capsula },
   )
 
   return (
@@ -83,7 +97,7 @@ export function TabBar() {
           className="invisible absolute left-0 top-1 h-[3.4rem] rounded-full bg-testo/[0.09] opacity-0"
         />
 
-        {SINISTRA.map((v) => (
+        {sinistra.map((v) => (
           <VoceTab key={v.a} voce={v} />
         ))}
 
@@ -103,7 +117,7 @@ export function TabBar() {
           )}
         </NavLink>
 
-        {DESTRA.map((v) => (
+        {destra.map((v) => (
           <VoceTab key={v.a} voce={v} />
         ))}
       </div>

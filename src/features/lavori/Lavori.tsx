@@ -1,4 +1,4 @@
-import { ClipboardList, Plus, SearchX } from 'lucide-react'
+import { CalendarDays, ClipboardList, Plus, SearchX } from 'lucide-react'
 import { useDeferredValue, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Intestazione } from '../../components/layout/Intestazione'
@@ -68,9 +68,14 @@ export function Lavori() {
   }, [indice, vista, ricercaDifferita, oggi])
 
   const nuovo = (
-    <Link to="/lavori/nuovo" aria-label="Nuovo lavoro" className="flex size-12 items-center justify-center rounded-full text-primario active:bg-superficie-2">
-      <Plus className="size-7" />
-    </Link>
+    <>
+      <Link to="/calendario" aria-label="Calendario" className="flex size-12 items-center justify-center rounded-full text-primario active:bg-superficie-2">
+        <CalendarDays className="size-6" />
+      </Link>
+      <Link to="/lavori/nuovo" aria-label="Nuovo lavoro" className="flex size-12 items-center justify-center rounded-full text-primario active:bg-superficie-2">
+        <Plus className="size-7" />
+      </Link>
+    </>
   )
 
   if (elenco.isError && !elenco.data) {

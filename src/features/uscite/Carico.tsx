@@ -9,6 +9,7 @@ import { Pulsante } from '../../components/ui/Pulsante'
 import { StatoVuoto } from '../../components/ui/StatoVuoto'
 import { useOnline } from '../../lib/online'
 import type { Lavoro } from '../../types/database'
+import { useAuth } from '../auth/useAuth'
 import { messaggioErrore } from '../inventario/azioni'
 import { risolviCodice, useElencoInventario, type ArticoloConPezzi } from '../inventario/dati'
 import { SchermataErrore } from '../inventario/SchermataErrore'
@@ -74,6 +75,8 @@ function ScegliPezzo({ voce, articolo, carica }: { voce: Voce; articolo?: Artico
 }
 
 function SessioneCarico({ lavoro, materiale, inventario }: { lavoro: Lavoro; materiale: Materiale; inventario?: ArticoloConPezzi[] }) {
+  // Aggiungere al lavoro materiale non in lista lo decide un responsabile
+  const { admin } = useAuth()
   const naviga = useNavigate()
   const online = useOnline()
   const queryClient = useQueryClient()
@@ -140,8 +143,8 @@ function SessioneCarico({ lavoro, materiale, inventario }: { lavoro: Lavoro; mat
         mostra({
           tipo: 'avviso',
           titolo: c === 'MS001' ? `${codice}: non è nel materiale del lavoro` : `${articolo}: già caricati tutti`,
-          testo: c === 'MS001' ? articolo : messaggioErrore(e),
-          azioni: [{ etichetta: c === 'MS001' ? 'Aggiungi al lavoro' : 'Aggiungine uno', fai: () => caricaPezzo(pezzoId, true, false) }],
+          testo: admin ? (c === 'MS001' ? articolo : messaggioErrore(e)) : `${c === 'MS001' ? articolo : messaggioErrore(e)} · Se serve, chiedi al responsabile di aggiungerlo`,
+          azioni: admin ? [{ etichetta: c === 'MS001' ? 'Aggiungi al lavoro' : 'Aggiungine uno', fai: () => caricaPezzo(pezzoId, true, false) }] : undefined,
         })
       } else mostra({ tipo: tipoErrore(e), titolo: `${codice}: non caricato`, testo: messaggioErrore(e) })
     }
@@ -165,6 +168,17 @@ function SessioneCarico({ lavoro, materiale, inventario }: { lavoro: Lavoro; mat
     } catch (e) {
       const c = codiceErrore(e)
       if ((c === 'MS001' || c === 'MS002') && delta > 0) {
+        if (!admin) {
+          mostra(
+            {
+              tipo: 'avviso',
+              titolo: c === 'MS001' ? `${nome}: non è nel materiale del lavoro` : `${nome}: già caricati tutti`,
+              testo: 'Se serve, chiedi al responsabile di aggiungerlo al lavoro',
+            },
+            suono,
+          )
+          return
+        }
         if (!suono) {
           // dal contatore: si chiede subito
           const domanda = c === 'MS001' ? `${nome} non è nel lavoro: aggiungerlo?` : `Il lavoro ne chiede meno: aggiungerne ${delta}?`

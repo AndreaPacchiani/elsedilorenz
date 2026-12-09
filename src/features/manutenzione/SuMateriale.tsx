@@ -5,6 +5,7 @@ import { Pulsante } from '../../components/ui/Pulsante'
 import { useOnline } from '../../lib/online'
 import { STATI_MANUTENZIONE } from '../../lib/stati'
 import type { Manutenzione, Pezzo } from '../../types/database'
+import { useAuth } from '../auth/useAuth'
 import type { ArticoloConPezzi } from '../inventario/dati'
 import { chiRipara, cosaGuasto, giorniDa, useManutenzioniArticolo } from './dati'
 
@@ -15,8 +16,10 @@ function testoDa(m: Manutenzione): string {
 
 function RigaRiparazione({ m, conCosa }: { m: Manutenzione; conCosa: boolean }) {
   const stato = STATI_MANUTENZIONE[m.stato]
-  return (
-    <Link to={`/riparazioni/${m.id}`} className="flex min-h-16 items-center gap-3 px-4 py-2 active:bg-superficie-2">
+  // la riparazione la segue il responsabile: il dipendente la vede soltanto
+  const { admin } = useAuth()
+  const contenuto = (
+    <>
       <div className="min-w-0 flex-1">
         <p className="truncate font-semibold">
           {conCosa && <span className="font-mono">{cosaGuasto(m)} · </span>}
@@ -27,8 +30,15 @@ function RigaRiparazione({ m, conCosa }: { m: Manutenzione; conCosa: boolean }) 
         </p>
       </div>
       <BadgeStato colore={stato.colore} etichetta={stato.etichetta} />
-      <ChevronRight className="size-4 shrink-0 text-testo-tenue/50" strokeWidth={2.6} />
+      {admin && <ChevronRight className="size-4 shrink-0 text-testo-tenue/50" strokeWidth={2.6} />}
+    </>
+  )
+  return admin ? (
+    <Link to={`/riparazioni/${m.id}`} className="flex min-h-16 items-center gap-3 px-4 py-2 active:bg-superficie-2">
+      {contenuto}
     </Link>
+  ) : (
+    <div className="flex min-h-16 items-center gap-3 px-4 py-2">{contenuto}</div>
   )
 }
 

@@ -8,7 +8,8 @@
 --
 --  COME SI USA
 --  Supabase → SQL Editor → "New query" → incolla TUTTO il file → "Run".
---  Serve aver già eseguito supabase/migrations/0001_schema_iniziale.sql.
+--  Serve aver già eseguito tutte le migrazioni (supabase/migrations,
+--  dalla 0001 alla 0009).
 --  Si esegue UNA volta: se i dati di prova ci sono già, si ferma con un
 --  messaggio e non tocca nulla.
 --
@@ -181,7 +182,7 @@ begin
   loop
     insert into public.articoli (
       tipo, nome, categoria_id, marca, modello, ubicazione_id,
-      peso_kg, valore_eur, prezzo_giorno_eur, quantita_totale, foto_path, note
+      peso_kg, quantita_totale, foto_path, note
     )
     values (
       r.tipo::public.tipo_articolo,
@@ -191,8 +192,6 @@ begin
       r.modello,
       (select u.id from public.ubicazioni u where u.nome = r.ubic),
       r.peso,
-      r.valore,
-      nullif(r.prezzo, 0),
       case when r.tipo = 'quantita' then r.n else 0 end,
       case when r.foto ~ '^[0-9]+$'
            then 'https://thumbs.static-thomann.de/thumb/padthumb600x600/pics/prod/' || r.foto || '.jpg'
@@ -200,6 +199,10 @@ begin
       'Articolo di prova'
     )
     returning id into v_art;
+
+    -- Prezzi: tabella a parte, visibile solo ai responsabili
+    insert into public.articoli_prezzi (articolo_id, valore_eur, prezzo_giorno_eur)
+    values (v_art, r.valore, nullif(r.prezzo, 0));
 
     -- Articoli serializzati: un pezzo per ogni unità, codice automatico
     -- (es. LUC-0001-01), seriale inventato e data di acquisto plausibile

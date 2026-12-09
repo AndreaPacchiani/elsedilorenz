@@ -34,17 +34,29 @@ export type DatiArticolo = {
   note: string | null
 }
 
+/** Valore e prezzo stanno in una tabella a parte (solo responsabili, 0009) */
+async function salvaPrezzi(articoloId: string, dati: Pick<DatiArticolo, 'valore_eur' | 'prezzo_giorno_eur'>) {
+  const { error } = await supabase.from('articoli_prezzi').upsert({
+    articolo_id: articoloId,
+    valore_eur: dati.valore_eur,
+    prezzo_giorno_eur: dati.prezzo_giorno_eur,
+  })
+  if (error) throw error
+}
+
 /** Nuovo articolo; per i serializzati crea anche i pezzi (codici automatici) */
 export function useCreaArticolo() {
   const aggiorna = useAggiornaInventario()
   return useMutation({
     mutationFn: async ({ dati, tipo, quantita }: { dati: DatiArticolo; tipo: TipoArticolo; quantita: number }) => {
+      const { valore_eur, prezzo_giorno_eur, ...campi } = dati
       const { data, error } = await supabase
         .from('articoli')
-        .insert({ ...dati, tipo, quantita_totale: tipo === 'quantita' ? quantita : 0 })
+        .insert({ ...campi, tipo, quantita_totale: tipo === 'quantita' ? quantita : 0 })
         .select('id')
         .single()
       if (error) throw error
+      if (valore_eur !== null || prezzo_giorno_eur !== null) await salvaPrezzi(data.id, { valore_eur, prezzo_giorno_eur })
       if (tipo === 'serializzato' && quantita > 0) {
         const { error: e2 } = await supabase
           .from('pezzi')
@@ -62,12 +74,13 @@ export function useModificaArticolo(id: string) {
   return useMutation({
     mutationFn: async (dati: DatiArticolo) => {
       // codice vuoto = lascia quello attuale (il database lo genera solo per i nuovi)
-      const { codice_interno, ...resto } = dati
+      const { codice_interno, valore_eur, prezzo_giorno_eur, ...resto } = dati
       const { error } = await supabase
         .from('articoli')
         .update(codice_interno ? { ...resto, codice_interno } : resto)
         .eq('id', id)
       if (error) throw error
+      await salvaPrezzi(id, { valore_eur, prezzo_giorno_eur })
     },
     onSuccess: aggiorna,
   })

@@ -1,14 +1,16 @@
 import { useEffect } from 'react'
 import { Outlet, ScrollRestoration } from 'react-router'
 import { precaricaPagine } from '../../app/pagine'
+import { useAuth } from '../../features/auth/useAuth'
 import { BannerOffline } from './BannerOffline'
 import { TabBar } from './TabBar'
 import { Transizione } from './Transizione'
 
 /** Struttura comune delle pagine dopo il login: contenuto + barra in basso */
 export function AppLayout() {
+  const { admin } = useAuth()
   // dopo il primo disegno: le altre schede in sottofondo
-  useEffect(() => precaricaPagine(), [])
+  useEffect(() => precaricaPagine(admin), [admin])
 
   return (
     <div className="min-h-dvh">

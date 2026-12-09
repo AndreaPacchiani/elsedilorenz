@@ -1,16 +1,16 @@
 import {
   AlertTriangle,
-  ArrowDownLeft,
-  ArrowUpRight,
   CalendarClock,
   Check,
   ChevronRight,
-  ClipboardCheck,
   FileClock,
+  HardHat,
   PackageX,
   Repeat,
   Timer,
   Truck,
+  UsersRound,
+  Van,
   Wrench,
 } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
@@ -18,10 +18,14 @@ import { Link } from 'react-router'
 import { Intestazione } from '../../components/layout/Intestazione'
 import { Scheda } from '../../components/ui/Scheda'
 import { gsap, useGSAP } from '../../lib/animazioni'
-import { formatEuro, formatGiornoEsteso, formatOra } from '../../lib/format'
+import { formatEuro, formatGiornoEsteso } from '../../lib/format'
 import { useAuth } from '../auth/useAuth'
+import { daPagare, lavoroSvolto, totale, useAssegnazioni } from '../dipendenti/dati'
+import { scadenzeDaGuardare, testoScadenza, TIPI_SCADENZA, useFurgoni } from '../furgoni/dati'
+import { useElencoLavori } from '../lavori/dati'
 import { SchermataErrore } from '../inventario/SchermataErrore'
-import { distanzaGiorni, GIORNI_GRAFICO, GIORNI_OPZIONE, GIORNI_PREVENTIVO, useSituazione, type Evento } from './dati'
+import { distanzaGiorni, GIORNI_GRAFICO, GIORNI_OPZIONE, GIORNI_PREVENTIVO, useSituazione } from './dati'
+import { Agenda } from './Agenda'
 import { GraficoProssimi } from './GraficoProssimi'
 
 /**
@@ -111,82 +115,55 @@ function saluto(ora: number): string {
   return 'Buonasera'
 }
 
-/** Una riga dell'agenda: uscita o rientro, con l'azione del momento */
-function RigaEvento({ e, ora }: { e: Evento; ora: number }) {
-  const l = e.lavoro
-  const uscita = e.tipo === 'uscita'
-  const colore = e.inRitardo ? 'bg-guasto' : e.fatto ? 'bg-disponibile' : uscita ? 'bg-fuori' : 'bg-impegnato'
-  const Icona = e.fatto ? Check : uscita ? ArrowUpRight : ArrowDownLeft
+/** Giorni entro cui un lavoro confermato dovrebbe avere la sua squadra */
+const GIORNI_SQUADRA = 7
 
-  let stato: string
-  if (e.fatto) stato = uscita ? 'Uscito' : 'Rientrato'
-  else if (e.inRitardo) {
-    const quando = distanzaGiorni(e.quando, ora)
-    stato = uscita
-      ? `Doveva uscire ${quando === 'oggi' ? 'alle ' + formatOra(e.quando) : quando}`
-      : `In ritardo ${quando === 'oggi' ? 'dalle ' + formatOra(e.quando) : quando === 'ieri' ? 'da ieri' : 'da ' + quando.replace(' fa', '')}`
-  } else stato = `${uscita ? 'Esce' : 'Rientra'} alle ${formatOra(e.quando)}`
-  if (l.stato === 'opzione') stato += ' · opzione da confermare'
+/** Squadre, furgoni e compensi (step 10) */
+function SquadraEMezzi({ ora }: { ora: number }) {
+  const lavori = useElencoLavori()
+  const assegnazioni = useAssegnazioni()
+  const furgoni = useFurgoni()
 
-  const azione =
-    !e.fatto && uscita && l.stato === 'confermato'
-      ? { a: `/lavori/${l.id}/carico`, testo: 'Carico', icona: <Truck className="size-4" /> }
-      : !e.fatto && !uscita && l.stato === 'fuori'
-        ? { a: `/lavori/${l.id}/rientro`, testo: 'Rientro', icona: <ClipboardCheck className="size-4" /> }
-        : null
-
-  return (
-    <li className="flex items-center gap-1 pr-3">
-      <Link to={`/lavori/${l.id}`} className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-4 active:opacity-70">
-        <span className={`flex size-9 shrink-0 items-center justify-center rounded-full text-white ${colore}`}>
-          <Icona className="size-[18px]" strokeWidth={2.4} />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className={`block truncate font-semibold ${e.fatto ? 'text-testo-tenue' : ''}`}>{l.nome}</span>
-          <span className="block truncate text-sm text-testo-tenue">
-            #{l.numero}
-            {l.cliente && ` · ${l.cliente.ragione_sociale}`}
-            {l.luogo && ` · ${l.luogo}`}
-          </span>
-          <span className={`block truncate text-[13px] ${e.inRitardo ? 'font-semibold text-guasto' : 'text-testo-tenue'}`}>{stato}</span>
-        </span>
-      </Link>
-      {azione && (
-        <Link
-          to={azione.a}
-          className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-testo/[0.08] px-3 text-[13px] font-semibold text-primario"
-          data-tocco
-        >
-          {azione.icona}
-          {azione.testo}
-        </Link>
-      )}
-    </li>
+  const conSquadra = new Set((assegnazioni.data ?? []).map((a) => a.lavoro_id))
+  const limite = ora + GIORNI_SQUADRA * 86_400_000
+  const senzaSquadra = (lavori.data ?? []).filter(
+    (l) => l.stato === 'confermato' && new Date(l.data_rientro_prevista).getTime() > ora && new Date(l.data_uscita).getTime() < limite && !conSquadra.has(l.id),
   )
-}
+  const scadenze = scadenzeDaGuardare(furgoni.data ?? [], new Date(ora))
+  const prima = scadenze[0]
+  const dovuti = (assegnazioni.data ?? []).filter((a) => daPagare(a) && lavoroSvolto(a.lavoro, new Date(ora)))
+  const persone = new Set(dovuti.map((a) => a.profilo_id)).size
+  const pronto = (q: { isPending: boolean }) => !q.isPending
 
-function Agenda({ titolo, eventi, ora, vuoto }: { titolo: string; eventi: Evento[]; ora: number; vuoto: string }) {
-  const uscite = eventi.filter((e) => e.tipo === 'uscita').length
-  const rientri = eventi.length - uscite
   return (
     <section>
-      <h2 className="titolo-gruppo flex justify-between">
-        <span>{titolo}</span>
-        {eventi.length > 0 && (
-          <span className="font-normal normal-case">
-            {[uscite && (uscite === 1 ? '1 uscita' : `${uscite} uscite`), rientri && (rientri === 1 ? '1 rientro' : `${rientri} rientri`)].filter(Boolean).join(' · ')}
-          </span>
-        )}
-      </h2>
-      {eventi.length === 0 ? (
-        <p className="rounded-2xl bg-superficie px-4 py-3.5 text-testo-tenue">{vuoto}</p>
-      ) : (
-        <ul className="lista-ios overflow-hidden rounded-2xl bg-superficie [--rientro:4.25rem]">
-          {eventi.map((e) => (
-            <RigaEvento key={e.tipo + e.lavoro.id} e={e} ora={ora} />
-          ))}
-        </ul>
-      )}
+      <h2 className="titolo-gruppo">Squadra e mezzi</h2>
+      <div className="grid grid-cols-2 gap-3">
+        <Riquadro
+          a="/calendario"
+          icona={<UsersRound />}
+          tono="blu"
+          titolo="Senza squadra"
+          valore={pronto(lavori) && pronto(assegnazioni) ? senzaSquadra.length : null}
+          nota={senzaSquadra.length ? `Confermati entro ${GIORNI_SQUADRA} giorni: assegna chi ci va` : 'Squadre fatte per la settimana'}
+        />
+        <Riquadro
+          a="/furgoni"
+          icona={<Van />}
+          tono={scadenze.some((x) => x.livello === 'scaduta') ? 'rosso' : 'arancione'}
+          titolo="Scadenze furgoni"
+          valore={pronto(furgoni) ? scadenze.length : null}
+          nota={prima ? `${TIPI_SCADENZA[prima.tipo]} ${prima.furgone.nome}: ${testoScadenza(prima)}` : 'Nessuna nei prossimi 30 giorni'}
+        />
+        <Riquadro
+          a="/dipendenti"
+          icona={<HardHat />}
+          tono="viola"
+          titolo="Compensi da pagare"
+          valore={pronto(assegnazioni) ? dovuti.length : null}
+          nota={dovuti.length ? `${formatEuro(totale(dovuti))} a ${persone === 1 ? '1 persona' : `${persone} persone`}` : 'Tutti pagati'}
+        />
+      </div>
     </section>
   )
 }
@@ -334,6 +311,8 @@ export function Dashboard() {
             />
           </div>
         </section>
+
+        <SquadraEMezzi ora={s.ora} />
 
         <section>
           <h2 className="titolo-gruppo">Prossimi {GIORNI_GRAFICO} giorni</h2>

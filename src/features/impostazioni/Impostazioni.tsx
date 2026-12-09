@@ -47,20 +47,22 @@ function ModificaNome() {
   const queryClient = useQueryClient()
   const online = useOnline()
   const [nome, setNome] = useState(profilo?.nome ?? '')
+  const [telefono, setTelefono] = useState(profilo?.telefono ?? '')
+  const cambiato = nome.trim() !== profilo?.nome || telefono.trim() !== (profilo?.telefono ?? '')
 
   const salva = useMutation({
     mutationFn: async () => {
       const { error } = await supabase
         .from('profili')
-        .update({ nome: nome.trim() })
+        .update({ nome: nome.trim(), telefono: telefono.trim() || null })
         .eq('id', sessione!.user.id)
       if (error) throw error
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['profilo'] })
-      toast.success('Nome salvato')
+      toast.success('Profilo salvato')
     },
-    onError: () => toast.error('Non sono riuscito a salvare il nome'),
+    onError: () => toast.error('Non sono riuscito a salvare il profilo'),
   })
 
   function invia(e: FormEvent) {
@@ -70,7 +72,11 @@ function ModificaNome() {
 
   return (
     <form onSubmit={invia} className="space-y-3">
-      <Campo etichetta="Email" value={sessione?.user.email ?? ''} readOnly disabled />
+      {profilo?.username ? (
+        <Campo etichetta="Nome utente (per accedere)" value={profilo.username} readOnly disabled />
+      ) : (
+        <Campo etichetta="Email" value={sessione?.user.email ?? ''} readOnly disabled />
+      )}
       <Campo
         etichetta="Il tuo nome"
         aiuto="Compare nello storico accanto a ogni movimento"
@@ -78,14 +84,23 @@ function ModificaNome() {
         onChange={(e) => setNome(e.target.value)}
         autoComplete="name"
       />
+      <Campo
+        etichetta="Telefono"
+        aiuto="Lo vedono i colleghi nella squadra dei lavori"
+        type="tel"
+        inputMode="tel"
+        value={telefono}
+        onChange={(e) => setTelefono(e.target.value)}
+        autoComplete="tel"
+      />
       <Pulsante
         type="submit"
         variante="secondario"
         pieno
         caricamento={salva.isPending}
-        disabled={!online || !nome.trim() || nome.trim() === profilo?.nome}
+        disabled={!online || !nome.trim() || !cambiato}
       >
-        Salva nome
+        Salva profilo
       </Pulsante>
     </form>
   )

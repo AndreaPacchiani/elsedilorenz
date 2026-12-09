@@ -8,6 +8,7 @@ import { Scheda } from '../../components/ui/Scheda'
 import { formatDataOra } from '../../lib/format'
 import { useOnline } from '../../lib/online'
 import type { ControlloRientro, Lavoro } from '../../types/database'
+import { useAuth } from '../auth/useAuth'
 import { messaggioErrore } from '../inventario/azioni'
 import { chiama, descriviPezzi, doveEPezzo, useAggiornaUscite, useMancanti, type Mancante, type Materiale, type Voce } from './dati'
 
@@ -108,6 +109,8 @@ export function AvanzamentoRiga({ voce: v, stato }: { voce?: Voce; stato: Lavoro
 /** Mancanti da risolvere: in rosso finché non sono ritrovati o persi */
 export function Mancanti({ lavoro, materiale }: { lavoro: Lavoro; materiale?: Materiale }) {
   const online = useOnline()
+  // dare per perso (esce dall'inventario) lo decide un responsabile
+  const { admin } = useAuth()
   const aggiorna = useAggiornaUscite(lavoro.id)
   const [occupato, setOccupato] = useState<string | null>(null)
   if (!materiale || materiale.mancanti === 0 || lavoro.stato === 'fuori') return null
@@ -149,7 +152,9 @@ export function Mancanti({ lavoro, materiale }: { lavoro: Lavoro; materiale?: Ma
           {materiale.mancanti === 1 ? 'Manca 1 pezzo' : `Mancano ${materiale.mancanti} pezzi`}
         </h2>
       </header>
-      <p className="px-4 pb-2 text-sm text-testo-tenue">Se torna, scansionalo (anche dallo scanner): risulta ritrovato.</p>
+      <p className="px-4 pb-2 text-sm text-testo-tenue">
+        Se torna, scansionalo (anche dallo scanner): risulta ritrovato.{!admin && ' Se non si trova, avvisa il responsabile.'}
+      </p>
       <ul className="divide-y divide-guasto/20 border-t border-guasto/20">
         {voci.flatMap((v) =>
           v.serializzato
@@ -166,9 +171,11 @@ export function Mancanti({ lavoro, materiale }: { lavoro: Lavoro; materiale?: Ma
                       <Pulsante variante="secondario" className="min-h-11 px-3 text-sm" caricamento={occupato === p.id + 'ritrovato'} disabled={!online || !!occupato} onClick={() => void risolvi(p.id, 'ritrovato', { pezzo: p.pezzo_id }, cosa)}>
                         Ritrovato
                       </Pulsante>
-                      <Pulsante variante="pericolo" className="min-h-11 px-3 text-sm" caricamento={occupato === p.id + 'perso'} disabled={!online || !!occupato} onClick={() => void risolvi(p.id, 'perso', { pezzo: p.pezzo_id }, cosa)}>
-                        Perso
-                      </Pulsante>
+                      {admin && (
+                        <Pulsante variante="pericolo" className="min-h-11 px-3 text-sm" caricamento={occupato === p.id + 'perso'} disabled={!online || !!occupato} onClick={() => void risolvi(p.id, 'perso', { pezzo: p.pezzo_id }, cosa)}>
+                          Perso
+                        </Pulsante>
+                      )}
                     </li>
                   )
                 })
@@ -178,7 +185,7 @@ export function Mancanti({ lavoro, materiale }: { lavoro: Lavoro; materiale?: Ma
                     <p className="font-semibold">{v.mancanti}× {v.riga.articolo.nome}</p>
                     <p className="truncate font-mono text-sm text-testo-tenue">{v.riga.articolo.codice_interno}</p>
                   </div>
-                  {(['ritrovato', 'perso'] as const).map((esito) => (
+                  {(admin ? (['ritrovato', 'perso'] as const) : (['ritrovato'] as const)).map((esito) => (
                     <Pulsante
                       key={esito}
                       variante={esito === 'perso' ? 'pericolo' : 'secondario'}

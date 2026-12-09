@@ -10,6 +10,7 @@ import { Pulsante } from '../../components/ui/Pulsante'
 import { StatoVuoto } from '../../components/ui/StatoVuoto'
 import { useOnline } from '../../lib/online'
 import type { Lavoro, LavoroPezzo, StatoPezzoLavoro } from '../../types/database'
+import { useAuth } from '../auth/useAuth'
 import { messaggioErrore } from '../inventario/azioni'
 import { risolviCodice, useElencoInventario } from '../inventario/dati'
 import { SchermataErrore } from '../inventario/SchermataErrore'
@@ -55,6 +56,7 @@ type Danno = { cosa: string; pezzoId?: string; articoloId?: string; massimo?: nu
 
 /** Finestra di chiusura: riepilogo dei mancanti e scelta */
 function Chiusura({ materiale, chiudi, conferma }: { materiale: Materiale; chiudi: () => void; conferma: (persi: boolean) => Promise<void> }) {
+  const { admin } = useAuth()
   const [occupato, setOccupato] = useState<'mancanti' | 'persi' | null>(null)
   const mancano = nonRientrati(materiale)
   const n = mancano.reduce((s, m) => s + m.quantita, 0)
@@ -96,11 +98,15 @@ function Chiusura({ materiale, chiudi, conferma }: { materiale: Materiale; chiud
                 Chiudi: i mancanti restano da cercare
               </Pulsante>
               <p className="px-1 text-sm text-testo-tenue">
-                Restano in rosso sulla scheda del lavoro e sulla dashboard finché non li scansioni (ritrovati) o li segni persi.
+                {admin
+                  ? 'Restano in rosso sulla scheda del lavoro e sulla dashboard finché non li scansioni (ritrovati) o li segni persi.'
+                  : 'Restano in rosso sulla scheda del lavoro finché non li scansioni (ritrovati). Il responsabile vede cosa manca.'}
               </p>
-              <Pulsante variante="pericolo" pieno caricamento={occupato === 'persi'} disabled={!!occupato} onClick={() => void esegui(true)}>
-                Chiudi e dai per persi
-              </Pulsante>
+              {admin && (
+                <Pulsante variante="pericolo" pieno caricamento={occupato === 'persi'} disabled={!!occupato} onClick={() => void esegui(true)}>
+                  Chiudi e dai per persi
+                </Pulsante>
+              )}
             </>
           )}
           <Pulsante variante="fantasma" pieno onClick={esci}>
@@ -113,6 +119,7 @@ function Chiusura({ materiale, chiudi, conferma }: { materiale: Materiale; chiud
 }
 
 function SessioneRientro({ lavoro, materiale }: { lavoro: Lavoro; materiale: Materiale }) {
+  const { admin } = useAuth()
   const naviga = useNavigate()
   const online = useOnline()
   const queryClient = useQueryClient()
@@ -460,7 +467,7 @@ function SessioneRientro({ lavoro, materiale }: { lavoro: Lavoro; materiale: Mat
                               <Undo2 className="size-5" />
                             </button>
                           )}
-                          {lp.stato === 'mancante' && (
+                          {lp.stato === 'mancante' && admin && (
                             <button
                               type="button"
                               onClick={() => void risolviPerso(lp)}

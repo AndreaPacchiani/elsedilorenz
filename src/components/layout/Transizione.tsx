@@ -3,7 +3,7 @@ import { Outlet, useLocation, useNavigationType } from 'react-router'
 import { gsap, ScrollTrigger, useGSAP } from '../../lib/animazioni'
 
 /** Pagine della barra in basso: tra loro si passa con una dissolvenza */
-const RADICI = new Set(['/', '/inventario', '/lavori', '/altro', '/scansiona'])
+const RADICI = new Set(['/', '/inventario', '/lavori', '/altro', '/scansiona', '/calendario'])
 
 /**
  * Animazione d'ingresso delle pagine (GSAP), come la navigazione di iOS:

@@ -9,8 +9,12 @@ export type RuoloUtente = 'admin' | 'tecnico'
 export interface Profilo {
   id: string
   nome: string
+  /** admin = responsabile, tecnico = dipendente (0009) */
   ruolo: RuoloUtente
   attivo: boolean
+  /** nome utente per il login dei dipendenti; null per chi entra con l'email */
+  username: string | null
+  telefono: string | null
   created_at: string
 }
 
@@ -305,4 +309,49 @@ export interface Subnoleggio {
   fornitore: Pick<Anagrafica, 'id' | 'ragione_sociale' | 'telefono'>
   lavoro: Pick<Lavoro, 'id' | 'numero' | 'nome' | 'stato' | 'data_uscita' | 'data_rientro_prevista'> | null
   righe: SubnoleggioRiga[]
+}
+
+// ---------------------------------------------------------------------
+// Dipendenti e furgoni (0009)
+// ---------------------------------------------------------------------
+
+/** Un dipendente nella squadra di un lavoro, con il suo compenso */
+export interface Assegnazione {
+  id: string
+  lavoro_id: string
+  profilo_id: string
+  mansione: string | null
+  compenso_eur: number | null
+  /** null = compenso ancora da pagare */
+  pagato_at: string | null
+  note: string | null
+  created_at: string
+}
+
+/** Nome e mansione dei colleghi (senza compensi): squadra_lavoro() */
+export interface MembroSquadra {
+  profilo_id: string
+  nome: string
+  telefono: string | null
+  mansione: string | null
+}
+
+export interface Furgone {
+  id: string
+  nome: string
+  targa: string | null
+  note: string | null
+  scadenza_assicurazione: string | null
+  scadenza_revisione: string | null
+  scadenza_bollo: string | null
+  archiviato_at: string | null
+  created_at: string
+}
+
+export interface LavoroFurgone {
+  id: string
+  lavoro_id: string
+  furgone_id: string
+  autista_id: string | null
+  note: string | null
 }

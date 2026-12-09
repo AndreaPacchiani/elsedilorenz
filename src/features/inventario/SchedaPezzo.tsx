@@ -19,6 +19,7 @@ import { Dettagli } from './Dettagli'
 import { Miniatura } from './Miniatura'
 import { SchermataErrore } from './SchermataErrore'
 import { Storico } from './Storico'
+import { useAuth } from '../auth/useAuth'
 import { messaggioErrore, useCambiaServizioPezzo, useModificaPezzo } from './azioni'
 import { descrizioneArticolo, usePezzo, useUbicazioni, type PezzoConArticolo } from './dati'
 import { useUrlFoto } from './foto'
@@ -149,6 +150,7 @@ function Servizio({ pezzo }: { pezzo: PezzoConArticolo }) {
 
 export function SchedaPezzo() {
   const { id = '' } = useParams()
+  const { admin } = useAuth()
   const online = useOnline()
   const pezzo = usePezzo(id)
   const foto = useUrlFoto(pezzo.data?.articolo.foto_path)
@@ -219,7 +221,7 @@ export function SchedaPezzo() {
         <Scheda
           titolo="Dettagli"
           azione={
-            !modifica && (
+            !modifica && admin && (
               <Pulsante
                 variante="fantasma"
                 className="-my-2 -mr-3 text-primario"
@@ -263,7 +265,7 @@ export function SchedaPezzo() {
 
         <Storico tipo="pezzo" id={p.id} />
 
-        <Servizio pezzo={p} />
+        {admin && <Servizio pezzo={p} />}
       </div>
     </>
   )

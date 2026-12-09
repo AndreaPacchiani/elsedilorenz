@@ -24,6 +24,9 @@ import { haMovimenti, useMaterialeLavoro, useTempoReale, useVerbali, type Materi
 import { AvanzamentoRiga, AzioniUscita, Mancanti, Verbali } from '../uscite/SuLavoro'
 import { linkSubnoleggia, subnoleggiatiPerArticolo } from '../subnoleggi/dati'
 import { SubnoleggiLavoro } from '../subnoleggi/SuLavoro'
+import { useAuth } from '../auth/useAuth'
+import { SquadraLavoro } from '../dipendenti/SquadraLavoro'
+import { FurgoniLavoro } from '../furgoni/FurgoniLavoro'
 
 const CONFERME: Partial<Record<StatoLavoro, string>> = {
   annullato: 'Annullare il lavoro? Il materiale torna libero per quelle date.',
@@ -81,13 +84,16 @@ function MotivoConflitto({ conflitto: c, forzata }: { conflitto: Conflitto; forz
   )
 }
 
-function Materiale({ lavoro, conflitti, avanzamento }: { lavoro: LavoroCompleto; conflitti: Conflitto[]; avanzamento?: MaterialeMov }) {
+function Materiale({ lavoro, conflitti, avanzamento, admin }: { lavoro: LavoroCompleto; conflitti: Conflitto[]; avanzamento?: MaterialeMov; admin: boolean }) {
   const perArticolo = new Map(conflitti.map((c) => [c.riga.articolo_id, c]))
   const voci = new Map(avanzamento?.voci.map((v) => [v.riga.articolo_id, v]))
-  const subnoleggiati = subnoleggiatiPerArticolo(lavoro.subnoleggi)
+  // il dipendente non legge i sub-noleggi: i numeri arrivano con l'avanzamento
+  const subnoleggiati = admin
+    ? subnoleggiatiPerArticolo(lavoro.subnoleggi)
+    : new Map(avanzamento?.voci.map((v) => [v.riga.articolo_id, v.subnoleggiati]))
   const rossi = conflitti.filter((c) => c.livello === 'rosso').length
   const urlFoto = useUrlFotoElenco(lavoro.righe.flatMap((r) => (r.articolo.foto_path ? [r.articolo.foto_path] : [])))
-  const modificabile = materialeModificabile(lavoro.stato)
+  const modificabile = admin && materialeModificabile(lavoro.stato)
   const pezzi = lavoro.righe.reduce((n, r) => n + r.quantita, 0)
   const peso = lavoro.righe.reduce((n, r) => n + r.quantita * Number(r.articolo.peso_kg ?? 0), 0)
   const listinoGiorno = lavoro.righe.reduce((n, r) => n + r.quantita * Number(r.articolo.prezzo_giorno_eur ?? 0), 0)
@@ -108,7 +114,7 @@ function Materiale({ lavoro, conflitti, avanzamento }: { lavoro: LavoroCompleto;
         </div>
       ) : lavoro.righe.length === 0 ? (
         <div className="space-y-3">
-          <p className="text-testo-tenue">Nessun materiale. Aggiungilo per fare il preventivo.</p>
+          <p className="text-testo-tenue">{admin ? 'Nessun materiale. Aggiungilo per fare il preventivo.' : 'Nessun materiale in lista.'}</p>
           {modificabile && (
             <Link
               to={`/lavori/${lavoro.id}/materiale`}
@@ -167,19 +173,22 @@ function Materiale({ lavoro, conflitti, avanzamento }: { lavoro: LavoroCompleto;
               )
             })}
           </ul>
-          <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
-            <div className="rounded-xl bg-superficie-2 px-3 py-2">
-              <dt className="text-testo-tenue">Listino al giorno</dt>
-              <dd className="font-semibold tabular-nums">{formatEuro(listinoGiorno)}</dd>
-            </div>
+          <dl className={`mt-3 grid gap-2 text-sm ${admin ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            {admin && (
+              <div className="rounded-xl bg-superficie-2 px-3 py-2">
+                <dt className="text-testo-tenue">Listino al giorno</dt>
+                <dd className="font-semibold tabular-nums">{formatEuro(listinoGiorno)}</dd>
+              </div>
+            )}
             <div className="rounded-xl bg-superficie-2 px-3 py-2">
               <dt className="text-testo-tenue">Peso indicativo</dt>
               <dd className="font-semibold tabular-nums">{peso ? `${formatNumero(Math.round(peso))} kg` : '—'}</dd>
             </div>
           </dl>
-          {!modificabile && (
+          {admin && !modificabile && (
             <p className="mt-3 text-sm text-testo-tenue">Il materiale si modifica solo con il lavoro in opzione o confermato.</p>
           )}
+          {!admin && <p className="mt-3 text-sm text-testo-tenue">Manca qualcosa o va cambiato? Chiedi al responsabile.</p>}
         </>
       )}
     </Scheda>
@@ -253,14 +262,16 @@ function periodoEvento(l: LavoroCompleto): string | null {
 
 export function SchedaLavoro() {
   const { id = '' } = useParams()
+  const { admin } = useAuth()
   const lavoro = useLavoro(id)
   const l = lavoro.data
-  const { conflitti, rossi } = useConflittiLavoro(l)
+  // La disponibilità la calcola il responsabile: il dipendente non vede gli altri lavori
+  const { conflitti, rossi } = useConflittiLavoro(admin ? l : null)
   const movimenti = useMaterialeLavoro(id, !!l && haMovimenti(l.stato))
   const verbali = useVerbali(id, l?.stato === 'rientrato' || l?.stato === 'chiuso')
   useTempoReale(id, l?.stato === 'confermato' || l?.stato === 'fuori')
 
-  const modifica = (
+  const modifica = admin && (
     <Link to={`/lavori/${id}/modifica`} aria-label="Modifica lavoro" className="flex size-12 items-center justify-center rounded-full text-primario active:bg-superficie-2">
       <Pencil className="size-6" />
     </Link>
@@ -278,7 +289,11 @@ export function SchedaLavoro() {
     return (
       <>
         <Intestazione titolo="Lavoro" indietro />
-        <StatoVuoto icona={<CalendarX />} titolo="Lavoro non trovato" />
+        <StatoVuoto
+          icona={<CalendarX />}
+          titolo="Lavoro non trovato"
+          testo={admin ? undefined : 'Forse non sei più nella squadra di questo lavoro.'}
+        />
       </>
     )
   }
@@ -300,7 +315,7 @@ export function SchedaLavoro() {
 
   return (
     <>
-      <Intestazione titolo={l.nome} sottotitolo={`#${l.numero}${l.cliente ? ` · ${l.cliente.ragione_sociale}` : ''}`} indietro azioni={modifica} />
+      <Intestazione titolo={l.nome} sottotitolo={`#${l.numero}${l.cliente ? ` · ${l.cliente.ragione_sociale}` : ''}`} indietro azioni={modifica || undefined} />
       <div className="space-y-4 p-4">
         <Scheda>
           <div className="mb-3 flex items-center justify-between gap-3">
@@ -309,7 +324,7 @@ export function SchedaLavoro() {
           </div>
           <div className="space-y-2">
             <AzioniUscita lavoro={l} materiale={movimenti.data} />
-            <CambioStato lavoro={l} rossi={rossi} secondario={l.stato === 'confermato'} />
+            {admin && <CambioStato lavoro={l} rossi={rossi} secondario={l.stato === 'confermato'} />}
           </div>
         </Scheda>
 
@@ -355,10 +370,12 @@ export function SchedaLavoro() {
           />
         </Scheda>
 
-        <Materiale lavoro={l} conflitti={conflitti} avanzamento={movimenti.data} />
-        <SubnoleggiLavoro lavoro={l} />
+        <SquadraLavoro lavoro={l} />
+        <FurgoniLavoro lavoro={l} />
+        <Materiale lavoro={l} conflitti={conflitti} avanzamento={movimenti.data} admin={admin} />
+        {admin && <SubnoleggiLavoro lavoro={l} />}
         <Verbali lavoro={l} verbali={verbali.data} />
-        <Preventivi lavoro={l} />
+        {admin && <Preventivi lavoro={l} />}
       </div>
     </>
   )

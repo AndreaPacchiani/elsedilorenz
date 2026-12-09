@@ -11,7 +11,7 @@ import { useAuth } from './useAuth'
 /** Traduce gli errori di Supabase in messaggi comprensibili */
 function messaggioErrore(messaggio: string): string {
   const m = messaggio.toLowerCase()
-  if (m.includes('invalid login credentials')) return 'Email o password non corretti.'
+  if (m.includes('invalid login credentials')) return 'Nome utente (o email) o password non corretti.'
   if (m.includes('email not confirmed')) return 'Email non confermata: il tuo utente va confermato in Supabase (Authentication → Users).'
   if (m.includes('secret api key')) return 'Su Netlify è stata messa la chiave segreta: va usata la Publishable key.'
   if (m.includes('api key') || m.includes('apikey') || m.includes('invalid jwt'))
@@ -23,7 +23,14 @@ function messaggioErrore(messaggio: string): string {
   return 'Accesso non riuscito.'
 }
 
-/** Pagina di accesso: solo email e password, nessuna registrazione */
+/** I dipendenti entrano con un nome utente: dietro c'è un'email interna */
+const DOMINIO_DIPENDENTI = 'dipendenti.local'
+function emailAccesso(utente: string): string {
+  const u = utente.trim().toLowerCase()
+  return u.includes('@') ? u : `${u}@${DOMINIO_DIPENDENTI}`
+}
+
+/** Pagina di accesso: nome utente (o email) e password, nessuna registrazione */
 export function Accesso() {
   const { sessione, caricamento } = useAuth()
   const naviga = useNavigate()
@@ -67,7 +74,7 @@ export function Accesso() {
     setInvio(true)
     try {
       const { error } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
+        email: emailAccesso(email),
         password,
       })
       if (error) {
@@ -104,8 +111,8 @@ export function Accesso() {
 
         <form data-entra data-modulo onSubmit={accedi} className="space-y-4 rounded-3xl bg-superficie/80 p-5 backdrop-blur-xl" noValidate>
           <Campo
-            etichetta="Email"
-            type="email"
+            etichetta="Nome utente o email"
+            type="text"
             inputMode="email"
             autoComplete="username"
             autoCapitalize="none"
@@ -160,7 +167,7 @@ export function Accesso() {
         </form>
 
         <p data-entra className="mt-8 text-center text-[13px] text-testo-tenue">
-          Non hai un account? Gli utenti li crea il titolare.
+          Non hai un account? Gli accessi li crea il responsabile.
         </p>
         <p data-entra className="mt-3 text-center font-mono text-[11px] text-testo-tenue/70">
           Server: {hostSupabase} · v{__VERSIONE_APP__}

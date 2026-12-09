@@ -10,7 +10,7 @@
 --  COME SI USA
 --  Supabase → SQL Editor → "New query" → incolla TUTTO il file → "Run".
 --  Prima devono essere stati eseguiti:
---    - supabase/migrations/0001, 0002, 0003
+--    - tutte le migrazioni (supabase/migrations, dalla 0001 alla 0009)
 --    - supabase/dati_prova/magazzino_prova.sql
 --
 --  PER TOGLIERLI: supabase/dati_prova/rimuovi_lavori_prova.sql
@@ -146,7 +146,8 @@ begin
            row_number() over ()
     from (
       select a.* from public.articoli a
-      where a.note = 'Articolo di prova' and a.prezzo_giorno_eur is not null
+      join public.articoli_prezzi ap on ap.articolo_id = a.id
+      where a.note = 'Articolo di prova' and ap.prezzo_giorno_eur is not null
       order by random()
       limit v_n_righe
     ) a;
@@ -174,8 +175,10 @@ begin
       insert into public.preventivo_righe (preventivo_id, articolo_id, descrizione, quantita, prezzo_giorno, ordine)
       select v_prev, a.id,
              a.nome || coalesce(' – ' || nullif(concat_ws(' ', a.marca, a.modello), ''), ''),
-             lr.quantita, a.prezzo_giorno_eur, lr.ordine
-      from public.lavoro_righe lr join public.articoli a on a.id = lr.articolo_id
+             lr.quantita, ap.prezzo_giorno_eur, lr.ordine
+      from public.lavoro_righe lr
+      join public.articoli a on a.id = lr.articolo_id
+      join public.articoli_prezzi ap on ap.articolo_id = a.id
       where lr.lavoro_id = v_lavoro;
 
       -- Un preventivo su quattro ha il "prezzo finale mio" arrotondato

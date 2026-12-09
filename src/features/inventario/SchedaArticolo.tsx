@@ -19,6 +19,7 @@ import { FotoArticolo } from './FotoArticolo'
 import { Noleggi } from './Noleggi'
 import { SchermataErrore } from './SchermataErrore'
 import { Storico } from './Storico'
+import { useAuth } from '../auth/useAuth'
 import { messaggioErrore, useAggiungiPezzi, useRettificaQuantita } from './azioni'
 import { conteggio, descrizioneArticolo, pezziGuasti, useArticolo, type ArticoloConPezzi } from './dati'
 
@@ -111,7 +112,7 @@ function AggiungiPezzi({ articolo, chiudi }: { articolo: ArticoloConPezzi; chiud
 }
 
 /** Riepilogo in alto: quanti pezzi ci sono in ogni stato, più l'azione per cambiarli */
-function Riepilogo({ articolo }: { articolo: ArticoloConPezzi }) {
+function Riepilogo({ articolo, admin }: { articolo: ArticoloConPezzi; admin: boolean }) {
   const online = useOnline()
   const [aperto, setAperto] = useState(false)
   const { disponibili, totale } = conteggio(articolo)
@@ -127,7 +128,7 @@ function Riepilogo({ articolo }: { articolo: ArticoloConPezzi }) {
               {pezziGuasti(articolo) > 0 && <span className="text-guasto"> · {pezziGuasti(articolo)} in manutenzione</span>}
             </p>
           </div>
-          {!aperto && (
+          {!aperto && admin && (
             <Pulsante variante="secondario" className="text-sm" icona={<SlidersHorizontal className="size-4" />} disabled={!online} onClick={() => setAperto(true)}>
               Correggi
             </Pulsante>
@@ -152,7 +153,7 @@ function Riepilogo({ articolo }: { articolo: ArticoloConPezzi }) {
           </p>
           <p className="text-testo-tenue">pezzi disponibili in magazzino</p>
         </div>
-        {!aperto && (
+        {!aperto && admin && (
           <Pulsante variante="secondario" className="text-sm" icona={<Plus className="size-4" />} disabled={!online} onClick={() => setAperto(true)}>
             Pezzi
           </Pulsante>
@@ -186,6 +187,7 @@ function LinkModifica({ id }: { id: string }) {
 
 export function SchedaArticolo() {
   const { id = '' } = useParams()
+  const { admin } = useAuth()
   const articolo = useArticolo(id)
 
   if (articolo.isPending) {
@@ -221,10 +223,10 @@ export function SchedaArticolo() {
 
   return (
     <>
-      <Intestazione titolo={a.nome} sottotitolo={a.codice_interno} indietro azioni={<LinkModifica id={a.id} />} />
+      <Intestazione titolo={a.nome} sottotitolo={a.codice_interno} indietro azioni={admin ? <LinkModifica id={a.id} /> : undefined} />
       <div className="space-y-4 p-4">
-        <FotoArticolo articolo={a} />
-        <Riepilogo articolo={a} />
+        <FotoArticolo articolo={a} modificabile={admin} />
+        <Riepilogo articolo={a} admin={admin} />
 
         <GuastiArticolo articolo={a} />
 

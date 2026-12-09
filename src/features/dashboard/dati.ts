@@ -58,7 +58,7 @@ function useConflittiConfermati() {
 }
 
 /** Pezzi ancora fuori per ogni lavoro fuori */
-function useMaterialeFuori() {
+export function useMaterialeFuori() {
   return useQuery({
     queryKey: chiaviDashboard.fuori,
     queryFn: async () => {
@@ -132,7 +132,7 @@ export function dataEvento(l: Lavoro): number {
   return l.data_evento ? new Date(l.data_evento + 'T00:00').getTime() : new Date(l.data_uscita).getTime()
 }
 
-function agenda(lavori: Lavoro[], da: number, a: number, ora: number, conRitardi: boolean): Evento[] {
+export function calcolaAgenda(lavori: Lavoro[], da: number, a: number, ora: number, conRitardi: boolean): Evento[] {
   const eventi: Evento[] = []
   for (const l of lavori) {
     const uscita = new Date(l.data_uscita).getTime()
@@ -253,8 +253,8 @@ export function useSituazione() {
     riprova: () => void lavori.refetch(),
     /** le funzioni di 0008 non ci sono: la migrazione non è stata eseguita */
     senzaMigrazione: [conflitti.error, fuori.error].some((e) => (e as { code?: string } | null)?.code === 'PGRST202'),
-    oggi: agenda(elenco, oggi, domani, ora, true),
-    domani: agenda(elenco, domani, dopodomani, ora, false),
+    oggi: calcolaAgenda(elenco, oggi, domani, ora, true),
+    domani: calcolaAgenda(elenco, domani, dopodomani, ora, false),
     ritardi,
     lavoriFuori,
     pezziFuori,

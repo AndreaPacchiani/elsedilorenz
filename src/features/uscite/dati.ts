@@ -139,14 +139,10 @@ export function useMaterialeLavoro(lavoroId: string, attivo = true) {
           (data) => ({ data, error: null }),
           (error: unknown) => ({ data: null, error }),
         ),
-        // sub-noleggi collegati (non annullati): quelli non si caricano dal magazzino
-        supabase
-          .from('subnoleggio_righe')
-          .select('articolo_id, quantita, sub:subnoleggi!subnoleggio_righe_subnoleggio_id_fkey!inner (lavoro_id, stato)')
-          .eq('sub.lavoro_id', lavoroId)
-          .neq('sub.stato', 'annullato')
-          .not('articolo_id', 'is', null)
-          .limit(1000),
+        // sub-noleggi collegati (non annullati): quelli non si caricano dal magazzino.
+        // Funzione del database: anche i dipendenti, che non leggono i
+        // sub-noleggi, vedono quante unità arrivano da fuori (0009)
+        supabase.rpc('subnoleggiati_lavoro', { p_lavoro_id: lavoroId }),
       ])
       if (righe.error) throw righe.error
       if (pezzi.error) throw pezzi.error

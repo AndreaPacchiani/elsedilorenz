@@ -16,6 +16,7 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
 | 7 | Sub-noleggi (fornitore, lavoro, materiale a catalogo o libero, costo e margine) | ✅ |
 | 8 | Dashboard (oggi e domani, ritardi, mancanti, conflitti, materiale fuori, riparazioni, opzioni, preventivi, sub-noleggi) | ✅ |
 | 9 | Rifiniture: pagine separate, elenchi senza limite di 1000 righe, accessibilità, README con il manuale | ✅ |
+| 10 | Dipendenti (accesso con nome utente, ruoli), squadre e compensi per lavoro, calendario, furgoni con autista e scadenze | ✅ |
 
 **Fase 2 (non ora):**
 - **kit**: gruppi di articoli che si aggiungono al lavoro in un colpo
@@ -23,10 +24,11 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
 - **etichette QR stampabili in serie** (foglio A4 di etichette, per
   categoria o per articolo), oltre a quella singola che c'è già;
 - **packing list PDF** del lavoro, da stampare per il furgone;
-- **calendario** dei lavori (mese e settimana);
+- **calendario per settimana** (quello del mese c'è dallo step 10);
 - **export CSV e backup** (il piano gratuito di Supabase non fa backup);
-- **ruoli admin/tecnico**: oggi tutti gli utenti attivi possono tutto;
-  il campo `ruolo` c'è già nel database.
+- **compensi nel margine**: oggi il margine delle statistiche è fatturato −
+  sub-noleggi; si potrebbero togliere anche i compensi della squadra;
+- **notifiche** ai dipendenti quando vengono messi in un lavoro.
 
 ## Decisioni prese
 
@@ -56,8 +58,8 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
   per materiale pubblicato (preventivi, sito) senza permesso.
 - **Archiviazione invece di eliminazione**: il database impedisce di eliminare
   ciò che ha una storia.
-- **Utenti**: `profili.attivo = false` blocca subito un utente; `ruolo` è già
-  presente per la fase 2.
+- **Utenti**: `profili.attivo = false` blocca subito un utente; dallo step 10
+  `ruolo` distingue responsabile (`admin`) e dipendente (`tecnico`).
 - **Offline**: sola lettura. Il guscio dell'app e il lettore dello scanner
   (`.wasm`) sono in cache (service worker). I dati letti (inventario,
   categorie, ubicazioni, profilo, link delle foto) restano salvati sul
@@ -72,6 +74,8 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
 - **Aggiornamenti dell'app**: `registerType: 'prompt'`: l'app chiede prima di
   aggiornarsi, così non si ricarica a metà di un carico.
 - **Tab bar**: Dashboard · Inventario · [Scansiona al centro] · Lavori · Altro.
+  Per i dipendenti (step 10): Oggi · Calendario · [Scansiona] · Inventario ·
+  Altro.
 - **Colori**: verde disponibile, blu impegnato (opzione = blu tratteggiato),
   arancione fuori, rosso guasto/ritardo/perso, grigio dismesso. Colore
   principale dell'interfaccia: viola (non usato dagli stati). Definiti in
@@ -300,6 +304,72 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
   «Tutto in ordine» non si mostra finché ritardi, mancanti e conflitti non
   sono noti.
 
+- **Dipendenti, squadre e furgoni** (step 10, `0009_dipendenti_furgoni.sql`,
+  richiesta del 09/12/2026). Scelte dell'utente: accesso con **nome utente**
+  creato dall'app, il dipendente vede **solo i suoi lavori**, compenso =
+  **cifra per lavoro**, **furgoni sul lavoro + scadenze**. Regole:
+  - **ruoli**: `admin` = «Responsabile», `tecnico` = «Dipendente». Le
+    regole di accesso (RLS) sono riscritte per ruolo: i responsabili tutto
+    (`e_admin()`); i dipendenti leggono categorie, ubicazioni, articoli,
+    pezzi, manutenzioni e furgoni, più lavori, righe, pezzi, verbali e
+    furgoni **dei soli lavori a cui sono assegnati** (`miei_lavori()`,
+    con il cast `::uuid[]`), lo storico di quei lavori e le proprie
+    assegnazioni. Niente clienti, preventivi, sub-noleggi, impostazioni,
+    compensi altrui; foto solo in lettura;
+  - **prezzi** (`valore_eur`, `prezzo_giorno_eur`) spostati in
+    `articoli_prezzi`, leggibile solo dai responsabili: la RLS filtra le
+    righe, non le colonne, e così un dipendente non li vede nemmeno
+    interrogando il database. L'app li incorpora
+    (`prezzi:articoli_prezzi!articoli_prezzi_articolo_id_fkey`) e li
+    appiattisce con `conPrezzi()`; per i dipendenti restano `null`;
+  - **chi è responsabile**: il primo utente (nessun admin attivo) nasce
+    responsabile, gli altri dipendenti; il ruolo non si legge mai dai
+    metadati. Solo un responsabile cambia ruolo e `attivo`; il nome utente
+    non si cambia; deve restare **almeno un responsabile attivo** (trigger).
+    La migrazione promuove gli utenti esistenti solo se non c'è ancora un
+    admin;
+  - **accesso dei dipendenti**: email interna `nomeutente@dipendenti.local`
+    (nessuna email vera); nella pagina di accesso un testo senza «@» diventa
+    quell'email. Gli accessi li crea e le password le cambia la Edge
+    Function `dipendenti` (`supabase/functions/dipendenti/index.ts`), che
+    usa la chiave segreta presa dall'ambiente di Supabase
+    (`SUPABASE_SECRET_KEYS`, in mancanza `SUPABASE_SERVICE_ROLE_KEY`) e
+    controlla da sola che chi chiama sia un responsabile attivo («Verify
+    JWT» spento). La password generata è di 3 parole + 3 cifre;
+  - **carico e rientro**: `_blocca_lavoro` (usata da tutte le azioni di
+    carico/rientro) controlla anche che chi agisce sia responsabile o
+    assegnato al lavoro. Le azioni da responsabile sono rinominate
+    `_base` (non chiamabili) con un involucro della stessa firma che
+    controlla il ruolo: aggiungere materiale dal carico (`p_aggiungi`),
+    dare per perso (chiusura del rientro e mancanti), cambiare stato al
+    lavoro o al sub-noleggio, rettifiche, dismissioni e riparazioni (tranne
+    la segnalazione). Il dipendente può ritrovare un mancante. I pezzi
+    sub-noleggiati del lavoro li legge da `subnoleggiati_lavoro()` (solo le
+    quantità);
+  - **squadra** (`assegnazioni`: lavoro, persona, mansione, compenso,
+    pagato il, note; una persona una volta per lavoro): dalla scheda del
+    lavoro, con l'avviso se la persona è già su un lavoro sovrapposto. Il
+    dipendente vede i colleghi con nome, telefono e mansione
+    (`squadra_lavoro()`), non i loro compensi;
+  - **compensi**: «da pagare» = lavoro svolto (rientrato o chiuso, o rientro
+    previsto passato) e non pagato; «in programma» = lavori futuri. Il totale
+    da pagare è in Altro e in dashboard. Il **margine delle statistiche resta
+    fatturato − sub-noleggi** (scelta dello step 7): i compensi non ci
+    entrano;
+  - **furgoni**: nome, targa (unica), note, scadenze di assicurazione,
+    revisione e bollo, archiviazione. Sul lavoro (`lavoro_furgoni`) con
+    l'autista (scelto preferibilmente dalla squadra) e l'avviso se è già
+    su un lavoro sovrapposto o se una scadenza cade prima del rientro.
+    Scadenze entro **30 giorni** (o passate) in dashboard e in Altro;
+  - **pagine**: per i dipendenti la prima scheda è **Oggi** (lavori di oggi
+    e domani con carico/rientro, materiale fuori, da ritrovare, prossimi
+    lavori, compensi da ricevere) e c'è **I miei compensi**. Il
+    **Calendario** (mese, barre colorate per stato) è per tutti: il
+    responsabile filtra per persona. Le pagine da responsabile sono dentro
+    `SoloResponsabili` (un dipendente che apre il link torna all'inizio);
+    i pulsanti da responsabile sono nascosti, ma il blocco vero è nel
+    database.
+
 ## Risposte già date (da applicare negli step successivi)
 
 - **Costi dei sub-noleggi nelle statistiche** (step 7, risposta del
@@ -343,7 +413,16 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
   eliminazione, passaggio non permesso, `anon`); per lo step 8: le due
   funzioni della dashboard sui dati di prova (il conflitto di
   `conflitti_prova.sql` trovato uguale al conto a mano, i pezzi fuori dei
-  lavori di `uscite_prova.sql`) e bloccate per `anon`.
+  lavori di `uscite_prova.sql`) e bloccate per `anon`; per lo step 10: 0009
+  su un database con utenti già presenti e su uno vuoto (il primo utente
+  diventa responsabile), cosa vede un dipendente (solo i suoi lavori, niente
+  prezzi, clienti, preventivi, sub-noleggi, impostazioni, compensi altrui),
+  cosa non può fare (creare lavori, cambiare stato, aggiungere materiale,
+  dare per perso, caricare foto, cambiarsi ruolo o nome utente) e cosa sì
+  (carico, uscita, rientro e chiusura sui suoi lavori, ritrovare), l'ultimo
+  responsabile protetto, gli involucri da responsabile, `squadre_prova.sql`
+  (senza dipendenti, poi con, rifiuto di rieseguirlo, rimozione, autisti
+  presi dalla squadra). La Edge Function **non** è provata in locale.
 - Dallo step 8 le schermate nuove si guardano anche con Chrome senza
   finestra (`--headless --screenshot`), su una pagina temporanea che
   mostra la dashboard con dati finti, nei due temi. La pagina non resta nel

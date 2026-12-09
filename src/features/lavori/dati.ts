@@ -3,7 +3,7 @@ import { formatOra } from '../../lib/format'
 import { tutte } from '../../lib/paginazione'
 import { supabase } from '../../lib/supabase'
 import type { Articolo, Categoria, Lavoro, LavoroRiga, Preventivo, StatoLavoroDb, Subnoleggio } from '../../types/database'
-import { normalizza } from '../inventario/dati'
+import { conPrezzi, normalizza } from '../inventario/dati'
 import { normalizzaPreventivo } from '../preventivi/calcolo'
 import { chiavi, useAggiornaLavori } from './chiavi'
 
@@ -22,7 +22,8 @@ export const CAMPI_PREVENTIVO = `
 const CAMPI_RIGA = `
   id, articolo_id, quantita, qta_caricata, forzata, note, ordine,
   articolo:articoli!lavoro_righe_articolo_id_fkey (
-    id, tipo, nome, marca, modello, codice_interno, prezzo_giorno_eur, peso_kg, foto_path, quantita_totale,
+    id, tipo, nome, marca, modello, codice_interno, peso_kg, foto_path, quantita_totale,
+    prezzi:articoli_prezzi!articoli_prezzi_articolo_id_fkey (valore_eur, prezzo_giorno_eur),
     categoria:categorie!articoli_categoria_id_fkey (id, nome, prefisso, ordine)
   )
 `
@@ -102,7 +103,8 @@ export function useLavoro(id: string) {
       if (error) throw error
       if (!data) return null
       const l = data as unknown as LavoroCompleto
-      return { ...l, righe: ordinaRighe(l.righe), preventivi: ordinaPreventivi(l.preventivi.map(normalizzaPreventivo)), parziale: false }
+      const righe = l.righe.map((r) => ({ ...r, articolo: conPrezzi(r.articolo) }))
+      return { ...l, righe: ordinaRighe(righe), preventivi: ordinaPreventivi(l.preventivi.map(normalizzaPreventivo)), parziale: false }
     },
   })
 }

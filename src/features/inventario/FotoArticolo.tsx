@@ -125,7 +125,8 @@ function PannelloLink({ ricerca, salva, annulla, inCorso }: {
   )
 }
 
-export function FotoArticolo({ articolo }: { articolo: Articolo }) {
+/** modificabile = false per i dipendenti: vedono la foto ma non la cambiano */
+export function FotoArticolo({ articolo, modificabile = true }: { articolo: Articolo; modificabile?: boolean }) {
   const online = useOnline()
   const url = useUrlFoto(articolo.foto_path)
   const cambia = useCambiaFoto(articolo.id, articolo.foto_path)
@@ -200,7 +201,7 @@ export function FotoArticolo({ articolo }: { articolo: Articolo }) {
         )}
       </div>
 
-      <div className="p-3">
+      {modificabile && <div className="p-3">
         {/* capture: apre direttamente la fotocamera posteriore */}
         <input ref={inputFotocamera} type="file" accept="image/*" capture="environment" hidden onChange={fileScelto} />
         <input ref={inputGalleria} type="file" accept="image/*" hidden onChange={fileScelto} />
@@ -231,7 +232,7 @@ export function FotoArticolo({ articolo }: { articolo: Articolo }) {
             Togli foto
           </Pulsante>
         )}
-      </div>
+      </div>}
 
       {intera && url.data && <VistaIntera url={url.data} alt={articolo.nome} chiudi={() => setIntera(false)} />}
     </Scheda>

@@ -9,9 +9,21 @@ import type { Articolo, Categoria, Movimento, Pezzo, Ubicazione } from '../../ty
  * righe): così ricerca e filtri avvengono sul telefono, istantanei.
  */
 
+// Valore e prezzo di noleggio stanno in una tabella a parte, leggibile solo
+// dai responsabili: per i dipendenti "prezzi" arriva vuoto (0009)
+export const PREZZI_ARTICOLO = `prezzi:articoli_prezzi!articoli_prezzi_articolo_id_fkey (valore_eur, prezzo_giorno_eur)`
+type Prezzi = { valore_eur: number | null; prezzo_giorno_eur: number | null }
+
+/** Porta i prezzi (tabella a parte) dentro l'articolo, come campi normali */
+export function conPrezzi<T extends object>(a: T & { prezzi?: Partial<Prezzi> | Partial<Prezzi>[] | null }): Omit<T, 'prezzi'> & Prezzi {
+  const { prezzi, ...resto } = a
+  const p = Array.isArray(prezzi) ? prezzi[0] : prezzi
+  return { ...resto, valore_eur: p?.valore_eur ?? null, prezzo_giorno_eur: p?.prezzo_giorno_eur ?? null }
+}
+
 const CAMPI_ARTICOLO = `
-  id, tipo, nome, marca, modello, codice_interno, peso_kg, valore_eur,
-  prezzo_giorno_eur, quantita_totale, foto_path, note, created_at,
+  id, tipo, nome, marca, modello, codice_interno, peso_kg,
+  quantita_totale, foto_path, note, created_at, ${PREZZI_ARTICOLO},
   categoria:categorie!articoli_categoria_id_fkey (id, nome, prefisso, ordine),
   ubicazione:ubicazioni!articoli_ubicazione_id_fkey (id, nome)
 `
@@ -40,7 +52,7 @@ export const chiaviInventario = {
 }
 
 function ordinaPezzi(a: ArticoloConPezzi): ArticoloConPezzi {
-  return { ...a, pezzi: [...a.pezzi].sort((x, y) => x.codice.localeCompare(y.codice, 'it', { numeric: true })) }
+  return { ...conPrezzi(a), pezzi: [...a.pezzi].sort((x, y) => x.codice.localeCompare(y.codice, 'it', { numeric: true })) }
 }
 
 export function useElencoInventario() {
@@ -95,7 +107,9 @@ export function usePezzo(id: string) {
         .eq('id', id)
         .maybeSingle()
       if (error) throw error
-      return (data as unknown as PezzoConArticolo | null) ?? null
+      if (!data) return null
+      const p = data as unknown as PezzoConArticolo
+      return { ...p, articolo: conPrezzi(p.articolo) }
     },
   })
 }

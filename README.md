@@ -4,13 +4,14 @@ Web app privata per gestire il magazzino del service audio, luci e video:
 inventario, lavori, disponibilità per date, uscita/rientro con scansione QR,
 sub-noleggi e manutenzione. Si installa sul telefono come un'app (PWA).
 
-> **Stato:** prima versione completa (step 1–9): accesso, app installabile,
+> **Stato:** step 1–10: accesso, app installabile,
 > inventario con foto, codici QR, scanner e consultazione offline; clienti e
 > fornitori, lavori con il loro materiale, preventivi in PDF, statistiche,
 > disponibilità per date, riparazioni, carico in uscita e controllo del
 > rientro con la scansione, mancanti e verbali, sub-noleggi con il margine dei
 > lavori, dashboard con le uscite e i rientri di oggi e domani e tutto ciò che
-> va sistemato.
+> va sistemato. Dallo step 10: **dipendenti** con il loro accesso, squadre e
+> compensi per lavoro, calendario, **furgoni** con autista e scadenze.
 
 ---
 
@@ -80,6 +81,40 @@ vedere la lista. In fondo il grafico dei prossimi 14 giorni.
 - **Senza rete** si consulta quello che è già stato aperto (inventario,
   lavori, rubrica); carico, rientro e modifiche vogliono la rete.
 
+**Squadra e furgoni (responsabile)**
+- **Dipendenti** (Altro → Squadra e mezzi → Dipendenti e compensi → **+**):
+  nome, nome utente (proposto dal nome), password (generata, la puoi
+  cambiare), telefono. Alla fine «Condividi» manda nome utente e password
+  alla persona su WhatsApp. Dalla sua scheda: modifica, nuova password,
+  disattiva, e i suoi compensi.
+- **Squadra del lavoro**: nella scheda del lavoro, card **Squadra** → «Aggiungi».
+  Scegli la persona (l'app avvisa se in quelle date è già su un altro
+  lavoro), la mansione e il **compenso** per quel lavoro.
+- **Compensi**: quando paghi, «Segna pagato» (sulla squadra del lavoro o
+  nella scheda della persona, anche «Tutti pagati»). Altro mostra quanto
+  devi ancora in tutto.
+- **Furgoni** (Altro → Furgoni): nome, targa e le scadenze di assicurazione,
+  revisione e bollo. Sul lavoro, card **Furgoni** → «Aggiungi»: scegli il
+  furgone (avviso se è già fuori in quelle date) e l'autista. Le scadenze
+  entro 30 giorni compaiono in dashboard.
+- **Calendario** (icona in alto in Lavori, o Altro): il mese con tutti i
+  lavori; con «Di chi» vedi le date di una persona.
+
+**Per i dipendenti** (cosa vede chi entra con il nome utente)
+- Entra con **nome utente e password** (senza email). La password si cambia
+  da Altro → Profilo, password e aspetto.
+- **Oggi**: i lavori di oggi e domani con il pulsante per il **carico** e il
+  **rientro**, il materiale ancora fuori, i pezzi da ritrovare, i prossimi
+  lavori con la mansione.
+- **Calendario**: solo le sue date. **I miei compensi** (Altro): da ricevere,
+  in programma, già pagati.
+- Sul lavoro vede date, luogo, materiale, colleghi (con il telefono) e
+  furgoni. Non vede prezzi, clienti, preventivi, sub-noleggi né i compensi
+  degli altri, e non crea né modifica lavori.
+- Carico e rientro funzionano come per il responsabile, tranne: aggiungere
+  al lavoro un pezzo non previsto e dare qualcosa **per perso** (lo decide
+  il responsabile; il dipendente lo lascia «da cercare»).
+
 ---
 
 ## 1. Cosa serve
@@ -118,7 +153,7 @@ Netlify. (Solo se vuoi provarla sul computer, vedi il punto 6.)
 
 > Lo script va eseguito **una sola volta**. Poi esegui allo stesso modo, in
 > ordine e una volta sola, gli altri file della cartella: `0002_…` fino a
-> `0008_dashboard.sql` (elenco nella sezione 7).
+> `0009_dipendenti_furgoni.sql` (elenco nella sezione 7).
 
 ### 2.3 Blocca le registrazioni pubbliche
 
@@ -135,8 +170,8 @@ Nessuno deve potersi creare un account da solo.
 2. Inserisci email e password, lascia spuntato **Auto Confirm User**.
 3. Clicca **Create user**.
 
-Poi rendi il tuo utente amministratore (servirà dalla fase 2, quando ci
-saranno permessi diversi per i tecnici). Nel **SQL Editor** esegui,
+Poi rendi il tuo utente **responsabile** (ruolo `admin`: vede e gestisce
+tutto; gli altri saranno dipendenti). Nel **SQL Editor** esegui,
 sostituendo email e nome:
 
 ```sql
@@ -144,6 +179,9 @@ update public.profili
 set ruolo = 'admin', nome = 'Andrea'
 where id = (select id from auth.users where email = 'tua@email.it');
 ```
+
+> Con `0009_dipendenti_furgoni.sql` già eseguito non serve: il primo utente
+> diventa responsabile da solo. Il nome lo cambi da Altro → Impostazioni.
 
 ### 2.5 Copia i due valori di collegamento
 
@@ -158,7 +196,32 @@ Ti servono per Netlify (punto 3):
 > l'app: i dati sono protetti dalle regole di sicurezza del database (Row Level
 > Security). **Non usare mai** la *secret key* / *service_role key*.
 
-### 2.6 (Facoltativo) Carica il magazzino di prova
+### 2.6 Pubblica la funzione «dipendenti»
+
+Serve per creare gli accessi dei dipendenti e cambiare le loro password
+dall'app (step 10). Creare un accesso vuole la *secret key*, che non deve mai
+stare nell'app: per questo lo fa una piccola funzione che gira su Supabase e
+che la legge da sola. Si fa una volta sola, dopo `0009_dipendenti_furgoni.sql`.
+
+1. Menu **Edge Functions** → **Deploy a new function** → **Via Editor**.
+2. Apri il file [`supabase/functions/dipendenti/index.ts`](supabase/functions/dipendenti/index.ts)
+   (su GitHub: **Copy raw file**), cancella il codice d'esempio nell'editor e
+   incolla tutto.
+3. In basso, come nome della funzione scrivi esattamente `dipendenti`.
+4. Clicca **Deploy function** e aspetta la conferma.
+5. Apri la funzione → **Details** (o **Settings**) e **disattiva**
+   **Verify JWT** (*Enforce JWT verification* / *Verify JWT with legacy
+   secret*, secondo la versione) → **Save**. La funzione controlla da sola che
+   chi la chiama sia un responsabile attivo; lasciandolo attivo potrebbe
+   rifiutare anche le richieste giuste.
+
+Non c'è nessuna chiave da copiare: Supabase la dà alla funzione da solo.
+Se l'app dice che la funzione «dipendenti» non c'è o non si raggiunge, manca questo punto
+(o il nome non è esattamente `dipendenti`). Se cambi il file in futuro, si
+rifà allo stesso modo dalla scheda della funzione (**Code** → incolla →
+**Deploy**).
+
+### 2.7 (Facoltativo) Carica il magazzino di prova
 
 Per provare l'app senza inserire subito il materiale vero c'è un magazzino
 fittizio ma realistico: teste mobili, PAR, line array, microfoni, video,
@@ -223,6 +286,20 @@ si riempie con quelli sopra. Con lavori, conflitti, uscite e sub-noleggi di
 prova mostra rientri in ritardo, mancanti, un conflitto, materiale fuori,
 opzioni da decidere e preventivi in attesa.
 
+Per provare squadre, compensi e furgoni (step 10), dopo
+`0009_dipendenti_furgoni.sql` (e dopo magazzino e lavori di prova) esegui
+[`squadre_prova.sql`](supabase/dati_prova/squadre_prova.sql). Crea 4 furgoni
+di prova (uno con l'assicurazione scaduta, uno con la revisione tra 12 giorni,
+uno non più in uso) e li mette sui lavori fuori e su quelli dei prossimi 30
+giorni. Se hai già creato **2–3 dipendenti** dall'app (meglio farlo prima),
+forma anche le squadre dei lavori degli ultimi 60 giorni e dei prossimi 30,
+con mansione e compenso; quelli rientrati da più di 20 giorni risultano
+pagati, e l'autista di ogni furgone è uno della squadra. Se crei i dipendenti
+dopo, rilancia lo stesso file: aggiunge solo le squadre. Per toglierli:
+[`rimuovi_squadre_prova.sql`](supabase/dati_prova/rimuovi_squadre_prova.sql)
+(i dipendenti restano: sono accessi veri, si disattivano dall'app).
+`rimuovi_lavori_prova.sql` toglie con i lavori anche le loro squadre.
+
 ---
 
 ## 3. Mettere l'app online (Netlify)
@@ -286,27 +363,42 @@ Altrimenti si usa normalmente dal browser.
 
 ## 5. Gestire gli utenti
 
-**Aggiungere una persona:** come al punto 2.4 (Authentication → Users → Add
-user → Create new user, con *Auto Confirm User*). Comunicale email e password
-iniziale: potrà cambiarla da **Altro → Impostazioni → Password**.
+Dallo step 10 si fa tutto dall'app, in **Altro → Dipendenti e compensi**
+(serve la funzione del punto 2.6). Due ruoli:
+
+| Ruolo | Cosa può fare |
+|---|---|
+| **Responsabile** | Tutto: lavori, preventivi, clienti, prezzi, statistiche, dipendenti, furgoni |
+| **Dipendente** | Solo i lavori a cui è assegnato: date, materiale, colleghi, furgoni, carico e rientro; inventario e scanner; i propri compensi |
+
+**Aggiungere una persona:** **+** → nome, nome utente, password, telefono,
+ruolo → **Crea accesso** → **Condividi** per mandarle le credenziali. Entra
+con il **nome utente** (non serve un'email) e può cambiare la password da
+**Altro → Profilo, password e aspetto**.
+
+**Password dimenticata:** dalla scheda della persona → **Nuova password**.
+
+**Cambiare ruolo** (es. un secondo responsabile): scheda della persona →
+**Modifica** → Ruolo. Deve sempre restare almeno un responsabile attivo.
 
 **Bloccare subito una persona** (es. un collaboratore che non lavora più con
-te): Supabase → **Table Editor** → tabella **profili** → nella sua riga metti
-**attivo** = `false` → **Save**. Non vedrà più nessun dato, anche se ha l'app
-aperta. Per riattivarla rimetti `true`.
+te): scheda della persona → **Disattiva accesso**. Non vedrà più nessun dato,
+anche se ha l'app aperta. Si riattiva dallo stesso pulsante.
 
-> Meglio disattivare che eliminare: lo storico continua a mostrare chi ha fatto
-> cosa.
+> Meglio disattivare che eliminare: lo storico e i compensi continuano a
+> mostrare chi ha fatto cosa.
 
-**Password dimenticata:** il titolare può impostarne una nuova dal **SQL Editor**:
+**Senza la funzione** (o per un responsabile con la sua email): Supabase →
+**Authentication → Users → Add user → Create new user**, con *Auto Confirm
+User*. Nasce dipendente: il ruolo lo cambi poi dall'app. Una password
+dimenticata si può reimpostare anche dal **SQL Editor** (per un dipendente
+l'email è `nomeutente@dipendenti.local`):
 
 ```sql
 update auth.users
 set encrypted_password = extensions.crypt('NuovaPassword123', extensions.gen_salt('bf'))
 where email = 'persona@email.it';
 ```
-
-Poi la persona entra con la nuova password e la cambia dalle Impostazioni.
 
 ---
 
@@ -372,6 +464,7 @@ versione dell'app.
 | `0006_uscita_rientro.sql` | 6 | Carico, uscita, rientro, danni, mancanti, verbali e aggiornamento in tempo reale |
 | `0007_subnoleggi.sql` | 7 | Sub-noleggi: stati, controlli e materiale sub-noleggiato nella disponibilità e nel carico |
 | `0008_dashboard.sql` | 8 | Dashboard: conflitti dei lavori confermati e materiale fuori, in una sola richiesta |
+| `0009_dipendenti_furgoni.sql` | 10 | Ruoli responsabile/dipendente, squadre e compensi, furgoni con scadenze, prezzi visibili solo ai responsabili. **Se nessuno è ancora `admin`, chi esiste già diventa responsabile.** Dopo: punto 2.6 (funzione «dipendenti») |
 
 **Backup:** il piano gratuito di Supabase **non** fa backup automatici e mette
 in pausa il progetto dopo 7 giorni senza attività (si riattiva con un clic
@@ -390,6 +483,8 @@ Hosting su Netlify.
 ```
 ├── public/                  icone, logo, robots.txt, schermate di avvio iOS
 ├── supabase/migrations/     script SQL del database, numerati
+├── supabase/functions/      funzione «dipendenti» (crea gli accessi, gira su Supabase)
+├── supabase/dati_prova/     dati fittizi per provare l'app, con gli script per toglierli
 ├── src/
 │   ├── app/                 avvio, elenco delle pagine, pagina di errore
 │   ├── components/
@@ -399,6 +494,7 @@ Hosting su Netlify.
 │   │   ├── auth/            accesso, protezione delle pagine
 │   │   ├── dashboard/  inventario/  scanner/
 │   │   ├── lavori/  anagrafiche/  preventivi/  statistiche/  manutenzione/  uscite/  subnoleggi/
+│   │   ├── dipendenti/  furgoni/  calendario/
 │   │   └── altro/  impostazioni/
 │   ├── lib/                 collegamento Supabase, formati italiani, colori di stato, tema, animazioni
 │   └── types/               tipi delle tabelle del database
@@ -409,7 +505,12 @@ Hosting su Netlify.
 **Sicurezza**
 - Nessuna pagina è visibile senza login; non esiste la registrazione pubblica.
 - Row Level Security attiva su tutte le tabelle: solo gli utenti autenticati e
-  attivi leggono e scrivono.
+  attivi leggono; i dipendenti vedono solo i propri lavori e mai prezzi,
+  clienti, preventivi, sub-noleggi o compensi altrui (il blocco è nel
+  database, non solo nell'app).
+- Gli accessi dei dipendenti li crea la funzione «dipendenti» su Supabase,
+  che controlla che chi la chiama sia un responsabile: la *secret key* resta
+  su Supabase e non entra mai nell'app.
 - Stati e quantità del materiale cambiano solo tramite le azioni dell'app, che
   le registrano nello storico (chi, quando, cosa). Lo storico non è modificabile.
 - Nessuna indicizzazione sui motori di ricerca (`robots.txt`, meta tag e
