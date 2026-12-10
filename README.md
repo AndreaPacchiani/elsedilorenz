@@ -20,7 +20,7 @@ sub-noleggi e manutenzione. Si installa sul telefono come un'app (PWA).
 - [Usare l'app (manuale breve)](#usare-lapp-manuale-breve)
 1. [Cosa serve](#1-cosa-serve)
 2. [Preparare il database (Supabase)](#2-preparare-il-database-supabase)
-3. [Mettere l'app online (Netlify)](#3-mettere-lapp-online-netlify)
+3. [Mettere l'app online (Vercel o Netlify)](#3-mettere-lapp-online-vercel-o-netlify)
 4. [Installare l'app su iPhone e Android](#4-installare-lapp-su-iphone-e-android)
 5. [Gestire gli utenti](#5-gestire-gli-utenti)
 6. [Provare l'app sul computer (facoltativo)](#6-provare-lapp-sul-computer-facoltativo)
@@ -126,10 +126,10 @@ Tre account gratuiti:
 |---|---|---|
 | **GitHub** | Custodisce il codice | github.com |
 | **Supabase** | Database, login e foto | supabase.com |
-| **Netlify** | Mette l'app online | netlify.com |
+| **Vercel** o **Netlify** | Mette l'app online | vercel.com / netlify.com |
 
 Non serve installare nulla sul computer: l'app viene costruita direttamente da
-Netlify. (Solo se vuoi provarla sul computer, vedi il punto 6.)
+Vercel o Netlify. (Solo se vuoi provarla sul computer, vedi il punto 6.)
 
 ---
 
@@ -186,7 +186,7 @@ where id = (select id from auth.users where email = 'tua@email.it');
 
 ### 2.5 Copia i due valori di collegamento
 
-Ti servono per Netlify (punto 3):
+Ti servono per Vercel o Netlify (punto 3):
 
 | Valore | Dove lo trovi |
 |---|---|
@@ -304,20 +304,52 @@ dopo, rilancia lo stesso file: aggiunge solo le squadre. Per toglierli:
 
 ---
 
-## 3. Mettere l'app online (Netlify)
+## 3. Mettere l'app online (Vercel o Netlify)
 
-1. Entra su **netlify.com** → **Add new project** → **Import an existing project**.
-2. Scegli **GitHub**, autorizza l'accesso e seleziona il repository **elsedilorenz**.
-3. Le impostazioni di build si compilano da sole (le legge dal file `netlify.toml`):
-   build command `npm run build`, publish directory `dist`.
-4. **Prima di pubblicare**, apri **Add environment variables** (o, dopo, **Site
-   configuration → Environment variables**) e aggiungi:
+L'app si pubblica su **Vercel** o su **Netlify**: basta uno dei due. Le
+impostazioni sono già nel progetto (`vercel.json` e `netlify.toml`, con le
+stesse regole: pagina singola, nessuna indicizzazione, aggiornamenti del
+service worker).
+
+> **Attenzione al piano gratuito di Vercel.** Il piano *Hobby* è solo per uso
+> personale e non commerciale: per l'app di un'azienda Vercel chiede il piano
+> *Pro* (a pagamento). Il piano gratuito di Netlify non ha questo limite.
+
+### 3.1 Con Vercel
+
+1. Entra su **vercel.com** (accedi con **Continue with GitHub**) →
+   **Add New… → Project**.
+2. In **Import Git Repository** scegli **elsedilorenz** → **Import** (se non
+   compare: **Adjust GitHub App Permissions** e dai l'accesso al repository).
+3. Le impostazioni di build si compilano da sole (le legge da `vercel.json`):
+   Framework *Vite*, build `npm run build`, output `dist`. Non toccarle.
+4. **Prima di pubblicare**, apri **Environment Variables** e aggiungi:
 
    | Key | Value |
    |---|---|
    | `VITE_SUPABASE_URL` | il Project URL del punto 2.5 |
    | `VITE_SUPABASE_PUBLISHABLE_KEY` | la Publishable key del punto 2.5 |
 
+5. Clicca **Deploy**. Dopo 1–2 minuti l'app è online a un indirizzo tipo
+   `https://elsedilorenz.vercel.app` (lo trovi in **Domains**). L'indirizzo si
+   cambia da **Settings → Domains** (es. `magazzino-tuonome.vercel.app`).
+
+**Se aggiungi o cambi le variabili dopo il primo deploy:** **Settings →
+Environment Variables**, poi **Deployments** → sui tre puntini dell'ultimo
+deploy → **Redeploy**: i valori entrano nell'app al momento della costruzione.
+
+> Usa sempre l'indirizzo di **produzione** (quello in Domains). Gli indirizzi
+> lunghi dei singoli deploy di prova chiedono l'accesso a Vercel.
+
+### 3.2 Con Netlify
+
+1. Entra su **netlify.com** → **Add new project** → **Import an existing project**.
+2. Scegli **GitHub**, autorizza l'accesso e seleziona il repository **elsedilorenz**.
+3. Le impostazioni di build si compilano da sole (le legge dal file `netlify.toml`):
+   build command `npm run build`, publish directory `dist`.
+4. **Prima di pubblicare**, apri **Add environment variables** (o, dopo, **Site
+   configuration → Environment variables**) e aggiungi le stesse due variabili
+   della tabella sopra.
 5. Clicca **Deploy**. Dopo 1–2 minuti l'app è online a un indirizzo tipo
    `https://nome-casuale.netlify.app`.
 6. (Consigliato) **Site configuration → Change site name** per un indirizzo più
@@ -327,12 +359,20 @@ dopo, rilancia lo stesso file: aggiunge solo le squadre. Per toglierli:
 Trigger deploy → Deploy site**, perché i valori vengono inseriti nell'app al
 momento della costruzione.
 
+### 3.3 Dopo la pubblicazione
+
 **Se l'app mostra "Configurazione mancante"**: le due variabili non sono
 impostate (o hanno un errore di battitura). Controllale e rifai il deploy.
 
-Ogni volta che il codice su GitHub viene aggiornato, Netlify ripubblica l'app
-da solo. Sui telefoni comparirà l'avviso *"È disponibile una nuova versione"*
-con il pulsante **Aggiorna**.
+Ogni volta che il codice su GitHub viene aggiornato, Vercel (o Netlify)
+ripubblica l'app da solo. Sui telefoni comparirà l'avviso *"È disponibile una
+nuova versione"* con il pulsante **Aggiorna**.
+
+**Passare da Netlify a Vercel:** chi ha già installato l'app sul telefono
+dall'indirizzo Netlify deve installarla di nuovo dal nuovo indirizzo (l'app
+installata resta legata al suo indirizzo; i dati sono su Supabase e non si
+perdono). Quando non serve più, su Netlify **Site configuration → Delete
+this site**, così non restano due copie che si aggiornano.
 
 ---
 
@@ -444,7 +484,7 @@ Serve solo per vedere le modifiche prima di pubblicarle.
    Per provarla dal telefono sulla stessa rete Wi-Fi: `npm run dev -- --host` e
    apri l'indirizzo "Network" che compare. Da lì funziona tutto tranne la
    **fotocamera dello scanner**, che il browser concede solo su https: per
-   provarla usa l'app pubblicata su Netlify (o scrivi il codice a mano).
+   provarla usa l'app pubblicata online (o scrivi il codice a mano).
 
 Altri comandi utili:
 
@@ -489,7 +529,7 @@ uso quotidiano.
 **Tecnologie:** React + TypeScript + Vite, Tailwind CSS, vite-plugin-pwa,
 Supabase (PostgreSQL, Auth, Storage), React Router, TanStack Query,
 GSAP per le animazioni (grafica in stile Apple).
-Hosting su Netlify.
+Hosting su Vercel o Netlify.
 
 ```
 ├── public/                  icone, logo, robots.txt, schermate di avvio iOS
@@ -509,7 +549,8 @@ Hosting su Netlify.
 │   │   └── altro/  impostazioni/
 │   ├── lib/                 collegamento Supabase, formati italiani, colori di stato, tema, animazioni
 │   └── types/               tipi delle tabelle del database
-├── netlify.toml             configurazione di Netlify (anche noindex e sicurezza)
+├── vercel.json              configurazione di Vercel (anche noindex e sicurezza)
+├── netlify.toml             la stessa per Netlify
 └── .env.example             nomi delle variabili d'ambiente (senza valori)
 ```
 
@@ -530,5 +571,3 @@ Hosting su Netlify.
 
 Le scelte di progetto e il piano degli step sono descritti in
 [`docs/PROGETTO.md`](docs/PROGETTO.md).
-#   m a g a z z i n o  
- 

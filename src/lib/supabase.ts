@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js'
  * Collegamento a Supabase.
  * I valori arrivano dalle variabili d'ambiente (mai scritti nel codice):
  * - in locale dal file .env
+ * - su Vercel da "Settings → Environment Variables"
  * - su Netlify da "Site configuration → Environment variables"
  */
 

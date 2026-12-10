@@ -32,8 +32,13 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
 
 ## Decisioni prese
 
-- **Hosting Netlify** invece di Vercel: il piano gratuito Hobby di Vercel è
-  riservato all'uso personale non commerciale.
+- **Hosting**: all'inizio Netlify, perché il piano gratuito Hobby di Vercel è
+  riservato all'uso personale non commerciale. Dal 10/12/2026 il progetto si
+  pubblica anche su Vercel (richiesta del titolare): `vercel.json` ha le stesse
+  regole di `netlify.toml` (pagina singola, `noindex` e intestazioni di
+  sicurezza, `sw.js` sempre ricontrollato, `assets/` in cache per un anno).
+  Per l'uso in azienda su Vercel serve il piano Pro; i testi dell'app citano
+  entrambi gli hosting.
 - **Scanner**: libreria `barcode-detector` (ZXing in WebAssembly, usa il
   lettore nativo su Android). Compatibile anche con pistole barcode Bluetooth.
 - **QR = codice semplice** (es. `AUD-0012-03`), non un URL: su iPhone un URL

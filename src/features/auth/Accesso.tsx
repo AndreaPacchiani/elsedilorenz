@@ -13,11 +13,11 @@ function messaggioErrore(messaggio: string): string {
   const m = messaggio.toLowerCase()
   if (m.includes('invalid login credentials')) return 'Nome utente (o email) o password non corretti.'
   if (m.includes('email not confirmed')) return 'Email non confermata: il tuo utente va confermato in Supabase (Authentication → Users).'
-  if (m.includes('secret api key')) return 'Su Netlify è stata messa la chiave segreta: va usata la Publishable key.'
+  if (m.includes('secret api key')) return 'Su Vercel o Netlify è stata messa la chiave segreta: va usata la Publishable key.'
   if (m.includes('api key') || m.includes('apikey') || m.includes('invalid jwt'))
-    return 'La chiave di Supabase non è valida: ricontrolla VITE_SUPABASE_PUBLISHABLE_KEY su Netlify e rifai il deploy.'
+    return 'La chiave di Supabase non è valida: ricontrolla VITE_SUPABASE_PUBLISHABLE_KEY su Vercel o Netlify e rifai il deploy.'
   if (m.includes('fetch') || m.includes('network') || m.includes('load failed'))
-    return 'Impossibile raggiungere Supabase: controlla la connessione e l\'indirizzo VITE_SUPABASE_URL su Netlify.'
+    return 'Impossibile raggiungere Supabase: controlla la connessione e l\'indirizzo VITE_SUPABASE_URL su Vercel o Netlify.'
   if (m.includes('rate limit') || m.includes('too many')) return 'Troppi tentativi. Aspetta qualche minuto e riprova.'
   if (m.includes('database error')) return 'Errore del database: controlla di aver eseguito lo script SQL (README, punto 2.2).'
   return 'Accesso non riuscito.'

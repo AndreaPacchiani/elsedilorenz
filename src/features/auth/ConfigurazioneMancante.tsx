@@ -3,7 +3,7 @@ import { chiaveSegretaInserita, variabiliMancanti } from '../../lib/supabase'
 
 /**
  * Mostrata quando il collegamento a Supabase non è configurato bene:
- * variabili mancanti (file .env in locale, variabili su Netlify) oppure
+ * variabili mancanti (file .env in locale, variabili su Vercel o Netlify) oppure
  * chiave sbagliata.
  */
 export function ConfigurazioneMancante() {
@@ -21,7 +21,7 @@ export function ConfigurazioneMancante() {
             nell'app.
           </p>
           <ol className="mt-4 list-decimal space-y-1 pl-5 text-testo-tenue">
-            <li>Su Netlify sostituiscila con la <strong className="text-testo">Publishable key</strong> (inizia con <span className="font-mono">sb_publishable_</span>) e rifai il deploy.</li>
+            <li>Su Vercel o Netlify sostituiscila con la <strong className="text-testo">Publishable key</strong> (inizia con <span className="font-mono">sb_publishable_</span>) e rifai il deploy.</li>
             <li>Su Supabase, in Project Settings → API Keys, crea una nuova chiave segreta ed elimina quella vecchia.</li>
           </ol>
         </div>
@@ -45,8 +45,13 @@ export function ConfigurazioneMancante() {
           ))}
         </ul>
         <p className="text-testo-tenue">
-          <strong className="text-testo">Su Netlify:</strong> Site configuration → Environment variables
-          (controlla che il nome sia scritto esattamente così), poi Deploys → Trigger deploy.
+          <strong className="text-testo">Su Vercel:</strong> Settings → Environment Variables, poi
+          Deployments → Redeploy.
+          <br />
+          <strong className="text-testo">Su Netlify:</strong> Site configuration → Environment variables,
+          poi Deploys → Trigger deploy.
+          <br />
+          Controlla che il nome sia scritto esattamente così.
           <br />
           <strong className="text-testo">In locale:</strong> copia <code>.env.example</code> in{' '}
           <code>.env</code> e inserisci i valori. Trovi tutto nel README.

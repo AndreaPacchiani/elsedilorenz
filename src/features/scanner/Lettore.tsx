@@ -15,7 +15,7 @@ function AvvisoCamera({ stato, riprova }: { stato: StatoCamera; riprova: () => v
     'non-sicura': {
       titolo: 'Fotocamera non disponibile qui',
       testo:
-        'Il browser permette la fotocamera solo sulle pagine sicure (https), come l\'app pubblicata su Netlify. Intanto puoi scrivere il codice.',
+        'Il browser permette la fotocamera solo sulle pagine sicure (https), come l\'app pubblicata online. Intanto puoi scrivere il codice.',
     },
     negata: {
       titolo: 'Permesso fotocamera negato',

@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 /// <reference types="vite-plugin-pwa/react" />
 
-// Variabili d'ambiente (file .env in locale, impostazioni del sito su Netlify)
+// Variabili d'ambiente (file .env in locale, impostazioni su Vercel o Netlify)
 interface ImportMetaEnv {
   readonly VITE_SUPABASE_URL?: string
   readonly VITE_SUPABASE_PUBLISHABLE_KEY?: string
