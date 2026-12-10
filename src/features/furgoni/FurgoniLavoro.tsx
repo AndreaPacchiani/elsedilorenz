@@ -31,11 +31,15 @@ function testoOccupato(lavori: LavoroBreve[]): string {
   return lavori.map((l) => `#${l.numero} ${l.nome} (${formatData(l.data_uscita)})`).join(', ')
 }
 
-/** Scadenze già passate o che cadono prima del rientro del lavoro */
+/**
+ * Scadenze già passate o che cadono prima del rientro del lavoro (solo per
+ * i lavori ancora da fare: su quelli finiti non servono)
+ */
 function scadenzeNelLavoro(f: Furgone, lavoro: LavoroFurgoni): string[] {
+  if (lavoro.stato === 'rientrato' || lavoro.stato === 'chiuso' || lavoro.stato === 'annullato') return []
   const rientro = new Date(lavoro.data_rientro_prevista)
   return scadenzeFurgone(f)
-    .filter((s) => s.giorni < 0 || new Date(s.data) <= rientro)
+    .filter((s) => s.giorni < 0 || new Date(`${s.data}T00:00:00`) <= rientro)
     .map((s) => `${TIPI_SCADENZA[s.tipo]} ${testoScadenza(s)}`)
 }
 

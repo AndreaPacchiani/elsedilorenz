@@ -102,7 +102,8 @@ vedere la lista. In fondo il grafico dei prossimi 14 giorni.
 
 **Per i dipendenti** (cosa vede chi entra con il nome utente)
 - Entra con **nome utente e password** (senza email). La password si cambia
-  da Altro → Profilo, password e aspetto.
+  da Altro → Profilo, password e aspetto, scrivendo prima quella attuale; se
+  l'ha dimenticata, il responsabile gliene imposta una nuova dalla sua scheda.
 - **Oggi**: i lavori di oggi e domani con il pulsante per il **carico** e il
   **rientro**, il materiale ancora fuori, i pezzi da ritrovare, i prossimi
   lavori con la mansione.
@@ -153,7 +154,7 @@ Netlify. (Solo se vuoi provarla sul computer, vedi il punto 6.)
 
 > Lo script va eseguito **una sola volta**. Poi esegui allo stesso modo, in
 > ordine e una volta sola, gli altri file della cartella: `0002_…` fino a
-> `0009_dipendenti_furgoni.sql` (elenco nella sezione 7).
+> `0010_password.sql` (elenco nella sezione 7).
 
 ### 2.3 Blocca le registrazioni pubbliche
 
@@ -198,8 +199,9 @@ Ti servono per Netlify (punto 3):
 
 ### 2.6 Pubblica la funzione «dipendenti»
 
-Serve per creare gli accessi dei dipendenti e cambiare le loro password
-dall'app (step 10). Creare un accesso vuole la *secret key*, che non deve mai
+Serve per creare gli accessi dei dipendenti dall'app (step 10). Le password
+invece le cambia il database, dopo `0010_password.sql`: per quelle la
+funzione non serve. Creare un accesso vuole la *secret key*, che non deve mai
 stare nell'app: per questo lo fa una piccola funzione che gira su Supabase e
 che la legge da sola. Si fa una volta sola, dopo `0009_dipendenti_furgoni.sql`.
 
@@ -364,7 +366,8 @@ Altrimenti si usa normalmente dal browser.
 ## 5. Gestire gli utenti
 
 Dallo step 10 si fa tutto dall'app, in **Altro → Dipendenti e compensi**
-(serve la funzione del punto 2.6). Due ruoli:
+(per creare gli accessi serve la funzione del punto 2.6, per le password lo
+script `0010_password.sql`). Due ruoli:
 
 | Ruolo | Cosa può fare |
 |---|---|
@@ -373,10 +376,15 @@ Dallo step 10 si fa tutto dall'app, in **Altro → Dipendenti e compensi**
 
 **Aggiungere una persona:** **+** → nome, nome utente, password, telefono,
 ruolo → **Crea accesso** → **Condividi** per mandarle le credenziali. Entra
-con il **nome utente** (non serve un'email) e può cambiare la password da
-**Altro → Profilo, password e aspetto**.
+con il **nome utente** (non serve un'email).
 
-**Password dimenticata:** dalla scheda della persona → **Nuova password**.
+**Cambiare la propria password** (chiunque, anche tu): **Altro → Profilo,
+password e aspetto** → password attuale, nuova, ripeti → **Cambia password**.
+
+**Password dimenticata:** dalla scheda della persona → **Nuova password**
+(ne propone una facile da dettare, la puoi riscrivere) → **Cambia password**
+→ **Condividi**. Quella vecchia smette subito di funzionare. Vale anche per
+un altro responsabile.
 
 **Cambiare ruolo** (es. un secondo responsabile): scheda della persona →
 **Modifica** → Ruolo. Deve sempre restare almeno un responsabile attivo.
@@ -390,13 +398,15 @@ anche se ha l'app aperta. Si riattiva dallo stesso pulsante.
 
 **Senza la funzione** (o per un responsabile con la sua email): Supabase →
 **Authentication → Users → Add user → Create new user**, con *Auto Confirm
-User*. Nasce dipendente: il ruolo lo cambi poi dall'app. Una password
-dimenticata si può reimpostare anche dal **SQL Editor** (per un dipendente
-l'email è `nomeutente@dipendenti.local`):
+User*. Nasce dipendente: il ruolo lo cambi poi dall'app.
+
+**Se non riesci a entrare nemmeno tu** (password del responsabile
+dimenticata): **SQL Editor**, sostituendo password ed email (per un
+dipendente l'email è `nomeutente@dipendenti.local`):
 
 ```sql
 update auth.users
-set encrypted_password = extensions.crypt('NuovaPassword123', extensions.gen_salt('bf'))
+set encrypted_password = extensions.crypt('NuovaPassword123', extensions.gen_salt('bf', 10))
 where email = 'persona@email.it';
 ```
 
@@ -465,6 +475,7 @@ versione dell'app.
 | `0007_subnoleggi.sql` | 7 | Sub-noleggi: stati, controlli e materiale sub-noleggiato nella disponibilità e nel carico |
 | `0008_dashboard.sql` | 8 | Dashboard: conflitti dei lavori confermati e materiale fuori, in una sola richiesta |
 | `0009_dipendenti_furgoni.sql` | 10 | Ruoli responsabile/dipendente, squadre e compensi, furgoni con scadenze, prezzi visibili solo ai responsabili. **Se nessuno è ancora `admin`, chi esiste già diventa responsabile.** Dopo: punto 2.6 (funzione «dipendenti») |
+| `0010_password.sql` | 10 | Cambio della propria password (con quella attuale) e nuova password impostata dal responsabile, senza conferme via email |
 
 **Backup:** il piano gratuito di Supabase **non** fa backup automatici e mette
 in pausa il progetto dopo 7 giorni senza attività (si riattiva con un clic
@@ -519,3 +530,5 @@ Hosting su Netlify.
 
 Le scelte di progetto e il piano degli step sono descritti in
 [`docs/PROGETTO.md`](docs/PROGETTO.md).
+#   m a g a z z i n o  
+ 

@@ -85,7 +85,7 @@ export function useSquadra(lavoroId: string, attivo = true) {
 
 /** Link per chiamare: "333 12 34 567" → "tel:3331234567" */
 export function telefonoLink(t: string | null | undefined): string | null {
-  const n = t?.replace(/[^d+]/g, '')
+  const n = t?.replace(/[^\d+]/g, '')
   return n ? `tel:${n}` : null
 }
 
@@ -221,14 +221,23 @@ async function chiamaFunzione(corpo: Record<string, unknown>): Promise<{ id: str
   if (error) {
     if (error instanceof FunctionsHttpError) {
       const risposta = error.context as Response
-      const testo = await risposta.json().then((j: { errore?: string }) => j.errore).catch(() => null)
-      if (testo) throw new Error(testo)
+      const json = (await risposta.json().catch(() => null)) as { errore?: string; message?: string; msg?: string } | null
+      if (json?.errore) throw new Error(json.errore)
       if (risposta.status === 404) throw new Error('La funzione "dipendenti" non c\'è su Supabase: va pubblicata (README, punto 2.6)')
-      throw new Error(`La funzione "dipendenti" ha risposto con un errore (${risposta.status})`)
+      if (risposta.status === 401) {
+        throw new Error('Supabase ha rifiutato la richiesta: nella funzione "dipendenti" disattiva «Verify JWT» (README, punto 2.6), poi riprova')
+      }
+      const dettaglio = json?.message ?? json?.msg
+      throw new Error(`La funzione "dipendenti" ha risposto con un errore (${risposta.status})${dettaglio ? `: ${dettaglio}` : ''}`)
     }
     throw new Error('Non riesco a raggiungere la funzione "dipendenti": controlla la connessione e che sia pubblicata su Supabase (README, punto 2.6)')
   }
   return data as { id: string }
+}
+
+/** La funzione del database non c'è ancora (migrazione non eseguita)? */
+export function funzioneDbMancante(e: { code?: string; message?: string } | null): boolean {
+  return !!e && (e.code === 'PGRST202' || e.code === '42883' || /could not find the function/i.test(e.message ?? ''))
 }
 
 export type NuovoDipendente = {
@@ -247,9 +256,22 @@ export function useCreaDipendente() {
   })
 }
 
+/**
+ * Il responsabile imposta la password di una persona: funzione del
+ * database (0010). Se la migrazione non è ancora stata eseguita, si usa
+ * la funzione "dipendenti" su Supabase.
+ */
 export function useNuovaPassword() {
   return useMutation({
-    mutationFn: (v: { id: string; password: string }) => chiamaFunzione({ azione: 'password', ...v }),
+    mutationFn: async (v: { id: string; password: string }) => {
+      const { error } = await supabase.rpc('imposta_password', { p_profilo_id: v.id, p_password: v.password })
+      if (!error) return
+      if (funzioneDbMancante(error)) {
+        await chiamaFunzione({ azione: 'password', ...v })
+        return
+      }
+      throw error
+    },
   })
 }
 

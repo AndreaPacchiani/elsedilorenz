@@ -29,22 +29,24 @@ export function Foglio({ etichetta, chiudi, children }: Props) {
   })
 
   useGSAP((_contesto, contextSafe) => {
+    // Entrata, trascinamento e uscita usano tutti "y" in pixel. Prima
+    // l'entrata usava yPercent: Draggable, creato a metà animazione,
+    // convertiva quello spostamento in pixel e lo lasciava lì, e il foglio
+    // restava sotto il bordo dello schermo (si vedeva solo lo sfondo scuro).
+    const fuori = () => (pannello.current?.offsetHeight ?? window.innerHeight) + 40
+
     let inUscita = false
     const esci = contextSafe!(() => {
       if (inUscita) return
       inUscita = true
       gsap
         .timeline({ onComplete: () => chiudiRif.current() })
-        .to(pannello.current, { yPercent: 100, duration: 0.32, ease: 'power2.in' })
+        .to(pannello.current, { y: fuori(), duration: 0.32, ease: 'power2.in', overwrite: 'auto' })
         .to(fondo.current, { opacity: 0, duration: 0.28, ease: 'power1.in' }, '<0.04')
     })
     esciRif.current = esci
 
-    gsap.from(fondo.current, { opacity: 0, duration: 0.3, ease: 'power1.out' })
-    gsap.from(pannello.current, { yPercent: 100, duration: 0.55, ease: 'ios' })
-    // Il focus va nel foglio (se un campo non l'ha già preso con autoFocus)
-    if (!pannello.current?.contains(document.activeElement)) pannello.current?.focus({ preventScroll: true })
-
+    // Prima il trascinamento (con il foglio al suo posto), poi l'entrata
     Draggable.create(pannello.current, {
       type: 'y',
       trigger: maniglia.current,
@@ -56,6 +58,11 @@ export function Foglio({ etichetta, chiudi, children }: Props) {
         else gsap.to(this.target, { y: 0, duration: 0.4, ease: 'ios-molla' })
       },
     })
+
+    gsap.from(fondo.current, { opacity: 0, duration: 0.3, ease: 'power1.out' })
+    gsap.from(pannello.current, { y: fuori(), duration: 0.55, ease: 'ios' })
+    // Il focus va nel foglio (se un campo non l'ha già preso con autoFocus)
+    if (!pannello.current?.contains(document.activeElement)) pannello.current?.focus({ preventScroll: true })
 
     const tasto = (e: KeyboardEvent) => e.key === 'Escape' && esci()
     document.addEventListener('keydown', tasto)

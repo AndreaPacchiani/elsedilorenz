@@ -89,6 +89,12 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
   «vetro» (`vetro`: sfocatura, bordo sottile, riflesso), come in iOS 26.
   Titoli grandi che si riducono nella barra scorrendo, notifiche di vetro,
   fogli che salgono dal basso (`components/ui/Foglio.tsx`).
+  Nel foglio entrata, trascinamento e uscita animano tutti `y` in pixel e
+  Draggable si crea **prima** dell'animazione d'entrata: con `yPercent`,
+  Draggable creato a metà entrata convertiva lo spostamento in pixel e lo
+  lasciava, e il foglio restava sotto il bordo dello schermo (si vedeva
+  solo lo sfondo scuro: segnalato al cambio password, valeva per tutti i
+  fogli).
 - **Animazioni con GSAP** (`gsap` + `@gsap/react`, tutto in
   `src/lib/animazioni.ts`): curve «ios» (quella dei fogli di UIKit) e
   «ios-molla». Usate per: ingresso delle pagine (da destra andando avanti, da
@@ -336,6 +342,19 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
     (`SUPABASE_SECRET_KEYS`, in mancanza `SUPABASE_SERVICE_ROLE_KEY`) e
     controlla da sola che chi chiama sia un responsabile attivo («Verify
     JWT» spento). La password generata è di 3 parole + 3 cifre;
+  - **password** (`0010_password.sql`, dopo la segnalazione «non mi fa
+    cambiare le password»): non passano più da Supabase Auth, che secondo
+    le impostazioni del progetto può chiedere la password attuale o una
+    conferma via email (impossibile con `@dipendenti.local`), né dalla
+    Edge Function. Due funzioni del database scrivono
+    `auth.users.encrypted_password` con bcrypt (`gen_salt('bf', 10)`,
+    stesso formato `$2a$10$` di GoTrue): `cambia_mia_password(attuale,
+    nuova)` per tutti (controlla quella attuale, 1 s di attesa se è
+    sbagliata) e `imposta_password(persona, nuova)` solo per i
+    responsabili. Regole: 8-72 caratteri, niente spazi all'inizio o alla
+    fine, diversa dalla precedente. Se la migrazione manca, l'app ripiega
+    su Supabase Auth (verificando prima la password attuale) e sulla Edge
+    Function, mostrando l'errore vero;
   - **carico e rientro**: `_blocca_lavoro` (usata da tutte le azioni di
     carico/rientro) controlla anche che chi agisce sia responsabile o
     assegnato al lavoro. Le azioni da responsabile sono rinominate
@@ -422,7 +441,15 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
   (carico, uscita, rientro e chiusura sui suoi lavori, ritrovare), l'ultimo
   responsabile protetto, gli involucri da responsabile, `squadre_prova.sql`
   (senza dipendenti, poi con, rifiuto di rieseguirlo, rimozione, autisti
-  presi dalla squadra). La Edge Function **non** è provata in locale.
+  presi dalla squadra), `0010_password.sql` con pgcrypto (password del
+  responsabile e propria, formato bcrypt, attuale sbagliata, uguale, corta,
+  lunga, spazi, persona inesistente, dipendente che prova a cambiare quella
+  di un altro, funzioni interne e `auth.users` non raggiungibili, utente
+  disattivato, `anon`). La Edge Function **non** è provata in locale.
+- Le animazioni (fogli, pagine) si provano con Chrome senza finestra
+  pilotato dal protocollo DevTools (WebSocket da Node, tempo reale): con
+  `--virtual-time-budget` GSAP rallenta (lag smoothing) e i risultati
+  ingannano.
 - Dallo step 8 le schermate nuove si guardano anche con Chrome senza
   finestra (`--headless --screenshot`), su una pagina temporanea che
   mostra la dashboard con dati finti, nei due temi. La pagina non resta nel

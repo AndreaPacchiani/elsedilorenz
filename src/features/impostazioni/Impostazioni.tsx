@@ -1,5 +1,6 @@
+import type { AuthError } from '@supabase/supabase-js'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { KeyRound, Moon, Sun, UserRound } from 'lucide-react'
+import { Eye, EyeOff, KeyRound, Moon, Sun, UserRound } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Intestazione } from '../../components/layout/Intestazione'
@@ -13,6 +14,8 @@ import { STATI_LAVORO, STATI_PEZZO } from '../../lib/stati'
 import { supabase } from '../../lib/supabase'
 import { impostaTema, useTema, type Tema } from '../../lib/tema'
 import { useAuth } from '../auth/useAuth'
+import { funzioneDbMancante } from '../dipendenti/dati'
+import { messaggioErrore } from '../inventario/azioni'
 
 function SceltaTema() {
   const tema = useTema()
@@ -62,7 +65,7 @@ function ModificaNome() {
       await queryClient.invalidateQueries({ queryKey: ['profilo'] })
       toast.success('Profilo salvato')
     },
-    onError: () => toast.error('Non sono riuscito a salvare il profilo'),
+    onError: (e) => toast.error('Profilo non salvato', { description: messaggioErrore(e) }),
   })
 
   function invia(e: FormEvent) {
@@ -106,64 +109,116 @@ function ModificaNome() {
   )
 }
 
+/** Messaggio leggibile per gli errori di Supabase Auth */
+function erroreAuth(e: AuthError): string {
+  switch (e.code) {
+    case 'same_password':
+      return 'La nuova password deve essere diversa da quella attuale'
+    case 'weak_password':
+      return 'Password troppo debole: usane una più lunga o meno comune'
+    case 'reauthentication_needed':
+    case 'reauth_nonce_missing':
+      return 'Supabase chiede una conferma via email che qui non arriva: va eseguito lo script 0010_password.sql (README, sezione 7)'
+    case 'over_request_rate_limit':
+      return 'Troppi tentativi: aspetta qualche minuto e riprova'
+    default:
+      return e.message
+  }
+}
+
 function CambioPassword() {
+  const { sessione } = useAuth()
   const online = useOnline()
+  const [attuale, setAttuale] = useState('')
   const [nuova, setNuova] = useState('')
   const [conferma, setConferma] = useState('')
+  const [mostra, setMostra] = useState(false)
 
   const cambia = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase.auth.updateUser({ password: nuova })
-      if (error) throw error
+      // Di solito: funzione del database (0010), che controlla quella attuale
+      const { error } = await supabase.rpc('cambia_mia_password', { p_attuale: attuale, p_nuova: nuova })
+      if (!error) return
+      if (!funzioneDbMancante(error)) throw error
+
+      // Migrazione 0010 non ancora eseguita: Supabase Auth, dopo aver
+      // verificato la password attuale rientrando
+      const email = sessione?.user.email
+      if (!email) throw new Error('Accesso scaduto: esci e rientra')
+      const accesso = await supabase.auth.signInWithPassword({ email, password: attuale })
+      if (accesso.error) {
+        throw new Error(accesso.error.code === 'invalid_credentials' ? 'La password attuale non è giusta' : erroreAuth(accesso.error))
+      }
+      const { error: errAuth } = await supabase.auth.updateUser({ password: nuova })
+      if (errAuth) throw new Error(erroreAuth(errAuth))
     },
     onSuccess: () => {
+      setAttuale('')
       setNuova('')
       setConferma('')
       toast.success('Password cambiata')
     },
-    onError: (e: Error) =>
-      toast.error(
-        e.message.toLowerCase().includes('different')
-          ? 'La nuova password deve essere diversa da quella attuale'
-          : 'Non sono riuscito a cambiare la password',
-      ),
+    onError: (e) => toast.error('Password non cambiata', { description: messaggioErrore(e) }),
   })
 
   const troppoCorta = nuova.length > 0 && nuova.length < 8
   const diverse = conferma.length > 0 && conferma !== nuova
+  const valida = attuale.length > 0 && nuova.length >= 8 && nuova === conferma
+  const tipo = mostra ? 'text' : 'password'
 
   function invia(e: FormEvent) {
     e.preventDefault()
-    if (nuova.length >= 8 && nuova === conferma) cambia.mutate()
+    if (valida) cambia.mutate()
   }
 
   return (
     <form onSubmit={invia} className="space-y-3">
       <Campo
+        etichetta="Password attuale"
+        type={tipo}
+        autoComplete="current-password"
+        autoCapitalize="none"
+        spellCheck={false}
+        value={attuale}
+        onChange={(e) => setAttuale(e.target.value)}
+        destra={
+          <button
+            type="button"
+            onClick={() => setMostra((m) => !m)}
+            aria-label={mostra ? 'Nascondi le password' : 'Mostra le password'}
+            aria-pressed={mostra}
+            className="flex size-12 items-center justify-center rounded-lg text-testo-tenue"
+          >
+            {mostra ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
+          </button>
+        }
+      />
+      <Campo
         etichetta="Nuova password"
-        type="password"
+        type={tipo}
         autoComplete="new-password"
+        autoCapitalize="none"
+        spellCheck={false}
         value={nuova}
         onChange={(e) => setNuova(e.target.value)}
         errore={troppoCorta ? 'Almeno 8 caratteri' : undefined}
       />
       <Campo
         etichetta="Ripeti la nuova password"
-        type="password"
+        type={tipo}
         autoComplete="new-password"
+        autoCapitalize="none"
+        spellCheck={false}
         value={conferma}
         onChange={(e) => setConferma(e.target.value)}
         errore={diverse ? 'Le due password non coincidono' : undefined}
       />
-      <Pulsante
-        type="submit"
-        variante="secondario"
-        pieno
-        caricamento={cambia.isPending}
-        disabled={!online || nuova.length < 8 || nuova !== conferma}
-      >
+      <Pulsante type="submit" variante="secondario" pieno caricamento={cambia.isPending} disabled={!online || !valida}>
         Cambia password
       </Pulsante>
+      <p className="text-sm text-testo-tenue">
+        Non ricordi quella attuale? Chiedi a un responsabile: te ne imposta una nuova dalla tua scheda.
+      </p>
     </form>
   )
 }

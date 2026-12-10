@@ -7,7 +7,9 @@
 //  per creare utenti resta lì e non arriva mai nell'app.
 //  Solo un RESPONSABILE attivo può usarla.
 //
-//  Come si pubblica: vedi README, "Accessi dei dipendenti".
+//  Come si pubblica: vedi README, punto 2.6.
+//  (Dopo 0010_password.sql le password le cambia il database: qui resta
+//  la creazione degli accessi; "password" rimane come riserva.)
 //
 //  Richieste (POST, corpo JSON):
 //    { "azione": "crea", "username": "mario.rossi", "password": "...",
@@ -18,10 +20,14 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
+// Tutte le intestazioni che l'SDK di Supabase può mandare: se ne manca
+// una, il browser blocca la richiesta prima ancora di farla
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers':
+    'authorization, x-client-info, apikey, content-type, x-retry-count, x-region, traceparent, tracestate, baggage',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Max-Age': '86400',
 }
 const DOMINIO = 'dipendenti.local'
 const USERNAME = /^[a-z0-9][a-z0-9._-]{2,29}$/
@@ -54,7 +60,16 @@ function controllaPassword(password: unknown): string | null {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return risposta(405, { errore: 'Metodo non ammesso' })
+  // Qualsiasi errore imprevisto torna come messaggio leggibile (con le
+  // intestazioni CORS: senza, il browser direbbe solo "non raggiungibile")
+  try {
+    return await gestisci(req)
+  } catch (e) {
+    return risposta(500, { errore: 'Errore nella funzione "dipendenti": ' + (e instanceof Error ? e.message : String(e)) })
+  }
+})
 
+async function gestisci(req: Request): Promise<Response> {
   const url = Deno.env.get('SUPABASE_URL') ?? ''
   const segreta = chiaveSegreta()
   if (!url || !segreta) return risposta(500, { errore: 'Funzione non configurata: manca la chiave segreta' })
@@ -138,4 +153,4 @@ Deno.serve(async (req) => {
   }
 
   return risposta(400, { errore: 'Azione sconosciuta' })
-})
+}
