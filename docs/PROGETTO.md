@@ -17,6 +17,8 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
 | 8 | Dashboard (oggi e domani, ritardi, mancanti, conflitti, materiale fuori, riparazioni, opzioni, preventivi, sub-noleggi) | ✅ |
 | 9 | Rifiniture: pagine separate, elenchi senza limite di 1000 righe, accessibilità, README con il manuale | ✅ |
 | 10 | Dipendenti (accesso con nome utente, ruoli), squadre e compensi per lavoro, calendario, furgoni con autista e scadenze | ✅ |
+| AI 0 | Assistente AI, fase 0: creazione degli articoli in una sola operazione, chiave di confronto e ricerca dei simili, nota dello storico, frasi di prova ([proposta](PROPOSTA_AI_INVENTARIO.md)) | ✅ |
+| AI 1 | Assistente AI, fase 1: motore e chat nel gestionale (testo), catalogo iniziale, bozza, importazione | da fare |
 
 **Fase 2 (non ora):**
 - **kit**: gruppi di articoli che si aggiungono al lavoro in un colpo
@@ -393,6 +395,40 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
     `SoloResponsabili` (un dipendente che apre il link torna all'inizio);
     i pulsanti da responsabile sono nascosti, ma il blocco vero è nel
     database.
+- **Assistente AI** (proposta in [PROPOSTA_AI_INVENTARIO.md](PROPOSTA_AI_INVENTARIO.md);
+  decisioni D1–D4 accettate come proposte il 10/12/2026: **un'istanza per
+  azienda**, **numero WhatsApp unico** della piattaforma con smistamento,
+  **trascrizione** scelta dopo una prova sui vocali veri, assistente **solo
+  per i responsabili**). Fase 0 (`0011_crea_articolo.sql`):
+  - **`crea_articolo(...)`**: articolo, prezzi e pezzi (con i numeri di
+    serie, nell'ordine) in una transazione. **Gira con i permessi di chi
+    chiama** (`security invoker`): RLS e permessi per colonna valgono come
+    per gli inserimenti diretti; controlla in più che sia un responsabile e
+    ripete le regole del modulo (nome, massimo 200 pezzi, seriali non più
+    dei pezzi e non ripetuti). È l'unico modo di creare articoli: la userà
+    anche l'importazione dell'assistente (nella proposta era
+    `_crea_articolo`: una funzione interna non serve, perché questa non
+    concede permessi in più). Il modulo «Nuovo articolo» la usa e, se lo
+    0011 non è stato eseguito (PGRST202), torna al modo di prima
+    (`creaArticoloSenzaFunzione` in `inventario/azioni.ts`, **da togliere**
+    quando tutte le installazioni avranno lo 0011). `funzioneDbMancante` è
+    in `lib/supabase.ts` (la usano inventario, dipendenti e impostazioni);
+  - **`articoli.chiave`** (colonna calcolata): marca + modello, o il nome se
+    mancano, normalizzati con `chiave_prodotto()` (minuscole, senza accenti
+    né punteggiatura: «HDL 20-A» → `hdl20a`). Niente `concat_ws` nelle
+    colonne calcolate: non è immutabile;
+  - **`articoli_simili(testo, limite, anche_archiviati)`** con pg_trgm (nello
+    schema `extensions`: lo 0011 si ferma con un messaggio se è altrove).
+    Punteggio: **1** = stessa chiave o stesso codice, **0,95** = stesso
+    modello scritto senza marca, **al massimo 0,9** per le somiglianze, così
+    1 vuol dire sempre «sicuro». Gira con i permessi di chi chiama. Nessun
+    indice trigram: con qualche migliaio di articoli non serve (servirà sul
+    catalogo);
+  - **storico**: `trg_storico_carico` usa `app.nota_carico` se impostata
+    nella transazione (`set_config(..., true)`), altrimenti le note di
+    sempre;
+  - **frasi di prova** in `supabase/tests/assistente/` (JSONL, per ora 10
+    esempi sul magazzino di prova): vanno raccolte quelle vere (almeno 200).
 
 ## Risposte già date (da applicare negli step successivi)
 
@@ -450,7 +486,14 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
   responsabile e propria, formato bcrypt, attuale sbagliata, uguale, corta,
   lunga, spazi, persona inesistente, dipendente che prova a cambiare quella
   di un altro, funzioni interne e `auth.users` non raggiungibili, utente
-  disattivato, `anon`). La Edge Function **non** è provata in locale.
+  disattivato, `anon`), `0011_crea_articolo.sql` con pg_trgm (articolo
+  serializzato con seriali e prezzi, a quantità, codice a mano, codici dei
+  pezzi, storico, otto errori senza avanzi, dipendente e `anon` respinti,
+  nota del carico solo nella transazione, ricerca dei simili sul magazzino
+  di prova: chiave uguale, modello senza marca, errori di scrittura,
+  codice, archiviati, limite; tutti gli articoli di prova con la chiave) e
+  tutti i test precedenti rieseguiti sopra lo 0011. La Edge Function **non**
+  è provata in locale.
 - Le animazioni (fogli, pagine) si provano con Chrome senza finestra
   pilotato dal protocollo DevTools (WebSocket da Node, tempo reale): con
   `--virtual-time-budget` GSAP rallenta (lag smoothing) e i risultati

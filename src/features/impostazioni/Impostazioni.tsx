@@ -11,10 +11,9 @@ import { Scheda } from '../../components/ui/Scheda'
 import { formatDataOra } from '../../lib/format'
 import { useOnline } from '../../lib/online'
 import { STATI_LAVORO, STATI_PEZZO } from '../../lib/stati'
-import { supabase } from '../../lib/supabase'
+import { funzioneDbMancante, supabase } from '../../lib/supabase'
 import { impostaTema, useTema, type Tema } from '../../lib/tema'
 import { useAuth } from '../auth/useAuth'
-import { funzioneDbMancante } from '../dipendenti/dati'
 import { messaggioErrore } from '../inventario/azioni'
 
 function SceltaTema() {

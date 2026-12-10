@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { supabase } from '../../lib/supabase'
+import { funzioneDbMancante, supabase } from '../../lib/supabase'
 import type { TipoArticolo } from '../../types/database'
 import { chiaviInventario } from './dati'
 
@@ -44,29 +44,56 @@ async function salvaPrezzi(articoloId: string, dati: Pick<DatiArticolo, 'valore_
   if (error) throw error
 }
 
-/** Nuovo articolo; per i serializzati crea anche i pezzi (codici automatici) */
+/**
+ * Nuovo articolo; per i serializzati crea anche i pezzi (codici automatici).
+ * Tutto in una sola operazione del database (crea_articolo, 0011): se
+ * qualcosa va storto non resta un articolo a metà. La stessa funzione la
+ * userà l'importazione dell'assistente.
+ */
 export function useCreaArticolo() {
   const aggiorna = useAggiornaInventario()
   return useMutation({
     mutationFn: async ({ dati, tipo, quantita }: { dati: DatiArticolo; tipo: TipoArticolo; quantita: number }) => {
-      const { valore_eur, prezzo_giorno_eur, ...campi } = dati
-      const { data, error } = await supabase
-        .from('articoli')
-        .insert({ ...campi, tipo, quantita_totale: tipo === 'quantita' ? quantita : 0 })
-        .select('id')
-        .single()
-      if (error) throw error
-      if (valore_eur !== null || prezzo_giorno_eur !== null) await salvaPrezzi(data.id, { valore_eur, prezzo_giorno_eur })
-      if (tipo === 'serializzato' && quantita > 0) {
-        const { error: e2 } = await supabase
-          .from('pezzi')
-          .insert(Array.from({ length: quantita }, () => ({ articolo_id: data.id })))
-        if (e2) throw e2
-      }
-      return data.id as string
+      const { data, error } = await supabase.rpc('crea_articolo', {
+        p_tipo: tipo,
+        p_nome: dati.nome,
+        p_categoria_id: dati.categoria_id,
+        p_quantita: quantita,
+        p_marca: dati.marca,
+        p_modello: dati.modello,
+        p_codice_interno: dati.codice_interno,
+        p_ubicazione_id: dati.ubicazione_id,
+        p_peso_kg: dati.peso_kg,
+        p_note: dati.note,
+        p_valore_eur: dati.valore_eur,
+        p_prezzo_giorno_eur: dati.prezzo_giorno_eur,
+      })
+      if (!error) return (data as { id: string }).id
+      if (!funzioneDbMancante(error)) throw error
+      // 0011 non ancora eseguita: il modo di prima (da togliere quando
+      // tutte le installazioni l'avranno eseguita)
+      return creaArticoloSenzaFunzione(dati, tipo, quantita)
     },
     onSuccess: aggiorna,
   })
+}
+
+async function creaArticoloSenzaFunzione(dati: DatiArticolo, tipo: TipoArticolo, quantita: number): Promise<string> {
+  const { valore_eur, prezzo_giorno_eur, ...campi } = dati
+  const { data, error } = await supabase
+    .from('articoli')
+    .insert({ ...campi, tipo, quantita_totale: tipo === 'quantita' ? quantita : 0 })
+    .select('id')
+    .single()
+  if (error) throw error
+  if (valore_eur !== null || prezzo_giorno_eur !== null) await salvaPrezzi(data.id, { valore_eur, prezzo_giorno_eur })
+  if (tipo === 'serializzato' && quantita > 0) {
+    const { error: e2 } = await supabase
+      .from('pezzi')
+      .insert(Array.from({ length: quantita }, () => ({ articolo_id: data.id })))
+    if (e2) throw e2
+  }
+  return data.id as string
 }
 
 export function useModificaArticolo(id: string) {

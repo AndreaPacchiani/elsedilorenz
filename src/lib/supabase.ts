@@ -69,3 +69,11 @@ export const supabase = createClient(
     },
   },
 )
+
+/**
+ * La funzione del database non c'è ancora (migrazione non eseguita):
+ * l'app ripiega sul modo precedente invece di bloccarsi.
+ */
+export function funzioneDbMancante(e: { code?: string; message?: string } | null): boolean {
+  return !!e && (e.code === 'PGRST202' || e.code === '42883' || /could not find the function/i.test(e.message ?? ''))
+}

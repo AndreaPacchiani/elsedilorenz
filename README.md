@@ -154,7 +154,7 @@ Vercel o Netlify. (Solo se vuoi provarla sul computer, vedi il punto 6.)
 
 > Lo script va eseguito **una sola volta**. Poi esegui allo stesso modo, in
 > ordine e una volta sola, gli altri file della cartella: `0002_…` fino a
-> `0010_password.sql` (elenco nella sezione 7).
+> `0011_crea_articolo.sql` (elenco nella sezione 7).
 
 ### 2.3 Blocca le registrazioni pubbliche
 
@@ -516,6 +516,7 @@ versione dell'app.
 | `0008_dashboard.sql` | 8 | Dashboard: conflitti dei lavori confermati e materiale fuori, in una sola richiesta |
 | `0009_dipendenti_furgoni.sql` | 10 | Ruoli responsabile/dipendente, squadre e compensi, furgoni con scadenze, prezzi visibili solo ai responsabili. **Se nessuno è ancora `admin`, chi esiste già diventa responsabile.** Dopo: punto 2.6 (funzione «dipendenti») |
 | `0010_password.sql` | 10 | Cambio della propria password (con quella attuale) e nuova password impostata dal responsabile, senza conferme via email |
+| `0011_crea_articolo.sql` | AI 0 | Nuovo articolo con i suoi pezzi in una sola operazione; riconoscimento degli articoli già presenti (base dell'assistente AI). Attiva l'estensione `pg_trgm` |
 
 **Backup:** il piano gratuito di Supabase **non** fa backup automatici e mette
 in pausa il progetto dopo 7 giorni senza attività (si riattiva con un clic

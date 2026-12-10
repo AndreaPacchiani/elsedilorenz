@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FunctionsHttpError } from '@supabase/supabase-js'
 import { tutte } from '../../lib/paginazione'
-import { supabase } from '../../lib/supabase'
+import { funzioneDbMancante, supabase } from '../../lib/supabase'
 import type { Assegnazione, Lavoro, MembroSquadra, Profilo, RuoloUtente } from '../../types/database'
 import { useAuth } from '../auth/useAuth'
 
@@ -233,11 +233,6 @@ async function chiamaFunzione(corpo: Record<string, unknown>): Promise<{ id: str
     throw new Error('Non riesco a raggiungere la funzione "dipendenti": controlla la connessione e che sia pubblicata su Supabase (README, punto 2.6)')
   }
   return data as { id: string }
-}
-
-/** La funzione del database non c'è ancora (migrazione non eseguita)? */
-export function funzioneDbMancante(e: { code?: string; message?: string } | null): boolean {
-  return !!e && (e.code === 'PGRST202' || e.code === '42883' || /could not find the function/i.test(e.message ?? ''))
 }
 
 export type NuovoDipendente = {

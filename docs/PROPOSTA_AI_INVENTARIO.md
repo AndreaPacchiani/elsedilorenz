@@ -1,6 +1,6 @@
 # AI Inventory Assistant — proposta tecnica
 
-Stato: **proposta**, nessun codice modificato. 10/12/2026.
+Stato: **fase 0 fatta** (`0011_crea_articolo.sql`, 10/12/2026); dalla fase 1 in poi è ancora una proposta.
 Riferimenti: [PROGETTO.md](PROGETTO.md) per le scelte già fatte, le migrazioni
 `0001`–`0010` per lo schema attuale.
 
@@ -43,7 +43,7 @@ Riferimenti: [PROGETTO.md](PROGETTO.md) per le scelte già fatte, le migrazioni
   Ogni fase si chiude solo quando supera una **batteria di frasi vere**
   (sezione 12).
 
-### Decisioni da prendere prima di iniziare
+### Decisioni (accettate come proposte il 10/12/2026)
 
 | # | Domanda | Proposta |
 |---|---|---|
@@ -76,7 +76,10 @@ Riferimenti: [PROGETTO.md](PROGETTO.md) per le scelte già fatte, le migrazioni
 - Va spostato in una funzione SQL `crea_articolo(...)`, che fa tutto in una
   transazione.
 - Il modulo manuale e l'importazione dell'assistente useranno entrambi la
-  stessa funzione interna `_crea_articolo`.
+  stessa funzione `crea_articolo`.
+
+*Fatto nella fase 0*: `crea_articolo` gira con i permessi di chi la chiama,
+quindi non serve una funzione interna separata.
 
 ---
 
@@ -238,8 +241,9 @@ whatsapp_collegamenti
 
 Colonne in più sulle tabelle esistenti:
 - `articoli.catalogo_id`, che collega l'articolo alle specifiche del catalogo;
-- `pg_trgm` per la somiglianza dei testi, con un indice sulla chiave
-  normalizzata degli articoli.
+- `articoli.chiave`, la chiave normalizzata (fatta nella fase 0, con
+  `articoli_simili()` e `pg_trgm`). L'indice trigram servirà sul catalogo,
+  non sugli articoli di un'azienda.
 
 RLS:
 - conversazioni, messaggi e proposte li vede **solo chi li ha creati** (e
@@ -493,7 +497,7 @@ security definer, search_path = ''
 - set_config('app.nota_carico', 'Importato con l'assistente', true)
 - per ogni riga non esclusa:
     nuova categoria   → insert categorie (nome, prefisso)
-    'nuovo'           → _crea_articolo(...)   ← la stessa usata dal modulo manuale
+    'nuovo'           → crea_articolo(...)    ← la stessa usata dal modulo manuale
                          serializzato: N pezzi (con numeri_serie se dettati)
                          quantità: quantita_totale = N
     'aggiungi'        → serializzato: N pezzi · quantità: rettifica_quantita(attuale + N)
@@ -728,7 +732,7 @@ I numeri veri escono dalla fase 1: ogni messaggio registra i token usati
 
 | Fase | Contenuto | Si chiude quando |
 |---|---|---|
-| **0 — Basi** | `crea_articolo` in una transazione e modulo manuale spostato lì. Nota dello storico. `pg_trgm` e chiave normalizzata. Raccolta della batteria di frasi. Decisioni D1–D4. Avvio della verifica Meta | Il modulo manuale funziona come oggi, sopra la nuova funzione. Test PGlite verdi |
+| **0 — Basi** ✅ | `crea_articolo` in una transazione e modulo manuale spostato lì. Nota dello storico. `pg_trgm` e chiave normalizzata. Raccolta della batteria di frasi. Decisioni D1–D4. Avvio della verifica Meta | Il modulo manuale funziona come oggi, sopra la nuova funzione. Test PGlite verdi. *Fatto, tranne le frasi vere (ci sono 10 esempi) e la verifica Meta, che spettano al titolare* |
 | **1 — Motore + chat web (testo)** | Migrazione `0011`. Catalogo iniziale (marche e modelli più diffusi nel noleggio audio, luci e video). Funzione `assistente`. Pagina chat con bozza modificabile. Importazione, annullamento, stampa QR | Soglie della sezione 12 raggiunte. Una vera importazione del magazzino di prova senza correzioni a mano nel database |
 | **2 — Vocali** | `voce.ts`, scelta del fornitore (D3), registrazione nella chat, alias parlati nel catalogo | Batteria vocale con le stesse soglie. Trascrizione sempre mostrata |
 | **3 — WhatsApp** | Funzione `whatsapp`, collegamento del numero, pulsanti e liste, doppia conferma. Smistatore se D2 = numero unico | Un'importazione completa da WhatsApp e ripresa dal gestionale. Test di firma, deduplica, profilo disattivato |
