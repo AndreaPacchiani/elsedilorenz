@@ -34,10 +34,10 @@ export const persister = createAsyncStoragePersister({
 
 // Si salvano sul telefono solo i dati utili offline: inventario, categorie,
 // ubicazioni, profilo, i link delle foto (il service worker conserva le
-// immagini stesse), lavori, rubrica, preventivi e dati azienda
+// immagini stesse), lavori, rubrica, preventivi, dati azienda e planimetrie
 const DA_SALVARE = new Set([
   'inventario', 'categorie', 'ubicazioni', 'profilo', 'foto', 'foto-elenco',
-  'lavori', 'anagrafiche', 'preventivi', 'impostazioni', 'manutenzioni',
+  'lavori', 'anagrafiche', 'preventivi', 'impostazioni', 'manutenzioni', 'planimetrie',
 ])
 
 export function daSalvare(query: Query): boolean {

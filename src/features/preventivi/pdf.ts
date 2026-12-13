@@ -17,7 +17,7 @@ const ACCENTO = rgb(0.43, 0.16, 0.85)
 type Font = { normale: PDFFont; grassetto: PDFFont }
 
 /** I font standard del PDF hanno un set di caratteri limitato: il resto diventa simile o "?" */
-function pulitore(font: PDFFont) {
+export function pulitore(font: PDFFont) {
   const ammessi = new Set(font.getCharacterSet())
   const sostituti: Record<string, string> = { '\u202f': ' ', '\u00a0': ' ', '\u2212': '-', '\u2192': '->', '\u2265': '>=', '\u2264': '<=' }
   return (testo: string) =>

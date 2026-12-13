@@ -27,6 +27,7 @@ import { SubnoleggiLavoro } from '../subnoleggi/SuLavoro'
 import { useAuth } from '../auth/useAuth'
 import { SquadraLavoro } from '../dipendenti/SquadraLavoro'
 import { FurgoniLavoro } from '../furgoni/FurgoniLavoro'
+import { PlanimetrieLavoro } from '../planimetrie/PlanimetrieLavoro'
 
 const CONFERME: Partial<Record<StatoLavoro, string>> = {
   annullato: 'Annullare il lavoro? Il materiale torna libero per quelle date.',
@@ -370,6 +371,7 @@ export function SchedaLavoro() {
           />
         </Scheda>
 
+        <PlanimetrieLavoro lavoroId={l.id} admin={admin} />
         <SquadraLavoro lavoro={l} />
         <FurgoniLavoro lavoro={l} />
         <Materiale lavoro={l} conflitti={conflitti} avanzamento={movimenti.data} admin={admin} />

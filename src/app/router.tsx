@@ -81,11 +81,14 @@ export const router = createBrowserRouter([
         children: [
           { path: 'lavori/:id/carico', lazy: () => import('../features/uscite/Carico').then((m) => ({ Component: m.Carico })) },
           { path: 'lavori/:id/rientro', lazy: () => import('../features/uscite/Rientro').then((m) => ({ Component: m.Rientro })) },
+          // i dipendenti la vedono in sola lettura (se il lavoro è loro: lo decide il database)
+          { path: 'lavori/:id/planimetrie/:pid', lazy: () => import('../features/planimetrie/Editor').then((m) => ({ Component: m.EditorPlanimetria })) },
           {
             element: <SoloResponsabili />,
             children: [
               { path: 'lavori/:id/materiale', lazy: () => import('../features/lavori/SceltaMateriale').then((m) => ({ Component: m.SceltaMateriale })) },
               { path: 'preventivi/:id/stampa', lazy: () => import('../features/preventivi/StampaPreventivo').then((m) => ({ Component: m.StampaPreventivo })) },
+              { path: 'lavori/:id/planimetrie/nuova', lazy: () => import('../features/planimetrie/NuovaPlanimetria').then((m) => ({ Component: m.NuovaPlanimetria })) },
             ],
           },
         ],

@@ -12,6 +12,15 @@ sub-noleggi e manutenzione. Si installa sul telefono come un'app (PWA).
 > lavori, dashboard con le uscite e i rientri di oggi e domani e tutto ciò che
 > va sistemato. Dallo step 10: **dipendenti** con il loro accesso, squadre e
 > compensi per lavoro, calendario, **furgoni** con autista e scadenze.
+> **Planimetrie** dei lavori (fase 1): disegno a mano o ricalcato su foto,
+> mappa o PDF della location, scala da una misura nota, muri, porte, uscite,
+> colonne e ostacoli, esportazione in PDF in scala o in immagine.
+> **Allestimento** (fase 2): americane con torri, luci, audio, ledwall e
+> video sulla pianta, tipi con sigla, simbolo e colore nella legenda, lista
+> del materiale caricata nel lavoro con un tocco, vista 3D. Poi le
+> **strutture** (americane, ring, portali, anche curve) come oggetti con
+> nome, misure e pezzi, torri ground support, torri elevatrici e motori
+> messi sotto la struttura, con avvisi indicativi su campate e sbalzi.
 
 ---
 
@@ -100,6 +109,132 @@ vedere la lista. In fondo il grafico dei prossimi 14 giorni.
 - **Calendario** (icona in alto in Lavori, o Altro): il mese con tutti i
   lavori; con «Di chi» vedi le date di una persona.
 
+**Planimetrie del lavoro (responsabile)**
+- Nella scheda del lavoro, card **Planimetrie** → «Nuova planimetria».
+  Scegli da dove partire:
+  - **Disegno a mano**: una stanza rettangolare con le sue misure
+    (larghezza, lunghezza, spessore dei muri) o un foglio vuoto;
+  - **Foto del sopralluogo**, **Immagine satellitare** (una schermata della
+    mappa con la barra della scala: il link apre la mappa sul luogo del
+    lavoro) o **Planimetria esistente** (immagine o PDF, di cui scegli la
+    pagina). L'immagine resta sotto il disegno e ci ricalchi sopra.
+- **La scala prima di tutto.** Su un'immagine le misure non valgono finché
+  non imposti la scala: in alto resta «Scala non verificata» e le misure
+  hanno «≈». Strumento **Scala**: tocca l'inizio e la fine di qualcosa di cui
+  sai la misura (un muro, una porta, la barra della mappa) e scrivi quanto
+  misura davvero. «Solo l'immagine» adatta l'immagine al disegno, «Immagine e
+  disegno» ridimensiona tutto.
+- Strumenti in basso: **Seleziona** (tocca un elemento: lo sposti, trascini i
+  suoi punti, cambi misure ed etichetta nel pannello), **Muri** (un tocco per
+  ogni angolo, oppure scrivi la lunghezza e scegli la direzione con le
+  frecce; «Chiudi perimetro» torna all'inizio), **Stanza**, **Oggetti**
+  (porte, finestre, uscite di sicurezza, accessi, colonne, pilastri,
+  ostacoli, palco, scale: porte e finestre si agganciano al muro più
+  vicino), **Zona** (area, area riservata, zona tecnica, passaggio),
+  **Quota**, **Testo**, **Scala**. Con due dita sposti e ingrandisci la vista;
+  sul computer Ctrl+Z / Ctrl+Y e Canc.
+- **Si salva da solo** (in alto «Salvato»). Senza rete le modifiche restano
+  sul telefono e partono quando la rete torna; se nel frattempo qualcuno ha
+  salvato da un altro dispositivo, l'app chiede quale versione tenere.
+- Menu **⋯**: **Esporta** in PDF A4 o A3 (in scala 1:50, 1:100… con la barra
+  della scala, se la scala è verificata) o in immagine PNG, da scaricare o
+  condividere; immagine di riferimento (mostra, trasparenza, allinea,
+  sostituisci, rimuovi); Rinomina, **Duplica** (per provare un'altra
+  disposizione) ed Elimina.
+
+**Allestimento: strutture, luci, audio, video (responsabile)**
+- Sopra il disegno scegli il livello: **Ambiente** (muri, porte, palco…) o
+  **Allestimento** (strutture e apparecchi). L'altro livello resta visibile
+  ma non si tocca; dal menu **⋯** → «Mostra l'allestimento» lo nascondi.
+- In **Allestimento** gli strumenti in basso sono **Strutture**, **Luci**,
+  **Audio**, **Video**, **Altro**, **Legenda** e **Materiale**. Toccando una
+  famiglia si aprono i suoi **tipi** (es. «L1 Testa mobile wash»): scegline uno
+  da mettere sulla pianta o crea un **Nuovo tipo**. Di ogni tipo scegli
+  l'articolo del magazzino (nome, simbolo e misure si propongono da soli), la
+  sigla, il simbolo e il colore: sigla, simbolo e colore lo distinguono sulla
+  pianta, nella legenda, nei file e nel 3D. I tipi sono liberi: ne crei quanti
+  vuoi (anche senza articolo, es. un ledwall a noleggio: resta «da scegliere»).
+  Cambiando l'articolo di un tipo cambiano anche simbolo, misure e nome (se il
+  nome parlava dell'articolo di prima, es. da «Subwoofer» a «Line array»); se
+  il nuovo articolo non dice cos'è, il simbolo torna quello base della
+  famiglia e lo scegli tu.
+- **Strutture** (americane, ring, portali): il pulsante apre l'elenco delle
+  strutture della pianta (nome, sigla, misure, altezza, sostegni, apparecchi
+  appesi; ⚠ se c'è qualcosa da verificare). Toccandone una la selezioni e la
+  vista ci va; l'occhio la **nasconde** (solo nel disegno e nel 3D: materiale e
+  PDF la contano sempre), il lucchetto la **blocca** (non si sposta né si
+  cancella per sbaglio). Sotto ci sono i tipi: «Disegna un'americana» e «Metti
+  torri e motori», più **Nuovo tipo**.
+- **Tipi di struttura**: in «Cos'è» scegli americana, torre in americana
+  (ground support), torre elevatrice o motore.
+  - *Americana*: la sezione, i pezzi del magazzino con lunghezza e raggio
+    (0 = diritto; scegliendo un pezzo diritto arrivano anche gli altri della
+    stessa americana: 3 m, 2 m, 1 m…), dove gira (con **cubi** o con **angoli
+    a 2 vie**: si possono avere tutti e due, conta quello scelto), il cubo,
+    l'angolo con il suo braccio e la campata indicativa.
+  - *Torre*: i pezzi verticali, la base, lo sleeve block che regge
+    l'americana e la sezione in cima.
+  - *Torre elevatrice*: altezza minima e massima, portata, ingombro.
+  - *Motore*: portata e gli accessori per ogni punto (fasce, grilli, cavo di
+    sicurezza…), contati nel materiale.
+- **Disegnare una struttura**: si disegna come i muri, un tocco per angolo,
+  poi «Chiudi ad anello» o «Fine struttura». Nella barra c'è l'altezza da
+  terra e «Su ogni angolo» (niente, una torre o un motore già scelti).
+  L'app calcola i pezzi di ogni tratto (il meno possibile, i più lunghi a
+  parità: 4 m = 3 + 1; se la misura non torna arrotonda per eccesso e lo
+  scrive), i **cubi** (dove si incontrano tre tratti o c'è una torre) o gli
+  angoli, le basi, gli sleeve, i motori con i loro accessori.
+- **Torri e motori**: scegli il tipo e tocca la struttura dove va (vicino a
+  un angolo si mette sull'angolo). Ogni sostegno ha il suo numero (T2.1,
+  T2.2…). Una torre a metà di un lato lo spezza con un cubo.
+- **Struttura selezionata**: misure (es. 9,29 × 4,29 m), altezza, apparecchi
+  appesi, pezzi e un riquadro **«Da verificare»** con gli avvisi: tratti
+  liberi oltre la campata indicativa (6 m per le americane da 29 cm, 8 m da
+  35 cm in su), sbalzi oltre 1 m, tratti senza sostegni, quota fuori
+  dall'altezza della torre elevatrice, pezzi curvi mancanti. Sono indicazioni
+  prudenti, **non un calcolo strutturale**: valgono le tabelle del
+  costruttore. Qui cambi nome e altezza; tocchi un punto per cambiare la
+  lunghezza e il **raggio** dei suoi lati (0 = dritto; «Inverti la curva»),
+  togliere il punto o mettere lì una torre; «T2 su ogni angolo», Ruota 90°,
+  Chiudi ad anello / Apri l'anello, Duplica (con gli appesi), Blocca,
+  Nascondi, Cambia tipo, Elimina. Sul disegno: trascini i punti, il «+» a metà
+  di un lato aggiunge un punto, la maniglia in alto ruota.
+- **Apparecchi**: tocca dove metterli, uno dopo l'altro (poi «Fine»). Vicino a
+  un'americana si **appendono** sotto di lei. Ogni tipo ha la sua numerazione
+  (L1.1, L1.2…). Nel pannello dell'apparecchio: numero, altezza da terra,
+  quantità (es. le casse di un cluster line array), moduli del ledwall in
+  larghezza e altezza, rotazione, «Ruota 90°», «Appendi all'americana»,
+  «Duplica», **«Cambia tipo»** (es. da sub a line array: prende simbolo,
+  misure e numero del tipo nuovo; se era appeso resta appeso). Spostando,
+  ruotando o allungando una struttura si portano dietro gli apparecchi
+  appesi; alzandola salgono anche loro. Due cose nello stesso punto (es. un
+  sub sotto il line array appeso): tocca di nuovo per prendere quella sotto.
+- **Legenda**: i tipi in ordine (strutture, luci, audio, video, altro) con
+  le quantità sulla pianta; da qui li modifichi, ne crei di nuovi e
+  «Rinumera» (da sinistra a destra, dall'alto in basso).
+- **Materiale**: gli articoli che servono (apparecchi, moduli del ledwall,
+  pezzi d'americana con cubi e angoli, torri con basi e sleeve, motori con
+  i loro accessori), quanti ce ne sono già nel lavoro e
+  quanti sono liberi nelle date. **«Carica nel lavoro»** aggiunge solo quello
+  che manca: le quantità già nel lavoro non vengono mai ridotte. Se nelle date
+  non bastano, chiede conferma e li aggiunge come «aggiunti comunque» (il
+  lavoro resta in rosso finché non trovi il materiale). Solo per i lavori in
+  opzione o confermati.
+- **Vista 3D** (icona del cubo in alto, anche per i dipendenti): muri con
+  porte e finestre, palco, strutture con i lati curvi, cubi, torri (base,
+  sleeve), torri elevatrici e motori con la catena, apparecchi colorati come
+  nella legenda con i fasci di luce e le sigle. «Dal pubblico», «Dall'alto»,
+  «Di lato» (il passaggio è animato), Fasci, Sigle, Muri pieni, «Salva
+  immagine». Un dito ruota, due dita avvicinano (verso il punto tra le dita)
+  e spostano; lasciando il dito la vista scorre ancora un attimo e rallenta,
+  come su iPhone; doppio tocco su un punto per avvicinarsi lì, sul vuoto per
+  tornare alla vista dal pubblico. La prima volta scarica la grafica 3D (serve la
+  rete), poi si apre anche offline. Le altezze dei muri e degli oggetti si
+  cambiano nel loro pannello.
+- **Esporta**: con l'allestimento il PDF ha la legenda accanto al disegno e,
+  nelle pagine dopo, il materiale (con i tipi da scegliere); il PNG ha la
+  legenda a destra. Si può esportare anche senza allestimento.
+
 **Per i dipendenti** (cosa vede chi entra con il nome utente)
 - Entra con **nome utente e password** (senza email). La password si cambia
   da Altro → Profilo, password e aspetto, scrivendo prima quella attuale; se
@@ -109,8 +244,8 @@ vedere la lista. In fondo il grafico dei prossimi 14 giorni.
   lavori con la mansione.
 - **Calendario**: solo le sue date. **I miei compensi** (Altro): da ricevere,
   in programma, già pagati.
-- Sul lavoro vede date, luogo, materiale, colleghi (con il telefono) e
-  furgoni. Non vede prezzi, clienti, preventivi, sub-noleggi né i compensi
+- Sul lavoro vede date, luogo, materiale, colleghi (con il telefono),
+  furgoni e le planimetrie con legenda, materiale e vista 3D (da guardare ed esportare, non da modificare). Non vede prezzi, clienti, preventivi, sub-noleggi né i compensi
   degli altri, e non crea né modifica lavori.
 - Carico e rientro funzionano come per il responsabile, tranne: aggiungere
   al lavoro un pezzo non previsto e dare qualcosa **per perso** (lo decide
@@ -154,7 +289,7 @@ Vercel o Netlify. (Solo se vuoi provarla sul computer, vedi il punto 6.)
 
 > Lo script va eseguito **una sola volta**. Poi esegui allo stesso modo, in
 > ordine e una volta sola, gli altri file della cartella: `0002_…` fino a
-> `0011_crea_articolo.sql` (elenco nella sezione 7).
+> `0013_planimetrie_allestimento.sql` (elenco nella sezione 7).
 
 ### 2.3 Blocca le registrazioni pubbliche
 
@@ -301,6 +436,24 @@ dopo, rilancia lo stesso file: aggiunge solo le squadre. Per toglierli:
 [`rimuovi_squadre_prova.sql`](supabase/dati_prova/rimuovi_squadre_prova.sql)
 (i dipendenti restano: sono accessi veri, si disattivano dall'app).
 `rimuovi_lavori_prova.sql` toglie con i lavori anche le loro squadre.
+
+Per provare le planimetrie, dopo `0013_planimetrie_allestimento.sql` (e dopo
+magazzino e lavori di prova) esegui
+[`planimetrie_prova.sql`](supabase/dati_prova/planimetrie_prova.sql): mette
+una «Sala ricevimento (prova)» di 24 × 14 m (palco, pilastri, porte, finestre,
+uscite di sicurezza, regia e catering) sui due lavori di prova più vicini e un
+«Giardino (prova)» di 40 × 25 m sul primo. Sono disegnate a mano, senza
+immagine, con la scala già verificata. La sala ha anche l'**allestimento**:
+il «Ring palco» di 9,29 × 4,29 m a 5 m con 4 torri ground support (cubi,
+basi e sleeve) e teste mobili e blinder appesi, l'«Americana pista» di 8 m a
+4,5 m su 2 paranchi da 500 kg (con fasce, grilli e cavi di sicurezza) con 4
+PAR, PAR a terra, line array e sub ai lati, monitor, mixer e console luci in
+regia e un ledwall 6 × 3,5 m, con i tipi collegati agli articoli del magazzino
+di prova (il ledwall no: si vede come appare un tipo «da scegliere»). Da
+«Materiale» → «Carica nel lavoro» si prova il caricamento nel lavoro. Per toglierle:
+[`rimuovi_planimetrie_prova.sql`](supabase/dati_prova/rimuovi_planimetrie_prova.sql)
+(le planimetrie dei lavori veri restano); `rimuovi_lavori_prova.sql` le toglie
+insieme ai lavori.
 
 ---
 
@@ -517,6 +670,13 @@ versione dell'app.
 | `0009_dipendenti_furgoni.sql` | 10 | Ruoli responsabile/dipendente, squadre e compensi, furgoni con scadenze, prezzi visibili solo ai responsabili. **Se nessuno è ancora `admin`, chi esiste già diventa responsabile.** Dopo: punto 2.6 (funzione «dipendenti») |
 | `0010_password.sql` | 10 | Cambio della propria password (con quella attuale) e nuova password impostata dal responsabile, senza conferme via email |
 | `0011_crea_articolo.sql` | AI 0 | Nuovo articolo con i suoi pezzi in una sola operazione; riconoscimento degli articoli già presenti (base dell'assistente AI). Attiva l'estensione `pg_trgm` |
+| `0012_planimetrie.sql` | Planimetrie 1 | Planimetrie dei lavori: disegno (in metri), immagine di riferimento nel bucket `foto` (cartella `planimetrie/`), revisione per non sovrascrivere il lavoro di un altro dispositivo. Le modifica il responsabile; i dipendenti vedono quelle dei loro lavori |
+| `0013_planimetrie_allestimento.sql` | Planimetrie 2 | Allestimento nel disegno (versione 2 con la legenda): il database rifiuta i salvataggi che abbassano la versione, così un'app vecchia rimasta su un telefono non cancella americane e apparecchi (le chiede di aggiornarsi). Nessun dato da convertire. **Dopo averlo eseguito, aggiorna l'app su tutti i telefoni** |
+
+Le **strutture** (seconda parte dell'allestimento) non hanno una migrazione: il disegno passa
+alla versione 3 dentro lo stesso campo, l'app converte da sola quelli in
+versione 1 e 2 quando li apre, e lo `0013` impedisce già a un'app vecchia di
+salvarci sopra. Anche qui, aggiorna l'app su tutti i telefoni.
 
 **Backup:** il piano gratuito di Supabase **non** fa backup automatici e mette
 in pausa il progetto dopo 7 giorni senza attività (si riattiva con un clic
@@ -529,7 +689,9 @@ uso quotidiano.
 
 **Tecnologie:** React + TypeScript + Vite, Tailwind CSS, vite-plugin-pwa,
 Supabase (PostgreSQL, Auth, Storage), React Router, TanStack Query,
-GSAP per le animazioni (grafica in stile Apple).
+GSAP per le animazioni (grafica in stile Apple), pdf-lib per i PDF,
+pdf.js per leggere le planimetrie in PDF e three.js per la vista 3D (scaricati
+solo quando servono).
 Hosting su Vercel o Netlify.
 
 ```
@@ -547,6 +709,7 @@ Hosting su Vercel o Netlify.
 │   │   ├── dashboard/  inventario/  scanner/
 │   │   ├── lavori/  anagrafiche/  preventivi/  statistiche/  manutenzione/  uscite/  subnoleggi/
 │   │   ├── dipendenti/  furgoni/  calendario/
+│   │   ├── planimetrie/     editor delle planimetrie e dell'allestimento, vista 3D, importazione di foto e PDF, esportazione
 │   │   └── altro/  impostazioni/
 │   ├── lib/                 collegamento Supabase, formati italiani, colori di stato, tema, animazioni
 │   └── types/               tipi delle tabelle del database

@@ -1,0 +1,372 @@
+import { Copy, Eye, EyeOff, FlipHorizontal2, Lock, LockOpen, Pencil, Plus, RectangleHorizontal, Replace, RotateCw, Ruler, Spline, Trash2, TriangleAlert, Unlink, X } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { toast } from 'sonner'
+import {
+  apriAnello,
+  appesiA,
+  chiudiAnello,
+  curvaLato,
+  dettaglioStruttura,
+  duplicaStruttura,
+  eRing,
+  lunghezzaLatoDa,
+  nodoSostegno,
+  raggioLato,
+  ruotaStruttura,
+  sostegnoSulNodo,
+  sostegniAiNodi,
+  togliNodo,
+  vociOrdinate,
+  FORME,
+  eForma,
+  proposteStruttura,
+  richiestaDa,
+  rifaiStruttura,
+  sostegniConsigliati,
+  sostegnoPrincipale,
+  testoMisureModello,
+  type FormaStruttura,
+  type MappaLati,
+  type PropostaStruttura,
+} from './allestimento'
+import type { LavoroCompleto } from '../lavori/dati'
+import { Azione, CampoNumero, CampoTesto } from './Campi'
+import { SOSTEGNI, formatta, lunghezzaLato, metri, trovaVoce, type Documento, type Struttura, type Voce } from './modello'
+import { SchedaProposta } from './NuovaStruttura'
+import { useScorte } from './scorte'
+import { IconaVoce } from './Simboli'
+
+/**
+ * Proprietà di una struttura selezionata (ring, americana, portale…): nome,
+ * quota, lati e curve del punto scelto, sostegni, pezzi e avvisi. Ogni
+ * modifica passa da «trasforma», così gli apparecchi appesi seguono.
+ */
+
+export type AzioniStruttura = {
+  /** la struttura cambia: gli apparecchi appesi la seguono («mappa» se cambiano i lati) */
+  trasforma: (dopo: Struttura, mappa?: MappaLati) => void
+  /** documento nuovo (es. dopo «Duplica») e cosa selezionare */
+  applica: (d: Documento, seleziona?: string) => void
+  /** strumento per mettere sostegni di quel tipo toccando la struttura */
+  mettiSostegno: (voce: Voce) => void
+  /** elenco dei tipi di struttura (per crearne uno di sostegno) */
+  apriTipi: () => void
+  modificaVoce: (id: string) => void
+  /** lavoro della planimetria: i pezzi liberi nelle sue date (per ricomporre con le misure) */
+  lavoro: LavoroCompleto | null
+  /** passa la struttura a un altro tipo d'americana */
+  cambiaTipo: () => void
+  elimina: () => void
+  chiudi: () => void
+  setVertice: (i: number | null) => void
+}
+
+type Props = {
+  s: Struttura
+  doc: Documento
+  vertice: number | null
+  verificata: boolean
+  modificabile: boolean
+  azioni: AzioniStruttura
+}
+
+const NOMI: Record<string, string> = { torre: 'Torre', elevatrice: 'Torre elevatrice', motore: 'Motore' }
+
+export function ProprietaStruttura({ s, doc, vertice, verificata: v, modificabile, azioni: z }: Props) {
+  const voce = trovaVoce(doc, s.voce)
+  const d = useMemo(() => dettaglioStruttura(s, doc.voci), [s, doc.voci])
+  const appesi = useMemo(() => appesiA(doc, s).length, [doc, s])
+  const libera = modificabile && !s.bloccata
+  const tipiSostegno = vociOrdinate(doc.voci.filter((x) => SOSTEGNI.has(x.simbolo)))
+  const nodo = vertice !== null && vertice < s.nodi.length ? vertice : null
+  const principale = sostegnoPrincipale(doc, s)
+
+  const campi: ReactNode[] = []
+  const azioni: ReactNode[] = []
+
+  if (libera) {
+    campi.push(<CampoTesto key="n" etichetta="Nome" valore={s.nome} cambia={(t) => t && z.trasforma({ ...s, nome: t })} />)
+    campi.push(<CampoNumero key="q" etichetta="Altezza da terra" unita="m" valore={s.quota} min={0} max={60} cambia={(n) => z.trasforma({ ...s, quota: n })} />)
+  }
+
+  // ----- punto scelto: i suoi lati (lunghezza e curva) -----
+  const latiNodo = nodo === null ? [] : s.lati.flatMap((l, i) => (l.a === nodo || l.b === nodo ? [{ l, i }] : []))
+  if (libera && nodo !== null) {
+    for (const { l, i } of latiNodo.slice(0, 3)) {
+      const altro = l.a === nodo ? l.b : l.a
+      const a = s.nodi[l.a]
+      const b = s.nodi[l.b]
+      const nome = `${nodo + 1}–${altro + 1}`
+      campi.push(
+        <CampoNumero
+          key={`l${i}`}
+          etichetta={`Lato ${nome}`}
+          unita="m"
+          valore={lunghezzaLato(a, b, l.curva)}
+          min={0.1}
+          max={500}
+          cambia={(n) => z.trasforma(lunghezzaLatoDa(s, i, nodo, n))}
+        />,
+        <CampoNumero key={`r${i}`} etichetta={`Raggio ${nome} (0 = dritto)`} unita="m" valore={raggioLato(a, b, l.curva)} min={0} max={500} cambia={(n) => z.trasforma(curvaLato(s, i, n))} />,
+      )
+    }
+    const curvi = latiNodo.filter(({ l }) => l.curva !== 0)
+    if (curvi.length) {
+      azioni.push(
+        <Azione key="inv" icona={<FlipHorizontal2 className="size-4" />} onClick={() => z.trasforma({ ...s, lati: s.lati.map((l, k) => (curvi.some((c) => c.i === k) ? { ...l, curva: -l.curva } : l)), modello: null })}>
+          Inverti la curva
+        </Azione>,
+      )
+    }
+    const tolto = togliNodo(s, nodo)
+    azioni.push(
+      <Azione
+        key="togli"
+        icona={<X className="size-4" />}
+        disabled={!tolto}
+        onClick={() => {
+          if (!tolto) return
+          z.trasforma(tolto.struttura, tolto.mappa)
+          z.setVertice(null)
+        }}
+      >
+        Togli punto {nodo + 1}
+      </Azione>,
+    )
+    for (const t of tipiSostegno) {
+      const x = sostegnoSulNodo(doc, s, t, nodo)
+      azioni.push(
+        <Azione key={`sn${t.id}`} icona={<Plus className="size-4" />} disabled={!x} onClick={() => x && z.trasforma({ ...s, sostegni: [...s.sostegni, x] })}>
+          {t.sigla} qui
+        </Azione>,
+      )
+    }
+  }
+
+  // ----- tutta la struttura -----
+  if (libera) {
+    azioni.push(
+      <Azione key="ruota" icona={<RotateCw className="size-4" />} onClick={() => z.trasforma(ruotaStruttura(s, 90))}>
+        Ruota 90°
+      </Azione>,
+    )
+    const chiusa = !eRing(s) ? chiudiAnello(s) : null
+    const aperta = eRing(s) ? apriAnello(s) : null
+    if (chiusa) {
+      azioni.push(
+        <Azione key="chiudi" icona={<RectangleHorizontal className="size-4" />} onClick={() => z.trasforma(chiusa)}>
+          Chiudi ad anello
+        </Azione>,
+      )
+    }
+    if (aperta) {
+      azioni.push(
+        <Azione key="apri" icona={<Unlink className="size-4" />} onClick={() => z.trasforma(aperta.struttura, aperta.mappa)}>
+          Apri l’anello
+        </Azione>,
+      )
+    }
+  }
+  if (modificabile) {
+    azioni.push(
+      <Azione
+        key="dup"
+        icona={<Copy className="size-4" />}
+        onClick={() => {
+          const r = duplicaStruttura(doc, s)
+          z.applica(r.doc, r.copia.id)
+          toast.success(`${r.copia.nome}: copiata con ${appesi} ${appesi === 1 ? 'apparecchio appeso' : 'apparecchi appesi'}`)
+        }}
+      >
+        Duplica
+      </Azione>,
+      <Azione key="blocca" icona={s.bloccata ? <LockOpen className="size-4" /> : <Lock className="size-4" />} onClick={() => z.trasforma({ ...s, bloccata: !s.bloccata })}>
+        {s.bloccata ? 'Sblocca' : 'Blocca'}
+      </Azione>,
+      <Azione key="nascondi" icona={s.nascosta ? <Eye className="size-4" /> : <EyeOff className="size-4" />} onClick={() => z.trasforma({ ...s, nascosta: !s.nascosta })}>
+        {s.nascosta ? 'Mostra' : 'Nascondi'}
+      </Azione>,
+    )
+  }
+  if (libera) {
+    if (voce) {
+      azioni.push(
+        <Azione key="tipo" icona={<Pencil className="size-4" />} onClick={() => z.modificaVoce(voce.id)}>
+          Tipo {voce.sigla}
+        </Azione>,
+      )
+    }
+    azioni.push(
+      <Azione key="cambia" icona={<Replace className="size-4" />} onClick={z.cambiaTipo}>
+        Cambia tipo
+      </Azione>,
+      <Azione key="x" icona={<Trash2 className="size-4" />} pericolo onClick={z.elimina}>
+        Elimina
+      </Azione>,
+    )
+  }
+
+  // lo stesso articolo può servire all'americana e alle torri: qui una riga sola
+  const pezzi = new Map<string, { nome: string; quantita: number }>()
+  for (const r of d.righe) {
+    const p = pezzi.get(r.articolo.id)
+    pezzi.set(r.articolo.id, { nome: r.articolo.nome, quantita: (p?.quantita ?? 0) + r.quantita })
+  }
+
+  // sostegni messi, per tipo
+  const perTipo = tipiSostegno.map((t) => ({ t, lista: s.sostegni.filter((x) => x.voce === t.id).sort((a, b) => a.numero - b.numero) }))
+
+  return (
+    <section className="z-20 max-h-[46dvh] overflow-y-auto border-t border-bordo bg-superficie px-3 pt-2 pb-3" aria-label="Struttura selezionata">
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-1.5 truncate font-semibold">
+            {voce && <IconaVoce voce={voce} dim={22} />}
+            <span className="truncate">
+              {s.nome}
+              {voce ? ` · ${voce.sigla}` : ''}
+            </span>
+            {s.bloccata && <Lock className="size-4 shrink-0 text-testo-tenue" aria-label="Bloccata" />}
+            {s.nascosta && <EyeOff className="size-4 shrink-0 text-testo-tenue" aria-label="Nascosta" />}
+          </p>
+          <p className="text-[13px] text-testo-tenue tabular-nums">
+            {d.profondita < 0.01 ? metri(d.larghezza, v) : `${metri(d.larghezza, v)} × ${metri(d.profondita, v)}`} · ↑ {formatta(s.quota)} m da terra
+            {appesi ? ` · ${appesi} ${appesi === 1 ? 'appeso' : 'appesi'}` : ''}
+          </p>
+          <p className="text-[12px] text-testo-tenue tabular-nums">{d.testo}</p>
+          {voce && (
+            <p className={`text-[12px] ${voce.pezzi.length ? 'text-testo-tenue' : 'text-fuori'}`}>
+              {d.righe.length
+                ? [...pezzi.values()].map((r) => `${r.quantita} × ${r.nome}`).join(' · ') + (d.approssimata ? ' · un tratto è arrotondato per eccesso' : '')
+                : `Scegli i pezzi del magazzino nel tipo ${voce.sigla} per contarli`}
+            </p>
+          )}
+        </div>
+        <button type="button" onClick={z.chiudi} aria-label="Chiudi" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-testo/[0.08] text-testo-tenue">
+          <X className="size-4" />
+        </button>
+      </div>
+
+      {d.avvisi.length > 0 && (
+        <div className="mt-2 rounded-xl bg-fuori/12 px-3 py-2 text-[13px]">
+          <p className="flex items-center gap-1.5 font-semibold text-fuori">
+            <TriangleAlert className="size-4 shrink-0" /> Da verificare
+          </p>
+          <ul className="mt-0.5 list-disc pl-5">
+            {d.avvisi.map((a) => (
+              <li key={a}>{a}</li>
+            ))}
+          </ul>
+          <p className="mt-1 text-[11px] text-testo-tenue">Indicazioni prudenti, non un calcolo strutturale: per portate e campate valgono le tabelle del costruttore.</p>
+        </div>
+      )}
+      {s.nascosta && <p className="mt-2 text-[12px] text-testo-tenue">Nascosta nel disegno e nel 3D mentre lavori: nel materiale e nel PDF conta sempre.</p>}
+      {s.bloccata && modificabile && <p className="mt-2 text-[12px] text-testo-tenue">Bloccata: sbloccala per spostarla o cambiarla.</p>}
+
+      {campi.length > 0 && <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">{campi}</div>}
+      {libera && nodo === null && s.modello && eForma(s.modello.forma) && <MisureModello key={s.id} s={s} doc={doc} lavoro={z.lavoro} trasforma={z.trasforma} />}
+
+      {(perTipo.some((x) => x.lista.length) || (libera && nodo === null)) && (
+        <div className="mt-3">
+          <p className="mb-1 ml-1 text-[12px] font-medium text-testo-tenue">Sostegni (torri e motori)</p>
+          {perTipo.every((x) => !x.lista.length) && <p className="ml-1 text-[13px] text-testo-tenue">Nessuno: la struttura non sa cosa la regge.</p>}
+          <div className="flex flex-wrap gap-1.5">
+            {perTipo.flatMap(({ t, lista }) =>
+              lista.map((x) => {
+                const n = nodoSostegno(s, x)
+                return (
+                  <span key={x.id} className="flex h-9 items-center gap-1 rounded-full pr-1 pl-2.5 text-[13px] font-semibold text-white tabular-nums" style={{ background: t.colore }} title={`${NOMI[t.simbolo] ?? t.nome}${n !== null ? ` sul punto ${n + 1}` : ''}`}>
+                    {t.sigla}.{x.numero}
+                    {libera ? (
+                      <button type="button" aria-label={`Togli ${t.sigla}.${x.numero}`} onClick={() => z.trasforma({ ...s, sostegni: s.sostegni.filter((y) => y.id !== x.id) })} className="flex size-7 items-center justify-center rounded-full active:bg-black/20">
+                        <X className="size-3.5" />
+                      </button>
+                    ) : (
+                      <span className="w-1.5" />
+                    )}
+                  </span>
+                )
+              }),
+            )}
+          </div>
+          {libera && nodo === null && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {principale && (
+                <Azione icona={<Ruler className="size-4" />} onClick={() => z.trasforma(sostegniConsigliati(doc, s, principale))}>
+                  Rimetti {principale.sigla} secondo la campata
+                </Azione>
+              )}
+              {tipiSostegno.map((t) => (
+                <span key={t.id} className="contents">
+                  <Azione icona={<IconaVoce voce={t} dim={18} />} onClick={() => z.trasforma(sostegniAiNodi(doc, s, t))}>
+                    {t.sigla} su ogni angolo
+                  </Azione>
+                  <Azione icona={<Plus className="size-4" />} onClick={() => z.mettiSostegno(t)}>
+                    Metti {t.sigla}
+                  </Azione>
+                </span>
+              ))}
+              <Azione icona={<Spline className="size-4" />} onClick={z.apriTipi}>
+                {tipiSostegno.length ? 'Altri tipi' : 'Crea torre o motore'}
+              </Azione>
+            </div>
+          )}
+        </div>
+      )}
+
+      {libera && nodo === null && <p className="mt-2 text-[12px] text-testo-tenue">Trascinala per spostarla con gli apparecchi appesi, il cerchio in alto per ruotarla. Tocca un punto per scriverne i lati o curvarli; trascina il «+» per aggiungerne uno.</p>}
+      {azioni.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{azioni}</div>}
+    </section>
+  )
+}
+
+/**
+ * Misure di una struttura nata da un modello: cambiandole si ricompone con i
+ * pezzi liberi (sostegni e appesi restano sugli stessi lati, alla stessa
+ * frazione). Se la misura non si chiude esatta si sceglie tra le più vicine.
+ */
+function MisureModello({ s, doc, lavoro, trasforma }: { s: Struttura; doc: Documento; lavoro: LavoroCompleto | null; trasforma: (dopo: Struttura) => void }) {
+  const forma = s.modello!.forma as FormaStruttura
+  const info = FORME[forma]
+  const { scorte } = useScorte(doc, lavoro, s.id)
+  const [proposte, setProposte] = useState<PropostaStruttura[] | null>(null)
+  const misure = { larghezza: s.modello!.misure.larghezza ?? 0, profondita: s.modello!.misure.profondita ?? 0 }
+
+  const applica = (p: PropostaStruttura) => {
+    trasforma(rifaiStruttura(s, p))
+    setProposte(null)
+    if (p.mancano.length) toast.warning(`${s.nome}: ${testoMisureModello(forma, p.larghezza, p.profondita)}, ma non basta: ${p.mancano.map((r) => r.articolo.nome).join(', ')}`)
+    else toast.success(`${s.nome}: ${testoMisureModello(forma, p.larghezza, p.profondita)} · ${p.pezzi.map((x) => `${x.n} da ${formatta(x.lunghezza)} m`).join(', ')}`)
+  }
+  const prova = (m: { larghezza: number; profondita: number }) => {
+    const r = richiestaDa(doc, s, m, scorte)
+    const lista = r ? proposteStruttura(r) : []
+    if (!lista.length) {
+      toast.error('Con i pezzi di questo tipo d’americana la misura non si fa')
+      return
+    }
+    if (lista[0].esatta) applica(lista[0])
+    else setProposte(lista)
+  }
+
+  return (
+    <div className="mt-3">
+      <p className="mb-1 ml-1 text-[12px] font-medium text-testo-tenue">Misure · {info.nome} (metri d’americana per lato)</p>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <CampoNumero etichetta="Lunghezza" unita="m" valore={misure.larghezza} min={1} max={100} cambia={(n) => prova({ ...misure, larghezza: n })} />
+        {info.rettangolo && <CampoNumero etichetta="Profondità" unita="m" valore={misure.profondita} min={1} max={100} cambia={(n) => prova({ ...misure, profondita: n })} />}
+      </div>
+      {proposte && (
+        <div className="mt-2 space-y-2" role="radiogroup" aria-label="Misure vicine">
+          <p className="ml-1 text-[13px] text-fuori">Questa misura non si chiude esatta con i pezzi: scegline una.</p>
+          {proposte.map((p) => (
+            <SchedaProposta key={`${p.larghezza}x${p.profondita}`} p={p} voci={doc.voci} forma={forma} scelta={false} scegli={() => applica(p)} />
+          ))}
+          <Azione icona={<X className="size-4" />} onClick={() => setProposte(null)}>
+            Lascia com’è
+          </Azione>
+        </div>
+      )}
+    </div>
+  )
+}

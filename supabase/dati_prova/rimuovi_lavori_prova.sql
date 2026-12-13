@@ -3,7 +3,7 @@
 --  File: supabase/dati_prova/rimuovi_lavori_prova.sql
 --
 --  Elimina i lavori con la nota "Lavoro di prova" (con materiale,
---  preventivi, carichi, rientri e verbali) e i clienti/fornitori con la
+--  preventivi, carichi, rientri, verbali e planimetrie) e i clienti/fornitori con la
 --  nota "Cliente di prova", e i sub-noleggi di prova (nota "Sub-noleggio
 --  di prova"). I lavori, i clienti e i sub-noleggi inseriti a mano NON
 --  vengono toccati.

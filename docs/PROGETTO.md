@@ -18,7 +18,16 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
 | 9 | Rifiniture: pagine separate, elenchi senza limite di 1000 righe, accessibilità, README con il manuale | ✅ |
 | 10 | Dipendenti (accesso con nome utente, ruoli), squadre e compensi per lavoro, calendario, furgoni con autista e scadenze | ✅ |
 | AI 0 | Assistente AI, fase 0: creazione degli articoli in una sola operazione, chiave di confronto e ricerca dei simili, nota dello storico, frasi di prova ([proposta](PROPOSTA_AI_INVENTARIO.md)) | ✅ |
-| AI 1 | Assistente AI, fase 1: motore e chat nel gestionale (testo), catalogo iniziale, bozza, importazione | da fare |
+| AI 1 | Assistente AI, fase 1: motore e chat nel gestionale (testo), catalogo iniziale, bozza, importazione | in attesa |
+| Planimetrie 1 | Planimetrie dei lavori, MVP: procedura guidata, disegno a mano, foto/mappa/PDF come riferimento, scala da una misura nota, muri e perimetri, porte, colonne e ostacoli, salvataggio nel lavoro, esportazione PDF e PNG | ✅ |
+| Planimetrie 2 | Editor di allestimento: simboli tecnici, attrezzature posizionate e ruotate, livelli, legenda e numerazione, collegamento agli articoli del magazzino e lista materiale; in più americane con torri e pezzi calcolati, carico del materiale nel lavoro, vista 3D | ✅ |
+| Strutture 1 | Allestimento, strutture come oggetti: americane, ring e portali con nome, misure, altezza e pezzi diritti o curvi, cubi o angoli a 2 vie, torri ground support, torri elevatrici e motori messi sotto la struttura e numerati, avvisi indicativi su campate e sbalzi, elenco «Strutture» con blocca e nascondi, gli appesi che seguono, disegno in versione 3 | ✅ |
+| Strutture 2 | «Nuova struttura» dalle misure (ring, dritta, portale, ground support 4 e 6 torri): pezzi da 3/2/1 m scelti con quelli liberi, proposte vicine, sostegni dalla campata, modifica per misure, disegno in versione 4 | ✅ (da provare in Chrome) |
+| Strutture 2b | Ring con traverso, «salva come modello» (tabella nuova), connettori per giunto, catena dei motori e punti d'appendimento | da fare |
+| Strutture 3 | Torri elevatrici e motori: controlli di carico dal peso degli apparecchi appesi (`peso_kg`) | da fare |
+| Strutture 4 | Vista 3D: scheda della struttura toccata e quota | da fare |
+| Planimetrie 3 | Importazione intelligente: riconoscimento da foto, ricalco automatico delle planimetrie, perimetri proposti in automatico, correzione a mano | da fare |
+| Planimetrie 4 | Modelli di location riutilizzabili, più versioni dello stesso allestimento e confronto, strutture e punti di appendimento, documentazione tecnica | da fare |
 
 **Fase 2 (non ora):**
 - **kit**: gruppi di articoli che si aggiungono al lavoro in un colpo
@@ -429,6 +438,239 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
     sempre;
   - **frasi di prova** in `supabase/tests/assistente/` (JSONL, per ora 10
     esempi sul magazzino di prova): vanno raccolte quelle vere (almeno 200).
+  - La chat (fase 1) è **in attesa** per scelta del titolare: si cerca un
+    modello gratuito o economico prima di andare avanti.
+- **Planimetrie, fase 1** (`0012_planimetrie.sql`, codice in
+  `src/features/planimetrie/`):
+  - **dentro il lavoro**: tabella `planimetrie`, più d'una per lavoro, che
+    se ne va con il lavoro (cascata). Niente «location» separate per ora: i
+    modelli riutilizzabili sono della fase 4;
+  - **permessi**: le crea, modifica ed elimina il responsabile; i
+    dipendenti le vedono (e le esportano) solo sui loro lavori
+    (`miei_lavori()`). `lavoro_id` non cambia dopo l'inserimento e
+    `revisione` la scrive solo il trigger. Vincoli nel database: nome non
+    vuoto, origine nota, immagine solo in `planimetrie/…`, documento oggetto
+    con `elementi` lista, al massimo 2 MB;
+  - **disegno = JSON in metri** (`documento`, `versione: 1`, y verso il
+    basso): `parete` (spezzata aperta o chiusa, con spessore), `zona`
+    (poligono con genere: area, riservata, tecnica, passaggio), oggetti
+    (porta, finestra, uscita, accesso, colonna, pilastro, ostacolo, palco,
+    scala: centro, larghezza, profondità, rotazione, `specchio`), `quota`,
+    `testo`. Ogni elemento ha già `livello` (oggi sempre `ambiente`): è il
+    posto dei livelli della fase 2. `leggiDocumento` (in `modello.ts`)
+    normalizza tutto ciò che arriva dal database o dalla bozza: un elemento
+    sbagliato si scarta, non blocca l'editor;
+  - **aperture nel muro**: porte, finestre, uscite e accessi si agganciano
+    al muro più vicino; profondità = spessore del muro, il lato +y è
+    «dentro», `specchio` = lato della cerniera;
+  - **immagine di riferimento** nel bucket `foto`, cartella
+    `planimetrie/<lavoro>/`: JPEG fino a 4096 px e sotto 4,8 MB (il bucket
+    accetta 5 MB, solo jpeg/png/webp). Un PDF diventa immagine nel telefono
+    con pdf.js (si sceglie la pagina). Il documento ne tiene posizione e
+    larghezza in metri, dimensioni in pixel, opacità e visibilità.
+    Sostituirla o toglierla aggiorna riga e documento insieme (con la
+    revisione) e poi elimina il file vecchio; se il salvataggio fallisce si
+    toglie il file appena caricato. Le regole del bucket sono quelle dello
+    0009 (caricare ed eliminare: responsabile; leggere: utenti attivi, senza
+    distinguere la cartella): un dipendente potrebbe aprire l'immagine di un
+    altro lavoro solo conoscendone il percorso, che è casuale;
+  - **scala verificata** (`scalaVerificata` nel documento): vera per il
+    disegno a mano, falsa con un'immagine finché non si imposta la scala
+    con una misura nota. Finché è falsa: misure con «≈», avviso in alto e
+    nell'esportazione (niente scala 1:N né barra). «Solo l'immagine» scala
+    lo sfondo, «Immagine e disegno» scala tutto;
+  - **salvataggio**: automatico dopo 1,2 s di pausa, «con revisione»
+    (`update … where revisione = r`, il trigger fa +1): 0 righe = qualcuno
+    ha salvato da un altro dispositivo → avviso con «Tieni la mia» / «Carica
+    l'altra». A ogni modifica una **bozza** nel telefono
+    (`planimetria-bozza:<id>` nel localStorage): senza rete si continua a
+    disegnare e si salva al ritorno della rete; se all'apertura la bozza è
+    di una revisione vecchia, si sceglie quale tenere. Tornando con
+    «Annulla» allo stato salvato la bozza si cancella;
+  - **esportazione**: il disegno è un SVG (lo stesso componente `Disegno`
+    di editor e anteprime) trasformato in immagine con un canvas, con
+    `createRoot` + `flushSync` (`react-dom/server` gonfiava il pezzo di
+    React caricato all'avvio). PDF con pdf-lib: A4 o A3, orientamento dal
+    disegno, scala tonda (1:50, 1:100, 1:200…) con la barra e «stampa al
+    100%», circa 200 dpi; PNG di circa 3000 px con cartiglio. Il modulo di
+    esportazione si scarica solo quando si apre;
+  - **pdfjs-dist** in un pezzo a parte (`pdfjs`, ~440 kB), escluso dal
+    precache del service worker: si scarica solo quando si importa un PDF
+    (serve comunque la rete per caricare l'immagine);
+  - **duplica** copia riga e immagine (`copy` dello storage) con il nome
+    «(copia)»: utile per provare un'altra disposizione. Versioni e
+    confronto veri sono della fase 4;
+  - se lo 0012 non è stato eseguito, la card del lavoro lo dice al
+    responsabile (`tabellaDbMancante` in `lib/supabase.ts`) e il resto
+    della scheda funziona.
+- **Planimetrie, fase 2 – allestimento** (`0013_planimetrie_allestimento.sql`;
+  codice in `allestimento.ts`, `PannelloAllestimento.tsx`, `Simboli.tsx`,
+  `Vista3d.tsx` di `src/features/planimetrie/`):
+  - **documento versione 2**: `voci` è la legenda, cioè i **tipi** (sigla,
+    nome, famiglia struttura/luci/audio/video/altro, uno dei 22 simboli,
+    colore da 12 in ordine fisso, articolo del magazzino copiato come
+    `{id, nome, codice}` perché si veda offline e nei file, ingombro; per le
+    americane i pezzi diritti con la lunghezza, l'angolo e la base). Elementi
+    nuovi, sempre `livello: 'allestimento'`: `americana` (spezzata aperta o
+    chiusa, `quota` del lato inferiore, `torri`) e `apparecchio` (centro,
+    rotazione, ingombro, `quota` del fondo, `quantita`, `numero` per tipo;
+    il fronte guarda +y). Per il 3D: `parete.altezza` (4 m) e
+    `oggetto.altezza` (secondo il tipo). `leggiDocumento` legge anche la
+    versione 1; un elemento con un tipo che non c'è più fa ricreare il tipo
+    come «Tipo mancante» (sigla «?») invece di sparire;
+  - **app vecchie**: il trigger rifiuta un salvataggio che abbassa
+    `documento.versione` (MS003, «aggiorna l'app»): un'app della fase 1
+    rimasta in cache non cancella l'allestimento salvando. L'app apre in
+    sola lettura, con un avviso, un disegno di versione più alta della sua.
+    I disegni della versione 1 si salvano ancora come prima. In più
+    `documento.voci`, se c'è, deve essere un elenco;
+  - **livelli**: «Ambiente | Allestimento» sopra il disegno; si tocca solo il
+    livello attivo, l'aggancio usa i suoi punti più quelli dei muri;
+    l'allestimento si vede in trasparenza quando si lavora sull'ambiente e
+    si può nascondere dal menu;
+  - **americane** (dalla versione 3 sono strutture: vedi sotto): ogni tratto si compone con i pezzi del tipo
+    (programmazione dinamica a passi di 5 cm: misura esatta con meno pezzi,
+    altrimenti il minimo eccesso, segnalato); torri = un tratto verticale per
+    vertice lungo quanto la quota, con la base; angoli = vertici interni
+    (tutti se chiusa) più gli estremi con le torri. Scegliendo il primo pezzo
+    arrivano anche gli articoli con lo stesso nome senza la lunghezza
+    («Americana quadra 29 cm – 2 m»…), e la sezione si legge dal nome;
+  - **apparecchi appesi**: entro 24 px (almeno 30 cm) da un'americana il
+    punto va sul suo asse e la quota diventa quella dell'americana meno
+    l'ingombro. «Appeso» = sull'asse e a quella quota (2 cm di tolleranza):
+    segue l'americana quando la si sposta o la si alza; trascinato via torna
+    a terra (o sul palco che ha sotto);
+  - **materiale** per articolo: apparecchi × quantità (ledwall: moduli in
+    larghezza × altezza), pezzi d'americana, angoli e basi, nell'ordine della
+    legenda; i tipi senza articolo si elencano a parte. «Carica nel lavoro»
+    passa a `useSalvaMateriale` tutte le righe del lavoro con la quantità
+    portata al massimo tra lavoro e pianta: non riduce e non toglie mai. La
+    disponibilità è `disponibilita()` nelle date del lavoro (escluso il
+    lavoro stesso, meno i sub-noleggi): se non basta chiede conferma e le
+    righe diventano `forzata`. Solo per lavori in opzione o confermati;
+  - **vista 3D** con three.js 0.187 in un pezzo a parte (`three`, ~590 kB,
+    147 kB compressi) escluso dal precache e salvato al primo uso (regola
+    CacheFirst `librerie-pesanti`, insieme a pdf.js). Pianta (x, y) → scena
+    (x, altezza, y), rotazione −θ. Si disegna solo mentre la vista si muove:
+    un ciclo requestAnimationFrame acceso dal dito, dall'inerzia
+    (OrbitControls con `enableDamping`, `zoomToCursor`) o dai passaggi
+    animati tra le inquadrature (ease in-out, ~0,65 s) e spento appena
+    `update()` dice che è ferma. Doppio tocco: raggio sulla scena (esclusi
+    fasci, sigle e tralicci) o sul pavimento e volo a metà distanza.
+    Muri trasparenti o pieni con i vani di porte e finestre, palco, scale,
+    americane a traliccio con torri e basi, apparecchi per simbolo nei colori
+    della legenda, fasci di luce fermati dai muri, sigle. Serve WebGL 2
+    (altrimenti un messaggio); alla chiusura si libera tutto;
+  - **file**: nel PDF una colonna di legenda accanto al disegno (170 pt su A4,
+    220 su A3; con troppi tipi le righe si stringono e il resto rimanda alla
+    pagina del materiale) e le pagine «Materiale dell'allestimento»; nel PNG
+    la legenda a destra. Si può esportare anche senza allestimento;
+  - **non fatti** (fase 4 o dopo): punti di appendimento e carichi, cavi,
+    patch DMX, tipi condivisi tra planimetrie, kit.
+- **Strutture, passo 1 – strutture come oggetti** (nessuna migrazione;
+  codice in `allestimento.ts`, `ProprietaStruttura.tsx`,
+  `PannelloAllestimento.tsx`, `Vista3d.tsx`):
+  - **documento versione 3**: l'elemento `struttura` sostituisce
+    `americana`: `nome`, `quota` (lato inferiore), `nodi` (punti) e `lati`
+    `{a, b, curva}` (un grafo: aperta, chiusa ad anello o con più rami),
+    `sostegni` `{voce, numero, lato, t}` (posizione lungo un lato, così
+    seguono la struttura quando si sposta), `bloccata`, `nascosta`, `modello`
+    (per il passo 2). `curva` è la freccia con segno (positiva = verso destra
+    andando da a a b, con y verso il basso): un lato curvo è un arco. Il tipo
+    (`voce` della famiglia struttura, simbolo americana / torre / elevatrice /
+    motore) ha `pezzi` `{articolo, lunghezza, raggio}` (raggio 0 = diritto),
+    `cubo`, `angolo`, `giunto` preferito (`cubo` | `angolo`), `braccio`,
+    `campata`; per le torri `base`, `sleeve`, `top`; per le elevatrici
+    `altezzaMin`, `altezzaMax`, `portata`; per i motori `portata` e
+    `accessori` `{articolo, quantita}` per punto. Una americana della
+    versione 2 diventa una struttura con gli stessi punti; le sue torri
+    diventano sostegni di un tipo «Torre …» nuovo con i pezzi e la base
+    dell'americana. Il trigger dello 0013
+    (non abbassare la versione) vale già per la 3: nessuna migrazione;
+  - **giunti**: cubo dove si incontrano tre o più lati o dove c'è una torre;
+    negli altri angoli il giunto preferito del tipo (se manca l'articolo,
+    l'altro). Il cubo toglie mezza sezione al lato, l'angolo a 2 vie il suo
+    braccio; una torre a metà lato spezza il lato con un cubo. Tratti in
+    linea (meno di 5° di differenza) senza giunto;
+  - **composizione**: come nella fase 2 (passi di 5 cm, meno pezzi, minimo
+    eccesso), ma a parità di pezzi vince il più lungo (4 m = 3 + 1, non
+    2 + 2). I lati curvi usano solo i pezzi con quel raggio (tolleranza
+    del 3 %, almeno 5 cm), altrimenti un avviso. Torri: pezzi verticali
+    fino a quota + 0,5 m, base, sleeve, top;
+  - **avvisi** («Da verificare», indicativi, mai un calcolo strutturale):
+    il grafo si taglia sui sostegni (union-find) e ogni tratto libero oltre
+    la campata del tipo è segnalato (predefinita 6 m per sezioni sotto 35
+    cm, 8 m da 35 cm in su), così come gli sbalzi oltre 1 m, i tratti
+    senza sostegni, la quota fuori dall'altezza minima / massima delle
+    elevatrici, i pezzi curvi o i pezzi del magazzino mancanti;
+  - **appesi**: un apparecchio è appeso se sta entro 2 cm dall'asse di un
+    lato (anche curvo) e alla quota della struttura meno il suo ingombro.
+    `trasforma(doc, prima, dopo)` porta gli appesi con la struttura quando
+    si sposta, ruota, alza, allunga un lato, si toglie o aggiunge un punto
+    (con la mappa dei lati che cambiano); duplicando si copiano anche loro;
+  - **nascoste**: solo nel disegno, nell'aggancio e nel 3D (con i loro
+    appesi); materiale, legenda e file le contano sempre. **Bloccate**: niente
+    maniglie, spostamenti, sostegni né eliminazione finché non si sbloccano;
+  - **interfaccia**: pulsante «Strutture» → elenco con le strutture
+    (occhio e lucchetto, tocco = seleziona e centra la vista) e i tipi;
+    strumento struttura con quota e «Su ogni angolo»; strumento sostegno che
+    si aggancia alla struttura (e all'angolo entro 14 px); scheda della
+    struttura (`ProprietaStruttura.tsx`) con misure, pezzi uniti per
+    articolo, avvisi, lunghezza e raggio dei lati del punto scelto, sostegni
+    e azioni. Il «+» a metà lato aggiunge un punto. Dal menu ⋯ «Strutture»
+    apre l'elenco anche in sola lettura (senza i tipi);
+  - **vista 3D**: lati curvi a segmenti, cubi sui giunti, torri con base,
+    sleeve e top, elevatrici con stabilizzatori e forche, motori con la
+    catena, sigle `T2.1` e il nome della struttura;
+  - **bozza**: dopo un salvataggio riuscito, se intanto sono arrivate altre
+    modifiche, la bozza locale si riscrive con la revisione nuova (prima
+    restava quella vecchia e alla riapertura sembrava un conflitto);
+  - **non fatti** (passi 2–4): procedura guidata con i modelli, controlli
+    di carico, scheda nel 3D.
+- **Strutture, passo 2 – strutture dalle misure** (nessuna migrazione;
+  codice in `allestimento.ts`, `NuovaStruttura.tsx`, `scorte.ts`,
+  `ProprietaStruttura.tsx`, `Editor.tsx`):
+  - **misure = metri d'americana dritta per lato, giunti esclusi**: «ring
+    15 × 8» = lati lunghi 3 + 3 + 3 + 3 + 3, lati corti 3 + 3 + 2, più 4 cubi
+    (fuori tutto 15,58 × 8,58 con la F34). Il fuori tutto si mostra a parte;
+  - **forme** (`FORME`): ring, dritta, portale (2 torri + traverso), ground
+    support su 4 torri e su 6 (torre anche a metà dei lati lunghi, messa dove
+    servono meno pezzi entro 1,5 m dal centro). Misure già pronte per forma;
+  - **composizione con i pezzi liberi** (`componiLimitato`, zaino 0/1 a
+    fasci): misura esatta, meno pezzi, a parità i più lunghi; i lati uguali
+    prendono gli stessi pezzi; finiti i 3 m si passa ai 2 m e così via. Prima
+    si tolgono i pezzi verticali delle torri. «Liberi» = `disponibilita()`
+    nelle date del lavoro (escluso il lavoro), altrimenti i disponibili oggi,
+    meno quello già sulla pianta (`scorteResidue`);
+  - **proposte** (`proposteStruttura`): la misura chiesta se si fa esatta,
+    altrimenti la più vicina sotto e sopra per lato (al massimo 3); se manca
+    americana o giunti (non solo motori o torri, che si sub-noleggiano) anche
+    la più grande che ci sta, a passi di 50 cm. Ogni proposta ha pezzi per
+    lato, totale per lunghezza, giunti, sostegni, materiale completo con i
+    liberi e cosa manca;
+  - **sostegni proposti** (`posizioniConsigliate`): torri solo sugli angoli
+    per portale e ground support; motori ed elevatrici sugli angoli e lungo
+    i lati a distanze uguali entro la campata del tipo (ai 5 cm). Se in
+    legenda non c'è un tipo adatto se ne crea uno, con gli articoli che
+    sembrano giusti dal nome (base, sleeve, top; paranco e portata in kg):
+    da controllare;
+  - **documento versione 4**: `Lato.pezzi` = lunghezze scelte, in ordine.
+    `dettaglioStruttura` li usa finché la somma torna con il lato e i pezzi
+    esistono nel tipo; se il lato cambia a mano (o lo spezza una torre) si
+    ricompone come prima. Il trigger dello 0013 (non abbassare la versione)
+    basta: nessuna migrazione;
+  - **posa**: «Metti sulla pianta» → anteprima trasparente che segue il dito
+    (o al centro dello schermo), «Ruota 90°», tocco = centro agganciato alla
+    griglia; la struttura resta selezionata;
+  - **modifica per misure**: nella scheda di una struttura nata da un modello
+    (`modello` non nullo) lunghezza e profondità la ricompongono con le
+    stesse regole (`richiestaDa` + `rifaiStruttura`): sostegni e appesi
+    restano sugli stessi lati alla stessa frazione; se la misura non si
+    chiude si sceglie tra le vicine. «Rimetti … secondo la campata»
+    ridistribuisce i sostegni del tipo principale. Spostando un punto a mano
+    la struttura diventa forma libera, come prima;
+  - **non fatti** (passo 2b): ring con traverso, «salva come modello»,
+    connettori per giunto, catena dei motori e punti d'appendimento.
 
 ## Risposte già date (da applicare negli step successivi)
 
@@ -444,7 +686,14 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
 2. "Impegnato" va bene come descritto sopra?
 3. Esiste già un inventario in Excel da importare? Ci sono già etichette/codici
    sui pezzi?
-4. Nome definitivo dell'app e logo (ora: "Magazzino", logo provvisorio in
+4. Strutture (le misure, i cubi preferiti con gli angoli a 2 vie possibili,
+   i pezzi curvi, le torri ground support e i motori come articoli del
+   magazzino sono confermati); per ora valgono: campata indicativa 6 m per
+   l'americana da 29 cm e 8 m da 35 cm in su, sbalzo massimo 1 m; torre
+   alta quanto la quota + 0,5 m; «Nascondi» solo nel disegno e nel 3D
+   (materiale e PDF le contano sempre); accessori dei motori scelti per
+   ogni tipo di motore; nessuna migrazione nuova.
+5. Nome definitivo dell'app e logo (ora: "Magazzino", logo provvisorio in
    `public/logo.svg`; dopo averlo sostituito: `npm run icone`).
 
 ## Note tecniche
@@ -493,7 +742,65 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
   di prova: chiave uguale, modello senza marca, errori di scrittura,
   codice, archiviati, limite; tutti gli articoli di prova con la chiave) e
   tutti i test precedenti rieseguiti sopra lo 0011. La Edge Function **non**
-  è provata in locale.
+  è provata in locale. Per le planimetrie: `0012_planimetrie.sql` (20
+  controlli: revisione e autore, conflitto rilevato, revisione e lavoro non
+  scrivibili, i sei vincoli, dipendente che vede solo il suo lavoro e non
+  crea, modifica né elimina, non assegnato, disattivato e `anon` respinti) e
+  `planimetrie_prova.sql` (17 controlli: righe e lavori giusti, ogni
+  elemento letto da `leggiDocumento` dell'app, misure della sala, rifiuto di
+  rieseguirlo, rimozione che lascia le planimetrie vere, ricarica, cascata
+  con `rimuovi_lavori_prova.sql`). Per l'allestimento:
+  `0013_planimetrie_allestimento.sql` (16 controlli: da 1 a 2 e stessa
+  versione sì, da 2 a 1 / senza versione / versione non numerica no con
+  MS003 e disegno intatto, rinomina, versione 3 che blocca la 2, versione 1
+  sopra versione 1, `voci` non elenco rifiutato, lavoro fisso, dipendente,
+  seconda esecuzione che si ferma), i 20 controlli dello 0012 rieseguiti
+  sopra lo 0013 e `planimetrie_prova.sql` con l'allestimento (45 controlli:
+  blocco senza lo 0013, ogni elemento e tipo letto dall'app, 15 apparecchi
+  appesi, quantità di ogni tipo, 84 moduli del ledwall, materiale calcolato
+  con `allestimento.ts` dell'app — 12 pezzi da 3 m, 4 da 2 m, 2 da 1 m,
+  4 cubi, 4 basi — tutto entro il magazzino di prova, ledwall «da
+  scegliere», articoli mancanti che lasciano il tipo da scegliere).
+- Le planimetrie si provano con Chrome senza finestra pilotato dal
+  protocollo DevTools, su una pagina temporanea con un Supabase finto in
+  memoria (55 controlli: selezione e misure, trascinamento dei punti,
+  annulla/ripeti, muri a tocchi e con le lunghezze scritte, aggancio delle
+  porte al muro, quote e zone, salvataggio e bozza, conflitto, esportazione
+  PNG e PDF riletto con pdf.js, scala su un'immagine, procedura guidata con
+  disegno e con un PDF vero, tocchi e pizzico, sola lettura del
+  dipendente, rimozione dell'immagine, duplica). La pagina non resta nel
+  progetto. Non provati: Supabase vero dall'app, fotocamera vera (anche
+  HEIC), esportazione e condivisione su Safari per iPhone, uso offline su un
+  telefono. L'allestimento ha la sua prova sulla stessa pagina (59
+  controlli: livelli, tipi nuovi dal magazzino con i pezzi «fratelli» e il
+  simbolo indovinato, americana a tocchi, apparecchi appesi e a terra con la
+  numerazione, composizione, americana spostata e alzata con gli appesi,
+  apparecchio staccato e duplicato, livello ambiente che non tocca
+  l'allestimento, salvataggio in versione 2, legenda, «Carica nel lavoro»
+  che non riduce e segna le forzate, vista 3D disegnata con SwiftShader
+  (viste, rotazione, chiusura e riapertura, Esc), PDF A4/A3 di 2 pagine e
+  PNG, disegno di versione più nuova in sola lettura, dipendente). Altri 23 per i ritocchi: simbolo e nome che seguono l'articolo da sub a line array, a cassa e ritorno, articolo senza indizi; «Cambia tipo» di un sub appeso con numero e misure del line array; secondo tocco che prende il sub sotto il line array; 3D con passaggio animato che si ferma, inerzia che si spegne, doppio tocco. Non
+  provati: la vista 3D su un telefono vero (GPU, iPhone), le prestazioni con
+  centinaia di apparecchi, «Carica nel lavoro» contro il Supabase vero.
+- Strutture, passo 1: la logica pura (`modello.ts`, `allestimento.ts`) ha
+  65 controlli in Node (conversione dalla versione 2 con le torri, giunti
+  cubo / angolo, composizione 3 + 1, torri fino a quota + 0,5, lati curvi e
+  raggio, lato curvato verso l'esterno, campate e sbalzi, appesi che
+  seguono spostamento, rotazione, punto tolto e aggiunto, sostegni, torre a
+  metà lato, nascoste, conti); `planimetrie_prova.sql` in versione 3 su
+  PGlite sopra 0012 e 0013 ha 66 controlli (lettura e riscrittura identica,
+  legenda, ring e pista con i pezzi — ring 8 × 3 m e 2 × 1 m, torri
+  4 × (3 + 2 + 0,5), pista 2 × 3 m e 1 × 2 m — cubi, basi, sleeve, paranchi
+  con fasce, grilli e cavi di sicurezza, apparecchi appesi, una versione 2
+  che non sovrascrive la 3 (MS003), ripetizione, magazzino mancante). In
+  Chrome (pagina temporanea, 92 controlli in 17 parti): tipo d'americana
+  dal magazzino, struttura a tocchi con misure, pezzi e avvisi, spostata e
+  alzata con gli appesi, torre messa toccando la struttura, livello
+  ambiente, salvataggio in versione 3, elenco Strutture, ruota / duplica /
+  blocca / nascondi, punti, lati curvi e «+», motore in più, disegno della
+  versione 2 convertito, 3D, PDF, versione 4 in sola lettura, dipendente.
+  Non provati: Supabase vero, il tocco su un telefono vero, il PDF guardato
+  a occhio.
 - Le animazioni (fogli, pagine) si provano con Chrome senza finestra
   pilotato dal protocollo DevTools (WebSocket da Node, tempo reale): con
   `--virtual-time-budget` GSAP rallenta (lag smoothing) e i risultati

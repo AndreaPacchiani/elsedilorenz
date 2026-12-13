@@ -77,3 +77,10 @@ export const supabase = createClient(
 export function funzioneDbMancante(e: { code?: string; message?: string } | null): boolean {
   return !!e && (e.code === 'PGRST202' || e.code === '42883' || /could not find the function/i.test(e.message ?? ''))
 }
+
+/** La tabella non c'è ancora (migrazione non eseguita) */
+export function tabellaDbMancante(e: unknown): boolean {
+  if (!e || typeof e !== 'object') return false
+  const { code, message } = e as { code?: string; message?: string }
+  return code === 'PGRST205' || code === '42P01' || /could not find the table/i.test(message ?? '')
+}
