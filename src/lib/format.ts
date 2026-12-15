@@ -66,3 +66,8 @@ export function formatEuro(valore: number | null | undefined): string {
 export function formatNumero(valore: number | null | undefined): string {
   return valore === null || valore === undefined ? '—' : fmtNumero.format(valore)
 }
+
+/** «1 pezzo», «5 pezzi» */
+export function contati(n: number, uno: string, tanti: string): string {
+  return `${formatNumero(n)} ${n === 1 ? uno : tanti}`
+}

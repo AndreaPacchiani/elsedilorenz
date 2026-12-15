@@ -1,8 +1,10 @@
-import { Camera, Eye, Lightbulb, Tag, X } from 'lucide-react'
+import { Camera, Eye, Lightbulb, Minus, Navigation2, Plus, Ruler, Tag } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
+import { colMouse, conMouse } from '../../lib/mouse'
 import {
   AdditiveBlending,
+  Box3,
   BoxGeometry,
   BufferGeometry,
   CanvasTexture,
@@ -18,6 +20,7 @@ import {
   HemisphereLight,
   LineBasicMaterial,
   LineSegments,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -34,12 +37,36 @@ import {
   Vector2,
   Vector3,
   WebGLRenderer,
+  type Intersection,
   type Material,
   type Object3D,
 } from 'three'
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { appesiA, giunti, lati, latiStruttura, moduli, puntoSostegno, SOPRA_QUOTA } from './allestimento'
-import { APERTURE, DAVANZALE, distanza, eOggetto, puntiLato, puntoLato, riquadroDocumento, trovaVoce, ZONE, type Apparecchio, type Documento, type Oggetto, type Punto, type Simbolo, type Voce } from './modello'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { appendibile, appesiA, giunti, ingombroGiunto, lati, latiStruttura, moduli, pianoSotto, posaApparecchio, puntoSostegno, sopraPalco, strutturaDi, testoPosa, torreSola, torreStruttura, trattiStruttura } from './allestimento'
+import {
+  angoliOggetto,
+  APERTURE,
+  DAVANZALE,
+  distanza,
+  eOggetto,
+  formatta,
+  puntiLato,
+  proiezioneSegmento,
+  puntoLato,
+  riquadro,
+  riquadroDocumento,
+  SIMBOLI,
+  trovaVoce,
+  ZONE,
+  type Apparecchio,
+  type Documento,
+  type Elemento,
+  type Oggetto,
+  type Punto,
+  type Simbolo,
+  type Struttura,
+  type Voce,
+} from './modello'
 import { IconaVoce } from './Simboli'
 
 /**
@@ -50,7 +77,7 @@ import { IconaVoce } from './Simboli'
  * animati): da ferma niente animazione continua, sul telefono non scalda.
  */
 
-type Opzioni = { fasci: boolean; sigle: boolean; muri: boolean }
+type Opzioni = { fasci: boolean; sigle: boolean; pezzi: boolean; muri: boolean }
 type Inquadratura = 'pubblico' | 'alto' | 'lato'
 
 const SFONDO = '#151922'
@@ -81,50 +108,191 @@ function webglDisponibile(): boolean {
 // Costruzione della scena
 // ---------------------------------------------------------------------
 
-type Costruita = { radice: Group; fasci: Group; sigle: Group; muri: MeshStandardMaterial[] }
+/**
+ * Materiali e forme di base, tenuti per tutta l'apertura della vista: i
+ * pezzi della scena li condividono (si liberano solo alla chiusura).
+ */
+type Fabbrica = {
+  geo: { box: BoxGeometry; cil: CylinderGeometry; asta: CylinderGeometry; sfera: SphereGeometry; spigoli: EdgesGeometry; cono: ConeGeometry }
+  mat: (colore: string, o?: { metallo?: number; ruvido?: number }) => Material
+  piatto: (colore: string) => Material
+  tratto: (colore: string) => Material
+  /** geometrie e materiali condivisi: non si liberano con il pezzo */
+  condivisi: Set<object>
+  muro: MeshStandardMaterial
+  presa: MeshBasicMaterial
+  /** cartellino con la lunghezza di un pezzo («3 m»): uno per lunghezza, per tutti i pezzi uguali */
+  cartellino: (testo: string) => Sprite
+}
 
-function costruisci(doc: Documento): Costruita {
-  const radice = new Group()
-  const fasci = new Group()
-  const sigle = new Group()
-  radice.add(fasci, sigle)
-
+function creaFabbrica(): Fabbrica {
   const scatola = new BoxGeometry(1, 1, 1)
   const geo = {
     box: scatola,
     cil: new CylinderGeometry(0.5, 0.5, 1, 18),
+    // i correnti delle americane: sottili, bastano 6 lati (molti meno triangoli)
+    asta: new CylinderGeometry(0.5, 0.5, 1, 6),
     sfera: new SphereGeometry(0.5, 18, 12),
     spigoli: new EdgesGeometry(scatola),
     cono: new ConeGeometry(0.5, 1, 24, 1, true),
   }
+  const condivisi = new Set<object>(Object.values(geo))
   const materiali = new Map<string, Material>()
-  const mat = (colore: string, o: { metallo?: number; ruvido?: number } = {}) => {
-    const k = `s${colore}${o.metallo ?? 0}${o.ruvido ?? 0.6}`
+  const tieni = (k: string, crea: () => Material) => {
     let m = materiali.get(k)
     if (!m) {
-      m = new MeshStandardMaterial({ color: colore, metalness: o.metallo ?? 0.1, roughness: o.ruvido ?? 0.6 })
+      m = crea()
       materiali.set(k, m)
+      condivisi.add(m)
     }
     return m
   }
-  const piatto = (colore: string) => {
-    let m = materiali.get(`b${colore}`)
-    if (!m) {
-      m = new MeshBasicMaterial({ color: colore })
-      materiali.set(`b${colore}`, m)
-    }
-    return m
+  const muro = new MeshStandardMaterial({ color: '#b9c2cf', roughness: 0.85, transparent: true, opacity: 0.28, depthWrite: false })
+  // presa: scatola invisibile attorno a ogni tratto, per toccare l'americana col dito
+  const presa = new MeshBasicMaterial({ visible: false })
+  condivisi.add(muro).add(presa)
+  const cartellini = new Map<string, Sprite>()
+  return {
+    geo,
+    mat: (colore, o = {}) => tieni(`s${colore}${o.metallo ?? 0}${o.ruvido ?? 0.6}`, () => new MeshStandardMaterial({ color: colore, metalness: o.metallo ?? 0.1, roughness: o.ruvido ?? 0.6 })),
+    piatto: (colore) => tieni(`b${colore}`, () => new MeshBasicMaterial({ color: colore })),
+    tratto: (colore) => tieni(`l${colore}`, () => new LineBasicMaterial({ color: colore })),
+    condivisi,
+    muro,
+    presa,
+    cartellino: (testo) => {
+      let s = cartellini.get(testo)
+      if (!s) {
+        s = etichetta(testo, '#3f4856')
+        s.scale.multiplyScalar(0.75)
+        cartellini.set(testo, s)
+        condivisi.add(s.material).add(s.geometry)
+        if (s.material.map) condivisi.add(s.material.map)
+      }
+      return s.clone()
+    },
   }
-  const tratto = (colore: string) => {
-    let m = materiali.get(`l${colore}`)
-    if (!m) {
-      m = new LineBasicMaterial({ color: colore })
-      materiali.set(`l${colore}`, m)
-    }
-    return m
+}
+
+/** Libera un oggetto della scena, tranne quello che è condiviso */
+function liberaPezzo(o: Object3D, condivisi: Set<object>) {
+  const fatti = new Set<object>()
+  const via = (x: { dispose: () => void } | null | undefined) => {
+    if (!x || fatti.has(x) || condivisi.has(x)) return
+    fatti.add(x)
+    x.dispose()
   }
-  const scuro = mat('#2a2f38')
-  const metallo = mat('#cfd5dd', { metallo: 0.6, ruvido: 0.35 })
+  o.removeFromParent()
+  o.traverse((x) => {
+    const m = x as Partial<Mesh>
+    via(m.geometry)
+    for (const mat of Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) {
+      via((mat as SpriteMaterial).map)
+      via(mat)
+    }
+  })
+}
+
+/**
+ * Unisce i pezzi di un elemento: tutte le mesh (e le linee) con lo stesso
+ * materiale diventano una sola. Un’americana di 60 m passa da centinaia di
+ * oggetti da disegnare a una manciata: la vista gira fluida anche sul telefono.
+ */
+function compatta(g: Object3D, condivisi: Set<object>) {
+  g.updateMatrixWorld(true)
+  const inversa = g.matrixWorld.clone().invert()
+  const gruppi = new Map<string, { linee: boolean; materiale: Material; ordine: number; geometrie: BufferGeometry[] }>()
+  const vecchie: BufferGeometry[] = []
+  g.traverse((o) => {
+    if (o === g) return
+    const linee = o instanceof LineSegments
+    if (!(o instanceof Mesh) && !linee) return
+    const m = o as Mesh | LineSegments
+    if (Array.isArray(m.material)) return
+    const k = `${linee ? 'l' : 'm'}${m.material.uuid}${m.renderOrder}`
+    let gr = gruppi.get(k)
+    if (!gr) {
+      gr = { linee, materiale: m.material, ordine: m.renderOrder, geometrie: [] }
+      gruppi.set(k, gr)
+    }
+    // solo posizione (e normali): così tutte le forme si possono unire
+    let geo = new BufferGeometry()
+    geo.setAttribute('position', m.geometry.getAttribute('position'))
+    if (!linee && m.geometry.getAttribute('normal')) geo.setAttribute('normal', m.geometry.getAttribute('normal'))
+    if (m.geometry.index) geo.setIndex(m.geometry.index)
+    geo = geo.index ? geo.toNonIndexed() : geo.clone()
+    geo.applyMatrix4(new Matrix4().multiplyMatrices(inversa, m.matrixWorld))
+    gr.geometrie.push(geo)
+    vecchie.push(m.geometry)
+  })
+  // dentro restano solo i pezzi uniti (niente sigle qui: stanno nel loro gruppo)
+  g.clear()
+  for (const geo of new Set(vecchie)) if (!condivisi.has(geo)) geo.dispose()
+  for (const gr of gruppi.values()) {
+    const unita = mergeGeometries(gr.geometrie, false)
+    for (const x of gr.geometrie) x.dispose()
+    if (!unita) continue
+    const o = gr.linee ? new LineSegments(unita, gr.materiale) : new Mesh(unita, gr.materiale)
+    o.renderOrder = gr.ordine
+    g.add(o)
+  }
+}
+
+/** Pezzo della scena: un elemento della pianta (o il pavimento), con quello che serve per rifarlo */
+type Pezzo = { chiave: unknown[]; radice: Object3D[]; fasci: Object3D[]; sigle: Object3D[]; misure: Object3D[] }
+
+type Costruita = { radice: Group; fasci: Group; sigle: Group; misure: Group; muri: MeshStandardMaterial[]; pezzi: Map<string, Pezzo>; f: Fabbrica }
+
+function nuovaScena(): Costruita {
+  const radice = new Group()
+  const fasci = new Group()
+  const sigle = new Group()
+  const misure = new Group()
+  misure.visible = false
+  radice.add(fasci, sigle, misure)
+  const f = creaFabbrica()
+  return { radice, fasci, sigle, misure, muri: [f.muro], pezzi: new Map(), f }
+}
+
+const stessaChiave = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((x, i) => x === b[i])
+
+/**
+ * Porta la scena al disegno: si rifanno solo gli elementi cambiati (gli
+ * elementi del documento non si modificano mai sul posto, quindi un elemento
+ * uguale è lo stesso oggetto). Spostare una struttura rifà solo lei e i suoi
+ * appesi, non tutta la scena.
+ */
+function sincronizza(sc: Costruita, doc: Documento) {
+  const { f } = sc
+  const { geo, mat, piatto, tratto } = f
+  const usati = new Set<string>()
+  let corrente: Pezzo | null = null
+
+  const pezzo = (id: string, chiave: unknown[], costruisci: () => void) => {
+    usati.add(id)
+    const prima = sc.pezzi.get(id)
+    if (prima && stessaChiave(prima.chiave, chiave)) return
+    if (prima) togli(prima)
+    corrente = { chiave, radice: [], fasci: [], sigle: [], misure: [] }
+    costruisci()
+    const p = corrente as Pezzo
+    corrente = null
+    for (const o of p.radice) sc.radice.add(o)
+    for (const o of p.fasci) sc.fasci.add(o)
+    for (const o of p.sigle) sc.sigle.add(o)
+    for (const o of p.misure) sc.misure.add(o)
+    sc.pezzi.set(id, p)
+  }
+  const togli = (p: Pezzo) => {
+    for (const o of [...p.radice, ...p.fasci, ...p.sigle, ...p.misure]) liberaPezzo(o, f.condivisi)
+  }
+  /** un oggetto dell'elemento in costruzione, già unito (el = id dell'elemento, per toccarlo) */
+  const metti = (o: Object3D, el?: string, unisci = true) => {
+    if (unisci) compatta(o, f.condivisi)
+    if (el) o.userData.el = el
+    corrente!.radice.push(o)
+    return o
+  }
 
   const cubo = (g: Object3D, m: Material, sx: number, sy: number, sz: number, x = 0, y = 0, z = 0) => {
     const me = new Mesh(geo.box, m)
@@ -148,116 +316,134 @@ function costruisci(doc: Documento): Costruita {
     l.position.set(x, y, z)
     g.add(l)
   }
+  const sigla = (testo: string, colore: string, x: number, y: number, z: number, id: string) => {
+    const s = etichetta(testo, colore)
+    s.userData.el = id
+    s.position.set(x, y, z)
+    corrente!.sigle.push(s)
+  }
+  const cartellino = (lunghezza: number, x: number, y: number, z: number, id: string) => {
+    const s = f.cartellino(`${formatta(lunghezza)} m`)
+    s.userData.el = id
+    s.position.set(x, y, z)
+    corrente!.misure.push(s)
+  }
+  const scuro = mat('#2a2f38')
+  const metallo = mat('#cfd5dd', { metallo: 0.6, ruvido: 0.35 })
 
-  // ----- pavimento e griglia -----
+  // ----- pavimento e griglia (si rifanno solo se cambia la grandezza) -----
   const r = riquadroDocumento(doc, false) ?? { minX: 0, minY: 0, maxX: 20, maxY: 14 }
-  const cx = (r.minX + r.maxX) / 2
-  const cz = (r.minY + r.maxY) / 2
-  const lato = Math.ceil(Math.max(r.maxX - r.minX, r.maxY - r.minY, 10)) + 10
-  cubo(radice, mat(PAVIMENTO, { ruvido: 0.95 }), lato, 0.02, lato, cx, -0.011, cz)
-  const griglia = new GridHelper(lato, lato, '#3a4352', '#303744')
-  griglia.position.set(cx, 0.001, cz)
-  radice.add(griglia)
+  const cx = Math.round((r.minX + r.maxX) / 2)
+  const cz = Math.round((r.minY + r.maxY) / 2)
+  const lato = Math.ceil(Math.max(r.maxX - r.minX, r.maxY - r.minY, 10) / 10) * 10 + 10
+  pezzo('pavimento', [cx, cz, lato], () => {
+    metti(cubo(new Group(), mat(PAVIMENTO, { ruvido: 0.95 }), lato, 0.02, lato, cx, -0.011, cz).parent!)
+    const griglia = new GridHelper(lato, lato, '#3a4352', '#303744')
+    griglia.position.set(cx, 0.001, cz)
+    metti(griglia, undefined, false)
+  })
 
   // ----- zone sul pavimento -----
   for (const e of doc.elementi) {
     if (e.tipo !== 'zona' || e.punti.length < 3) continue
-    const forma = new Shape(e.punti.map((p) => new Vector3(p.x, p.y, 0)) as never)
-    const m = new MeshBasicMaterial({ color: ZONE[e.genere].colore, transparent: true, opacity: 0.28, side: DoubleSide, depthWrite: false })
-    const me = new Mesh(new ShapeGeometry(forma), m)
-    me.rotation.x = Math.PI / 2
-    me.position.y = 0.004
-    radice.add(me)
+    pezzo(e.id, [e], () => {
+      const forma = new Shape(e.punti.map((p) => new Vector3(p.x, p.y, 0)) as never)
+      const m = new MeshBasicMaterial({ color: ZONE[e.genere].colore, transparent: true, opacity: 0.28, side: DoubleSide, depthWrite: false })
+      const me = new Mesh(new ShapeGeometry(forma), m)
+      me.rotation.x = Math.PI / 2
+      me.position.y = 0.004
+      metti(me, undefined, false)
+    })
   }
 
   // ----- muri, con i vani di porte e finestre -----
-  const muro = new MeshStandardMaterial({ color: '#b9c2cf', roughness: 0.85, transparent: true, opacity: 0.28, depthWrite: false })
   const aperture = doc.elementi.filter((e): e is Oggetto => eOggetto(e) && APERTURE.has(e.tipo))
   for (const e of doc.elementi) {
     if (e.tipo !== 'parete' || e.punti.length < 2) continue
-    const H = e.altezza
-    const sp = e.spessore
-    for (const [a, b] of lati(e.punti, e.chiusa)) {
-      const L = distanza(a, b)
-      if (L < 1e-3) continue
-      const ux = (b.x - a.x) / L
-      const uy = (b.y - a.y) / L
-      const ang = Math.atan2(uy, ux)
-      const vani: { t0: number; t1: number; h0: number; h1: number }[] = []
-      for (const o of aperture) {
-        const t = (o.x - a.x) * ux + (o.y - a.y) * uy
-        const perp = Math.abs((o.x - a.x) * uy - (o.y - a.y) * ux)
-        const allineata = Math.abs(Math.sin(o.rotazione * RAD - ang)) < 0.2
-        if (perp > sp / 2 + 0.1 || !allineata || t < -o.larghezza / 2 || t > L + o.larghezza / 2) continue
-        const h0 = o.tipo === 'finestra' ? DAVANZALE : 0
-        vani.push({ t0: Math.max(0, t - o.larghezza / 2), t1: Math.min(L, t + o.larghezza / 2), h0, h1: Math.min(H, h0 + o.altezza) })
+    pezzo(e.id, [e, ...aperture], () => {
+      const g = new Group()
+      const H = e.altezza
+      const sp = e.spessore
+      for (const [a, b] of lati(e.punti, e.chiusa)) {
+        const L = distanza(a, b)
+        if (L < 1e-3) continue
+        const ux = (b.x - a.x) / L
+        const uy = (b.y - a.y) / L
+        const ang = Math.atan2(uy, ux)
+        const vani: { t0: number; t1: number; h0: number; h1: number }[] = []
+        for (const o of aperture) {
+          const t = (o.x - a.x) * ux + (o.y - a.y) * uy
+          const perp = Math.abs((o.x - a.x) * uy - (o.y - a.y) * ux)
+          const allineata = Math.abs(Math.sin(o.rotazione * RAD - ang)) < 0.2
+          if (perp > sp / 2 + 0.1 || !allineata || t < -o.larghezza / 2 || t > L + o.larghezza / 2) continue
+          const h0 = o.tipo === 'finestra' ? DAVANZALE : 0
+          vani.push({ t0: Math.max(0, t - o.larghezza / 2), t1: Math.min(L, t + o.larghezza / 2), h0, h1: Math.min(H, h0 + o.altezza) })
+        }
+        vani.sort((p, q) => p.t0 - q.t0)
+        const tratto = (t0: number, t1: number, h0: number, h1: number) => {
+          if (t1 - t0 < 1e-3 || h1 - h0 < 1e-3) return
+          const me = cubo(g, f.muro, t1 - t0, h1 - h0, sp, a.x + (ux * (t0 + t1)) / 2, (h0 + h1) / 2, a.y + (uy * (t0 + t1)) / 2)
+          me.rotation.y = -ang
+        }
+        let t = 0
+        for (const v of vani) {
+          if (v.t0 > t) tratto(t, v.t0, 0, H)
+          const da = Math.max(t, v.t0)
+          tratto(da, v.t1, 0, v.h0)
+          tratto(da, v.t1, v.h1, H)
+          t = Math.max(t, v.t1)
+        }
+        tratto(t, L, 0, H)
       }
-      vani.sort((p, q) => p.t0 - q.t0)
-      const pezzo = (t0: number, t1: number, h0: number, h1: number) => {
-        if (t1 - t0 < 1e-3 || h1 - h0 < 1e-3) return
-        const me = cubo(radice, muro, t1 - t0, h1 - h0, sp, a.x + (ux * (t0 + t1)) / 2, (h0 + h1) / 2, a.y + (uy * (t0 + t1)) / 2)
-        me.rotation.y = -ang
+      // angoli pieni dove due lati si incontrano
+      const n = e.punti.length
+      for (let i = 0; i < n; i++) {
+        if (!e.chiusa && (i === 0 || i === n - 1)) continue
+        const p = e.punti[i]
+        const me = new Mesh(geo.cil, f.muro)
+        me.scale.set(sp, H, sp)
+        me.position.set(p.x, H / 2, p.y)
+        g.add(me)
       }
-      let t = 0
-      for (const v of vani) {
-        if (v.t0 > t) pezzo(t, v.t0, 0, H)
-        const da = Math.max(t, v.t0)
-        pezzo(da, v.t1, 0, v.h0)
-        pezzo(da, v.t1, v.h1, H)
-        t = Math.max(t, v.t1)
-      }
-      pezzo(t, L, 0, H)
-    }
-    // angoli pieni dove due lati si incontrano
-    const n = e.punti.length
-    for (let i = 0; i < n; i++) {
-      if (!e.chiusa && (i === 0 || i === n - 1)) continue
-      const p = e.punti[i]
-      const me = new Mesh(geo.cil, muro)
-      me.scale.set(sp, H, sp)
-      me.position.set(p.x, H / 2, p.y)
-      radice.add(me)
-    }
+      metti(g)
+    })
   }
 
   // ----- oggetti dell'ambiente -----
   for (const e of doc.elementi) {
     if (!eOggetto(e) || APERTURE.has(e.tipo)) continue
-    const g = new Group()
-    g.position.set(e.x, 0, e.y)
-    g.rotation.y = -e.rotazione * RAD
-    radice.add(g)
-    const h = e.altezza
-    switch (e.tipo) {
-      case 'colonna': {
-        const me = new Mesh(geo.cil, mat('#8b95a5'))
-        me.scale.set(e.larghezza, h, e.profondita)
-        me.position.y = h / 2
-        g.add(me)
-        break
+    pezzo(e.id, [e], () => {
+      const g = new Group()
+      g.position.set(e.x, 0, e.y)
+      g.rotation.y = -e.rotazione * RAD
+      const h = e.altezza
+      switch (e.tipo) {
+        case 'colonna': {
+          const me = new Mesh(geo.cil, mat('#8b95a5'))
+          me.scale.set(e.larghezza, h, e.profondita)
+          me.position.y = h / 2
+          g.add(me)
+          break
+        }
+        case 'palco':
+          cubo(g, mat('#4b5465', { ruvido: 0.8 }), e.larghezza, h, e.profondita, 0, h / 2, 0)
+          spigoli(g, '#7c8799', e.larghezza, h, e.profondita, 0, h / 2, 0)
+          break
+        case 'scala': {
+          // la salita va verso il retro (-y in pianta)
+          const n = Math.max(1, Math.round(h / 0.17))
+          const sd = e.profondita / n
+          for (let i = 0; i < n; i++) cubo(g, mat('#6b7485'), e.larghezza, ((i + 1) * h) / n, sd, 0, ((i + 1) * h) / n / 2, e.profondita / 2 - (i + 0.5) * sd)
+          break
+        }
+        default:
+          cubo(g, mat(e.tipo === 'ostacolo' ? '#7a6f5f' : '#8b95a5'), e.larghezza, h, e.profondita, 0, h / 2, 0)
       }
-      case 'palco':
-        cubo(g, mat('#4b5465', { ruvido: 0.8 }), e.larghezza, h, e.profondita, 0, h / 2, 0)
-        spigoli(g, '#7c8799', e.larghezza, h, e.profondita, 0, h / 2, 0)
-        break
-      case 'scala': {
-        // la salita va verso il retro (-y in pianta)
-        const n = Math.max(1, Math.round(h / 0.17))
-        const sd = e.profondita / n
-        for (let i = 0; i < n; i++) cubo(g, mat('#6b7485'), e.larghezza, ((i + 1) * h) / n, sd, 0, ((i + 1) * h) / n / 2, e.profondita / 2 - (i + 0.5) * sd)
-        break
-      }
-      default:
-        cubo(g, mat(e.tipo === 'ostacolo' ? '#7a6f5f' : '#8b95a5'), e.larghezza, h, e.profondita, 0, h / 2, 0)
-    }
+      metti(g, e.id)
+    })
   }
 
   // ----- strutture: americane, torri, torri elevatrici, motori -----
-  const sigla = (testo: string, colore: string, x: number, y: number, z: number) => {
-    const s = etichetta(testo, colore)
-    s.position.set(x, y, z)
-    sigle.add(s)
-  }
   /** Tralicci a sezione quadrata lungo l'asse x locale, centrati nell'origine */
   const traliccio = (g: Object3D, L: number, s: number, colore: string) => {
     const h = (s / 2) * 0.9
@@ -268,7 +454,7 @@ function costruisci(doc: Documento): Costruita {
       [-h, h],
       [-h, -h],
     ]) {
-      const me = new Mesh(geo.cil, metallo)
+      const me = new Mesh(geo.asta, metallo)
       me.scale.set(d, L, d)
       me.rotation.z = Math.PI / 2
       me.position.set(0, y, z)
@@ -291,82 +477,172 @@ function costruisci(doc: Documento): Costruita {
     bg.setAttribute('position', new Float32BufferAttribute(pos, 3))
     g.add(new LineSegments(bg, tratto(colore)))
   }
+  /**
+   * Un pezzo d'americana vero: traliccio con i telai alle estremità e i quattro
+   * giunti (spinotto e coppiglia) che lo attaccano al pezzo dopo. Tra un pezzo
+   * e l'altro resta un filo di luce, così si contano a occhio. «capi»: quali
+   * estremità hanno il giunto (un pezzo curvo è disegnato a tratti: solo i suoi).
+   */
+  const pezzoTraliccio = (g: Object3D, L: number, s: number, colore: string, capi: number[] = [-1, 1]) => {
+    const luce = capi.length === 2 ? Math.min(0.012, L * 0.02) : 0
+    traliccio(g, L - luce, s, colore)
+    const h = (s / 2) * 0.9
+    const d = Math.max(0.03, s * 0.16)
+    const c = mat(colore, { metallo: 0.4 })
+    for (const v of capi) {
+      const x = v * (L / 2 - luce / 2 - d * 0.4)
+      for (const w of [-h, h]) {
+        cubo(g, c, d * 0.7, d * 0.7, 2 * h, x, w, 0)
+        cubo(g, c, d * 0.7, 2 * h, d * 0.7, x, 0, w)
+        for (const z of [-h, h]) cubo(g, scuro, Math.min(0.09, L / 4), d * 1.5, d * 1.5, v * (L / 2 - Math.min(0.045, L / 8)), w, z)
+      }
+    }
+  }
+  /** Torre montata a pezzi sopra y0: i pezzi dal basso, con la loro base (croce, o peso se lo dice l'articolo) */
+  const torreAPezzi = (g: Object3D, t: { pezzi: { lunghezza: number }[]; alta: number }, voce: Voce, x: number, y0: number, z: number, id: string | null) => {
+    const s = voce.larghezza
+    let y = y0
+    for (const l of t.pezzi.length ? t.pezzi.map((p) => p.lunghezza) : [t.alta]) {
+      const p = new Group()
+      p.position.set(x, y + l / 2, z)
+      p.rotation.z = Math.PI / 2
+      if (t.pezzi.length) pezzoTraliccio(p, l, s, voce.colore)
+      else traliccio(p, l, s, voce.colore)
+      g.add(p)
+      if (id && t.pezzi.length) cartellino(l, x, y + l / 2, z, id)
+      y += l
+    }
+    // senza base scelta c'è solo una piastra sottile
+    cubo(g, grigioBase, s * 1.6, 0.03, s * 1.6, x, y0 + 0.015, z)
+    if (!voce.base) return
+    if (/peso|zavorr|cemento|blocco/i.test(voce.base.nome)) {
+      cubo(g, grigioBase, 0.9, 0.2, 0.9, x, y0 + 0.1, z)
+      return
+    }
+    const braccio = Math.max(1.1, s * 4)
+    cubo(g, grigioBase, braccio, 0.07, 0.1, x, y0 + 0.07, z)
+    cubo(g, grigioBase, 0.1, 0.07, braccio, x, y0 + 0.07, z)
+    for (const v of [-1, 1]) {
+      cubo(g, scuro, 0.14, 0.04, 0.14, x + (v * braccio) / 2, y0 + 0.02, z)
+      cubo(g, scuro, 0.14, 0.04, 0.14, x, y0 + 0.02, z + (v * braccio) / 2)
+    }
+  }
   const grigioCubo = mat('#9aa3af', { metallo: 0.5, ruvido: 0.4 })
   const grigioBase = mat('#4b5563', { metallo: 0.3 })
   for (const e of doc.elementi) {
     if (e.tipo !== 'struttura' || !e.lati.length) continue
-    const voce = trovaVoce(doc, e.voce)
-    const colore = voce?.colore ?? GRIGIO
-    const s = voce?.larghezza ?? 0.29
-    const y = e.quota + s / 2
-    let lungo: { m: Punto; l: number } | null = null
-    for (const l of latiStruttura(e)) {
-      if (l.lunghezza < 1e-3) continue
-      // un lato curvo si fa a tratti diritti lungo l'arco
-      const punti = puntiLato(l.a, l.b, l.curva)
-      for (let k = 0; k < punti.length - 1; k++) {
-        const a = punti[k]
-        const b = punti[k + 1]
-        const L = distanza(a, b)
-        if (L < 1e-3) continue
-        const g = new Group()
-        g.position.set((a.x + b.x) / 2, y, (a.y + b.y) / 2)
-        g.rotation.y = -Math.atan2(b.y - a.y, b.x - a.x)
-        traliccio(g, L, s, colore)
-        radice.add(g)
+    pezzo(e.id, [e, doc.voci], () => {
+      // tutto quello che è della struttura sta nel suo gruppo (si tocca e si sposta insieme)
+      const gs = new Group()
+      const voce = trovaVoce(doc, e.voce)
+      const colore = voce?.colore ?? GRIGIO
+      const s = voce?.larghezza ?? 0.29
+      const y = e.quota + s / 2
+      let lungo: { m: Punto; l: number } | null = null
+      const tipiGiunto = giunti(e, voce, doc.voci)
+      const tratti = trattiStruttura(e, doc.voci)
+      for (const l of latiStruttura(e)) {
+        if (l.lunghezza < 1e-3) continue
+        const ps = Math.max(0.35, s * 1.6)
+        /** traliccio tra due punti del lato (metri dal nodo a); se è curvo, a tratti diritti lungo l'arco */
+        const posaTra = (da: number, a: number, disegna: (g: Group, L: number, capi: number[]) => void) => {
+          const arco = l.curva === 0 ? 1 : Math.max(1, Math.round(((puntiLato(l.a, l.b, l.curva).length - 1) * (a - da)) / l.lunghezza))
+          for (let k = 0; k < arco; k++) {
+            const p = puntoLato(l.a, l.b, l.curva, (da + ((a - da) * k) / arco) / l.lunghezza)
+            const q = puntoLato(l.a, l.b, l.curva, (da + ((a - da) * (k + 1)) / arco) / l.lunghezza)
+            const L = distanza(p, q)
+            if (L < 1e-3) continue
+            const g = new Group()
+            g.position.set((p.x + q.x) / 2, y, (p.y + q.y) / 2)
+            g.rotation.y = -Math.atan2(q.y - p.y, q.x - p.x)
+            disegna(g, L, [...(k === 0 ? [-1] : []), ...(k === arco - 1 ? [1] : [])])
+            gs.add(g)
+          }
+        }
+        // la presa per il dito copre tutto il lato, giunti compresi
+        posaTra(0, l.lunghezza, (g, L) => {
+          const pr = new Mesh(geo.box, f.presa)
+          pr.scale.set(L, ps, ps)
+          g.add(pr)
+        })
+        for (const t of tratti[l.i].tratti) {
+          if (!t.pezzi.length) {
+            posaTra(t.da, t.da + t.lungo, (g, L) => traliccio(g, L, s, colore))
+            continue
+          }
+          // se i pezzi non tornano precisi si stringono quel poco che serve a stare nel disegno
+          const somma = t.pezzi.reduce((n, p) => n + p.lunghezza, 0)
+          let da = t.da
+          for (const p of t.pezzi) {
+            const a = da + (p.lunghezza * t.lungo) / somma
+            posaTra(da, a, (g, L, capi) => pezzoTraliccio(g, L, s, colore, capi))
+            const m = puntoLato(l.a, l.b, l.curva, (da + a) / 2 / l.lunghezza)
+            cartellino(p.lunghezza, m.x, y, m.y, e.id)
+            da = a
+          }
+        }
+        // i bracci degli angoli a 2 vie, dal nodo al primo pezzo
+        const braccio = Math.min(ingombroGiunto('angolo', voce), l.lunghezza / 2)
+        const bracci = (g: Group, L: number) => traliccio(g, L, s, '#9aa3af')
+        if (braccio > s / 2 && tipiGiunto[e.lati[l.i].a] === 'angolo') posaTra(0, braccio, bracci)
+        if (braccio > s / 2 && tipiGiunto[e.lati[l.i].b] === 'angolo') posaTra(l.lunghezza - braccio, l.lunghezza, bracci)
+        if (!lungo || l.lunghezza > lungo.l) lungo = { m: puntoLato(l.a, l.b, l.curva, 0.5), l: l.lunghezza }
       }
-      if (!lungo || l.lunghezza > lungo.l) lungo = { m: puntoLato(l.a, l.b, l.curva, 0.5), l: l.lunghezza }
-    }
-    // cubi e angoli sui nodi
-    giunti(e, voce, doc.voci).forEach((gi, i) => {
-      if (gi) cubo(radice, grigioCubo, s * 1.06, s * 1.06, s * 1.06, e.nodi[i].x, y, e.nodi[i].y)
+      // cubi e angoli sui nodi
+      tipiGiunto.forEach((gi, i) => {
+        if (gi) cubo(gs, grigioCubo, s * 1.06, s * 1.06, s * 1.06, e.nodi[i].x, y, e.nodi[i].y)
+      })
+      // sostegni
+      for (const x of e.sostegni) {
+        const t = trovaVoce(doc, x.voce)
+        if (!t) continue
+        const p = puntoSostegno(e, x)
+        const ct = t.colore
+        let alto = e.quota + s + 0.35
+        if (t.simbolo === 'torre') {
+          const st = t.larghezza || s
+          const torre = torreStruttura(e, t, voce)
+          const H = torre.alta
+          torreAPezzi(gs, torre, t, p.x, 0, p.y, e.id)
+          // sleeve block attorno alla torre, all'altezza dell'americana; top section in cima
+          cubo(gs, mat(ct, { metallo: 0.3 }), st * 1.35, s * 1.15, st * 1.35, p.x, y, p.y)
+          cubo(gs, grigioCubo, st * 1.08, 0.12, st * 1.08, p.x, H + 0.06, p.y)
+          alto = H + 0.45
+        } else if (t.simbolo === 'elevatrice') {
+          const lx = Math.max(0.5, t.larghezza)
+          const lz = Math.max(0.5, t.profondita)
+          cubo(gs, grigioBase, 0.45, 0.35, 0.45, p.x, 0.32, p.y)
+          cubo(gs, mat(ct), lx, 0.07, 0.1, p.x, 0.12, p.y)
+          cubo(gs, mat(ct), 0.1, 0.07, lz, p.x, 0.12, p.y)
+          for (const [dx, dz] of [
+            [lx / 2, 0],
+            [-lx / 2, 0],
+            [0, lz / 2],
+            [0, -lz / 2],
+          ])
+            cubo(gs, scuro, 0.14, 0.04, 0.14, p.x + dx, 0.02, p.y + dz)
+          if (e.quota > 0.5) cubo(gs, metallo, 0.16, e.quota - 0.5, 0.16, p.x, 0.5 + (e.quota - 0.5) / 2, p.y)
+          cubo(gs, mat(ct, { metallo: 0.3 }), 0.45, 0.05, 0.45, p.x, e.quota - 0.025, p.y)
+          alto = e.quota + s + 0.55
+        } else {
+          // motore a catena: corpo sopra l'americana, catena verso l'alto
+          const sopra = e.quota + s
+          cubo(gs, mat(ct, { metallo: 0.3 }), 0.3, 0.42, 0.3, p.x, sopra + 0.32, p.y)
+          cubo(gs, scuro, 0.06, 0.1, 0.06, p.x, sopra + 0.06, p.y)
+          cubo(gs, metallo, 0.025, 1.4, 0.025, p.x, sopra + 0.53 + 0.7, p.y)
+          alto = sopra + 0.8
+        }
+        sigla(`${t.sigla}.${x.numero}`, ct, p.x, alto, p.y, e.id)
+      }
+      if (lungo) sigla(e.nome || voce?.sigla || 'Struttura', colore, lungo.m.x, e.quota + s + 0.35, lungo.m.y, e.id)
+      metti(gs, e.id)
     })
-    // sostegni
-    for (const x of e.sostegni) {
-      const t = trovaVoce(doc, x.voce)
-      if (!t) continue
-      const p = puntoSostegno(e, x)
-      const ct = t.colore
-      let alto = e.quota + s + 0.35
-      if (t.simbolo === 'torre') {
-        const st = t.larghezza || s
-        const H = e.quota + SOPRA_QUOTA
-        const g = new Group()
-        g.position.set(p.x, H / 2, p.y)
-        g.rotation.z = Math.PI / 2
-        traliccio(g, H, st, ct)
-        radice.add(g)
-        cubo(radice, grigioBase, 0.8, 0.03, 0.8, p.x, 0.015, p.y)
-        // sleeve block attorno alla torre, all'altezza dell'americana; top section in cima
-        cubo(radice, mat(ct, { metallo: 0.3 }), st * 1.35, s * 1.15, st * 1.35, p.x, y, p.y)
-        cubo(radice, grigioCubo, st * 1.08, 0.12, st * 1.08, p.x, H + 0.06, p.y)
-        alto = H + 0.45
-      } else if (t.simbolo === 'elevatrice') {
-        const lx = Math.max(0.5, t.larghezza)
-        const lz = Math.max(0.5, t.profondita)
-        cubo(radice, grigioBase, 0.45, 0.35, 0.45, p.x, 0.32, p.y)
-        cubo(radice, mat(ct), lx, 0.07, 0.1, p.x, 0.12, p.y)
-        cubo(radice, mat(ct), 0.1, 0.07, lz, p.x, 0.12, p.y)
-        for (const [dx, dz] of [[lx / 2, 0], [-lx / 2, 0], [0, lz / 2], [0, -lz / 2]]) cubo(radice, scuro, 0.14, 0.04, 0.14, p.x + dx, 0.02, p.y + dz)
-        if (e.quota > 0.5) cubo(radice, metallo, 0.16, e.quota - 0.5, 0.16, p.x, 0.5 + (e.quota - 0.5) / 2, p.y)
-        cubo(radice, mat(ct, { metallo: 0.3 }), 0.45, 0.05, 0.45, p.x, e.quota - 0.025, p.y)
-        alto = e.quota + s + 0.55
-      } else {
-        // motore a catena: corpo sopra l'americana, catena verso l'alto
-        const sopra = e.quota + s
-        cubo(radice, mat(ct, { metallo: 0.3 }), 0.3, 0.42, 0.3, p.x, sopra + 0.32, p.y)
-        cubo(radice, scuro, 0.06, 0.1, 0.06, p.x, sopra + 0.06, p.y)
-        cubo(radice, metallo, 0.025, 1.4, 0.025, p.x, sopra + 0.53 + 0.7, p.y)
-        alto = sopra + 0.8
-      }
-      sigla(`${t.sigla}.${x.numero}`, ct, p.x, alto, p.y)
-    }
-    if (lungo) sigla(e.nome || voce?.sigla || 'Struttura', colore, lungo.m.x, e.quota + s + 0.35, lungo.m.y)
   }
 
   // ----- apparecchi -----
   // i fasci si fermano sul primo muro che incontrano (in pianta)
-  const latiMuri: [Punto, Punto, number][] = doc.elementi.flatMap((e) => (e.tipo === 'parete' ? lati(e.punti, e.chiusa).map(([a, b]): [Punto, Punto, number] => [a, b, e.altezza]) : []))
+  const pareti = doc.elementi.filter((e) => e.tipo === 'parete')
+  const latiMuri: [Punto, Punto, number][] = pareti.flatMap((e) => (e.tipo === 'parete' ? lati(e.punti, e.chiusa).map(([a, b]): [Punto, Punto, number] => [a, b, e.altezza]) : []))
   const finoAlMuro = (p: Punto, quota: number, dir: Vector3, max: number) => {
     let L = max
     for (const [a, b, h] of latiMuri) {
@@ -385,58 +661,66 @@ function costruisci(doc: Documento): Costruita {
 
   for (const e of doc.elementi) {
     if (e.tipo !== 'apparecchio') continue
-    const voce = trovaVoce(doc, e.voce)
-    const simbolo: Simbolo = voce?.simbolo ?? 'generico'
-    const colore = voce?.colore ?? GRIGIO
     const appeso = appesi.has(e.id)
-    const g = new Group()
-    g.position.set(e.x, e.quota, e.y)
-    g.rotation.y = -e.rotazione * RAD
-    radice.add(g)
-    const corpo = new Group()
-    g.add(corpo)
-    // le luci appese stanno a testa in giù (il fronte resta lo stesso)
-    const capovolta = appeso && LUCI.has(simbolo)
-    if (capovolta) {
-      corpo.rotation.z = Math.PI
-      corpo.position.y = e.alto
-    }
-    const altezzaTotale = forma(corpo, simbolo, e, voce, colore)
+    pezzo(e.id, [e, doc.voci, appeso, ...pareti], () => {
+      const voce = trovaVoce(doc, e.voce)
+      const simbolo: Simbolo = voce?.simbolo ?? 'generico'
+      const colore = voce?.colore ?? GRIGIO
+      const g = new Group()
+      g.position.set(e.x, e.quota, e.y)
+      g.rotation.y = -e.rotazione * RAD
+      const corpo = new Group()
+      g.add(corpo)
+      // le luci appese stanno a testa in giù (il fronte resta lo stesso)
+      const capovolta = appeso && LUCI.has(simbolo)
+      if (capovolta) {
+        corpo.rotation.z = Math.PI
+        corpo.position.y = e.alto
+      }
+      const altezzaTotale = forma(corpo, simbolo, e, voce, colore)
+      metti(g, e.id)
 
-    // fascio di luce
-    const apertura = FASCIO[simbolo]
-    if (apertura) {
-      const giu = appeso || e.quota > 2
-      const dir =
-        simbolo === 'seguipersona' ? new Vector3(0, -0.12, 1) : giu ? new Vector3(0, -Math.cos(28 * RAD), Math.sin(28 * RAD)) : new Vector3(0, Math.cos(35 * RAD), Math.sin(35 * RAD))
-      dir.normalize()
-      const yLente = giu ? 0 : e.alto
-      const quotaLente = e.quota + yLente
-      const mondo = dir.clone().applyAxisAngle(new Vector3(0, 1, 0), -e.rotazione * RAD)
-      const L = finoAlMuro(e, quotaLente, mondo, dir.y < -0.05 ? Math.min(40, quotaLente / -dir.y) : simbolo === 'seguipersona' ? 25 : 7)
-      const f = new Group()
-      f.position.copy(g.position)
-      f.rotation.copy(g.rotation)
-      const perno = new Group()
-      perno.position.set(0, yLente, 0)
-      perno.quaternion.setFromUnitVectors(new Vector3(0, -1, 0), dir)
-      const cono = new Mesh(geo.cono, new MeshBasicMaterial({ color: colore, transparent: true, opacity: 0.16, blending: AdditiveBlending, depthWrite: false, side: DoubleSide }))
-      const raggio = Math.max(0.05, L * Math.tan(apertura * RAD))
-      cono.scale.set(raggio * 2, L, raggio * 2)
-      cono.position.y = -L / 2
-      perno.add(cono)
-      f.add(perno)
-      fasci.add(f)
-    }
+      // fascio di luce
+      const apertura = FASCIO[simbolo]
+      if (apertura) {
+        const giu = appeso || e.quota > 2
+        const dir =
+          simbolo === 'seguipersona' ? new Vector3(0, -0.12, 1) : giu ? new Vector3(0, -Math.cos(28 * RAD), Math.sin(28 * RAD)) : new Vector3(0, Math.cos(35 * RAD), Math.sin(35 * RAD))
+        dir.normalize()
+        const yLente = giu ? 0 : e.alto
+        const quotaLente = e.quota + yLente
+        const mondo = dir.clone().applyAxisAngle(new Vector3(0, 1, 0), -e.rotazione * RAD)
+        const L = finoAlMuro(e, quotaLente, mondo, dir.y < -0.05 ? Math.min(40, quotaLente / -dir.y) : simbolo === 'seguipersona' ? 25 : 7)
+        const fa = new Group()
+        fa.userData.el = e.id
+        fa.position.copy(g.position)
+        fa.rotation.copy(g.rotation)
+        const perno = new Group()
+        perno.position.set(0, yLente, 0)
+        perno.quaternion.setFromUnitVectors(new Vector3(0, -1, 0), dir)
+        const cono = new Mesh(geo.cono, new MeshBasicMaterial({ color: colore, transparent: true, opacity: 0.16, blending: AdditiveBlending, depthWrite: false, side: DoubleSide }))
+        const raggio = Math.max(0.05, L * Math.tan(apertura * RAD))
+        cono.scale.set(raggio * 2, L, raggio * 2)
+        cono.position.y = -L / 2
+        perno.add(cono)
+        fa.add(perno)
+        corrente!.fasci.push(fa)
+      }
 
-    if (voce) {
-      const testo = `${voce.sigla}.${e.numero}`
-      const y = appeso ? e.quota + e.alto - altezzaTotale - 0.3 : e.quota + altezzaTotale + 0.3
-      sigla(testo, colore, e.x, Math.max(0.25, y), e.y)
-    }
+      if (voce) {
+        const testo = `${voce.sigla}.${e.numero}`
+        const y = appeso ? e.quota + e.alto - altezzaTotale - 0.3 : e.quota + altezzaTotale + 0.3
+        sigla(testo, colore, e.x, Math.max(0.25, y), e.y, e.id)
+      }
+    })
   }
 
-  return { radice, fasci, sigle, muri: [muro] }
+  // elementi tolti dal disegno
+  for (const [id, p] of sc.pezzi) {
+    if (usati.has(id)) continue
+    togli(p)
+    sc.pezzi.delete(id)
+  }
 
   /** Disegna l'apparecchio con il fondo in y = 0 e il fronte verso +z; restituisce l'altezza occupata */
   function forma(g: Group, simbolo: Simbolo, e: Apparecchio, voce: Voce | null, colore: string): number {
@@ -560,6 +844,21 @@ function costruisci(doc: Documento): Costruita {
           cubo(g, scuro, 0.05, h - 0.05, 0.05, (x * (w - 0.1)) / 2, (h - 0.05) / 2, (z * (d - 0.1)) / 2)
         return h
       }
+      case 'torre': {
+        // torre in piedi da sola: gli stessi pezzi che si contano nel materiale
+        if (!voce) return h
+        torreAPezzi(g, torreSola(e, voce), voce, 0, 0, 0, null)
+        let y = e.quota
+        for (const l of e.pezzi ?? []) {
+          cartellino(l, e.x, y + l / 2, e.y, e.id)
+          y += l
+        }
+        const pr = new Mesh(geo.box, f.presa)
+        pr.scale.set(Math.max(0.35, w * 1.6), h, Math.max(0.35, w * 1.6))
+        pr.position.y = h / 2
+        g.add(pr)
+        return h
+      }
       default:
         cubo(g, c, w, h, d, 0, h / 2)
         spigoli(g, '#0f141c', w, h, d, 0, h / 2)
@@ -605,19 +904,103 @@ function dentro(o: Object3D | null, g: Object3D): boolean {
   return false
 }
 
+/** id dell'elemento della pianta a cui appartiene l'oggetto */
+function elDi(o: Object3D | null): string | null {
+  for (; o; o = o.parent) if (typeof o.userData.el === 'string') return o.userData.el
+  return null
+}
+
+function visibile(o: Object3D | null): boolean {
+  for (; o; o = o.parent) if (!o.visible) return false
+  return true
+}
+
+/** Libera geometrie, materiali e immagini di un ramo della scena */
+function libera(radice: Object3D) {
+  const fatti = new Set<object>()
+  const via = (x: { dispose: () => void } | null | undefined) => {
+    if (!x || fatti.has(x)) return
+    fatti.add(x)
+    x.dispose()
+  }
+  radice.traverse((o) => {
+    const m = o as Partial<Mesh>
+    via(m.geometry)
+    for (const mat of Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) {
+      via((mat as SpriteMaterial).map)
+      via(mat)
+    }
+  })
+}
+
+/** Strumento in uso nella vista 3D (lo stesso della pianta) */
+export type Strumento3d = { tipo: 'traverso'; struttura: string; primo: Punto | null } | { tipo: 'sostegno'; sigla: string; /** torre in americana: fuori dalle strutture sta in piedi da sola */ sola: boolean } | null
+
+/** Quello che il motore chiede al componente: letto al momento, sempre aggiornato */
+type Ganci = {
+  selezione: string | null
+  strumento: Strumento3d
+  modificabile: boolean
+  seleziona: (id: string | null) => void
+  /** tocco con uno strumento: p in pianta, sul piano dell'americana di s (k = pixel per metro lì); s = null: a terra o sul palco */
+  tocca: (s: Struttura | null, p: Punto, k: number) => void
+  /** struttura od oggetto trascinato di (dx, dy) metri in pianta */
+  sposta: (id: string, dx: number, dy: number) => void
+  /** apparecchio lasciato in (x, y): appeso alla struttura «su», o sul piano sotto (su = null) */
+  posa: (id: string, x: number, y: number, su: string | null) => void
+  /** cosa succede lasciando ora l'elemento trascinato (null = niente da dire) */
+  avviso: (testo: string | null) => void
+  mossa: () => void
+}
+
 type Motore = {
+  aggiorna: (doc: Documento) => void
+  evidenzia: () => void
   inquadra: (q: Inquadratura) => void
+  /** pixel coperti dai pannelli: il palco si guarda al centro della parte libera */
+  libero: (destra: number, basso: number) => void
+  /** nord in alto */
+  nord: () => void
+  /** < 1 avvicina, > 1 allontana */
+  zoom: (f: number) => void
   opzioni: (o: Opzioni) => void
   immagine: () => Promise<Blob | null>
   distruggi: () => void
 }
 
-function creaMotore(nodo: HTMLElement, doc: Documento, mossa: () => void): Motore {
-  const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+const PASSO_SPOSTA = 0.05
+
+/** Riquadro di palchi, strutture e apparecchi: la parte da inquadrare (null se non ce ne sono) */
+function riquadroAllestimento(d: Documento) {
+  const punti: Punto[] = []
+  for (const e of d.elementi) {
+    if (e.tipo === 'struttura') for (const l of latiStruttura(e)) punti.push(...puntiLato(l.a, l.b, l.curva))
+    else if (e.tipo === 'apparecchio') punti.push(e)
+    else if (eOggetto(e) && e.tipo === 'palco') punti.push(...angoliOggetto(e))
+  }
+  return riquadro(punti)
+}
+
+function creaMotore(nodo: HTMLElement, ganci: { current: Ganci }, bussola: { current: HTMLElement | null }): Motore {
+  // sugli schermi fitti (telefoni) l'antialiasing costa tanto e serve poco
+  const dpr = window.devicePixelRatio || 1
+  const renderer = new WebGLRenderer({ antialias: dpr < 2, powerPreference: 'high-performance' })
+  /** risoluzione piena da ferma, più bassa mentre la vista si muove (come una mappa) */
+  const piena = Math.min(dpr, 2)
+  const inMoto = Math.min(piena, dpr >= 2 ? 1.25 : 1)
+  let densita = piena
+  const risoluzione = (d: number) => {
+    if (d === densita) return
+    densita = d
+    renderer.setPixelRatio(d)
+    renderer.setSize(nodo.clientWidth, nodo.clientHeight, false)
+  }
+  renderer.setPixelRatio(piena)
   renderer.setSize(nodo.clientWidth, nodo.clientHeight)
   renderer.domElement.style.display = 'block'
   nodo.append(renderer.domElement)
+  const tela = renderer.domElement
+  tela.style.touchAction = 'none'
 
   const scena = new Scene()
   scena.background = new Color(SFONDO)
@@ -626,68 +1009,145 @@ function creaMotore(nodo: HTMLElement, doc: Documento, mossa: () => void): Motor
   sole.position.set(-0.6, 1, 0.8)
   scena.add(sole)
 
-  const costruita = costruisci(doc)
+  // la scena si rifà a ogni modifica del disegno; camera e comandi restano
+  let doc: Documento | null = null
+  let perId = new Map<string, Elemento>()
+  const costruita = nuovaScena()
   scena.add(costruita.radice)
+  let opz: Opzioni = { fasci: true, sigle: true, pezzi: false, muri: false }
+  let r = { minX: 0, minY: 0, maxX: 20, maxY: 14 }
+  /** quello che si inquadra: palco, strutture e apparecchi (se ci sono), sennò tutto */
+  let rVista = r
 
+  // ----- evidenza dell'elemento scelto (e del primo punto del traverso) -----
+  const evidenza = new Group()
+  scena.add(evidenza)
+  const gScatola = new BoxGeometry(1, 1, 1)
+  const gBordi = new EdgesGeometry(gScatola)
+  const gPallina = new SphereGeometry(0.5, 18, 12)
+  const mGiallo = new MeshBasicMaterial({ color: '#facc15', transparent: true, opacity: 0.32, depthWrite: false })
+  const mPunto = new MeshBasicMaterial({ color: '#facc15', depthTest: false })
+  const mBordo = new LineBasicMaterial({ color: '#facc15', depthTest: false })
+
+  // ---------------------------------------------------------------------
+  // Vista come una mappa (Google Earth): un punto guardato («centro»), la
+  // distanza, il giro attorno alla verticale e l'inclinazione (0 = dall'alto).
+  // ---------------------------------------------------------------------
   const camera = new PerspectiveCamera(50, nodo.clientWidth / Math.max(1, nodo.clientHeight), 0.1, 3000)
-  const comandi = new OrbitControls(camera, renderer.domElement)
-  comandi.maxPolarAngle = Math.PI / 2 - 0.02
-  comandi.screenSpacePanning = true
-  // come su iOS: il movimento continua un attimo dopo che si stacca il dito e
-  // rallenta piano; il pizzico avvicina verso il punto tra le dita
-  comandi.enableDamping = true
-  comandi.dampingFactor = 0.075
-  comandi.rotateSpeed = 0.75
-  comandi.panSpeed = 0.9
-  comandi.zoomSpeed = 1.15
-  comandi.zoomToCursor = true
+  const centro = new Vector3()
+  let distanzaV = 20
+  let giro = 0
+  let inclinazione = 1.1
+  const INCL_MIN = 0.03
+  const INCL_MAX = Math.PI / 2 - 0.05
+  let distMax = 400
+  const DIST_MIN = 0.8
+
+  // ----- parte libera: con un pannello aperto l'immagine si sposta di metà di quanto è coperto -----
+  const coperto = { destra: 0, basso: 0 }
+  const spostata = { x: 0, y: 0 }
+  const centraLibera = (x: number, y: number) => {
+    const l = Math.max(1, nodo.clientWidth)
+    const h = Math.max(1, nodo.clientHeight)
+    // passa dalla camera: dito e proiezioni restano esatti
+    if (x || y) camera.setViewOffset(l, h, x, y, l, h)
+    else camera.clearViewOffset()
+  }
+  /** un passo verso il posto giusto; true se non ci è ancora arrivata */
+  const scivolaLibera = () => {
+    const dx = coperto.destra / 2 - spostata.x
+    const dy = coperto.basso / 2 - spostata.y
+    if (!dx && !dy) return false
+    const fine = Math.hypot(dx, dy) < 0.5
+    spostata.x += fine ? dx : dx * 0.2
+    spostata.y += fine ? dy : dy * 0.2
+    centraLibera(spostata.x, spostata.y)
+    return !fine
+  }
+
+  /** mette la camera secondo centro, distanza, giro e inclinazione */
+  const posa = () => {
+    inclinazione = Math.min(INCL_MAX, Math.max(INCL_MIN, inclinazione))
+    distanzaV = Math.min(distMax, Math.max(DIST_MIN, distanzaV))
+    // il centro non scappa lontano dal disegno
+    const margine = Math.max(30, r.maxX - r.minX, r.maxY - r.minY)
+    centro.x = Math.min(r.maxX + margine, Math.max(r.minX - margine, centro.x))
+    centro.z = Math.min(r.maxY + margine, Math.max(r.minY - margine, centro.z))
+    centro.y = Math.min(60, Math.max(0, centro.y))
+    const s = Math.sin(inclinazione)
+    camera.position.set(centro.x + distanzaV * s * Math.sin(giro), centro.y + distanzaV * Math.cos(inclinazione), centro.z + distanzaV * s * Math.cos(giro))
+    camera.lookAt(centro)
+    camera.near = Math.max(0.05, distanzaV / 500)
+    camera.far = distanzaV * 12 + 400
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    if (bussola.current) bussola.current.style.transform = `rotate(${giro}rad)`
+  }
+  /** ricava centro, distanza, giro e inclinazione da una posizione della camera */
+  const daPosizione = (pos: Vector3, bersaglio: Vector3) => {
+    const o = pos.clone().sub(bersaglio)
+    centro.copy(bersaglio)
+    distanzaV = Math.max(1e-3, o.length())
+    inclinazione = Math.acos(Math.min(1, Math.max(-1, o.y / distanzaV)))
+    giro = Math.atan2(o.x, o.z)
+    posa()
+  }
 
   // ----- disegno a richiesta -----
   // Un solo ciclo requestAnimationFrame, acceso solo mentre qualcosa si muove
   // (dito, inerzia, passaggio animato) e spento appena la vista è ferma.
   let rinfresco = 0
-  let dita = false
-  let volo: { da: Vector3; a: Vector3; daT: Vector3; aT: Vector3; inizio: number; durata: number } | null = null
+  type Posa = { c: Vector3; d: number; g: number; i: number }
+  let volo: { da: Posa; a: Posa; inizio: number; durata: number } | null = null
+  /** scivolata dopo aver lasciato il dito (metri al millisecondo) */
+  let inerzia: { v: Vector3; t: number } | null = null
+  const dita = new Map<number, { x: number; y: number }>()
   const disegna = () => renderer.render(scena, camera)
-  const giro = (ora: number) => {
-    // rinfresco resta acceso per tutto il giro: il 'change' lanciato da
-    // update() non deve chiedere un secondo ciclo in parallelo
-    let ancora = dita
+  const giroCiclo = (ora: number) => {
+    let ancora = dita.size > 0
+    if (scivolaLibera()) ancora = true
     if (volo) {
       const t = Math.min(1, (ora - volo.inizio) / volo.durata)
       // partenza e arrivo morbidi (ease in-out), come le animazioni di sistema
       const e = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2
-      camera.position.lerpVectors(volo.da, volo.a, e)
-      comandi.target.lerpVectors(volo.daT, volo.aT, e)
+      const { da, a } = volo
+      centro.lerpVectors(da.c, a.c, e)
+      // la distanza cambia in proporzione: avvicinarsi e allontanarsi hanno lo stesso passo
+      distanzaV = da.d * (a.d / da.d) ** e
+      giro = da.g + (a.g - da.g) * e
+      inclinazione = da.i + (a.i - da.i) * e
+      posa()
       if (t >= 1) volo = null
       else ancora = true
     }
-    if (comandi.update()) ancora = true
+    if (inerzia) {
+      const dt = Math.min(48, ora - inerzia.t)
+      inerzia.t = ora
+      centro.addScaledVector(inerzia.v, dt)
+      posa()
+      inerzia.v.multiplyScalar(Math.exp(-dt / 220))
+      if (inerzia.v.length() * 1000 < distanzaV * 0.01) inerzia = null
+      else ancora = true
+    }
+    if (ancora || trascina) risoluzione(inMoto)
+    else risoluzione(piena) // ferma: l'ultima immagine nitida
     disegna()
-    rinfresco = ancora ? requestAnimationFrame(giro) : 0
+    rinfresco = ancora ? requestAnimationFrame(giroCiclo) : 0
   }
   const chiedi = () => {
-    if (!rinfresco) rinfresco = requestAnimationFrame(giro)
+    if (!rinfresco) rinfresco = requestAnimationFrame(giroCiclo)
   }
-  comandi.addEventListener('change', chiedi)
-  // spostata a mano: nessuna delle inquadrature pronte è più quella giusta
-  comandi.addEventListener('change', () => dita && mossa())
-  comandi.addEventListener('start', () => {
-    dita = true
-    volo = null // toccando si prende il controllo, anche a metà di un passaggio
-    chiedi()
-  })
-  comandi.addEventListener('end', () => {
-    dita = false
-    chiedi() // l'inerzia finisce da sola
-  })
 
+  /** passaggio animato verso una posizione della camera che guarda «bersaglio» (girando dal lato più corto) */
   const vola = (posizione: Vector3, bersaglio: Vector3, durata = 650) => {
-    const d = posizione.distanceTo(bersaglio)
-    camera.near = Math.max(0.05, Math.min(camera.near, d / 500))
-    camera.far = Math.max(camera.far, d * 10 + 200)
-    camera.updateProjectionMatrix()
-    volo = { da: camera.position.clone(), a: posizione, daT: comandi.target.clone(), aT: bersaglio, inizio: performance.now(), durata }
+    inerzia = null
+    const o = posizione.clone().sub(bersaglio)
+    const d = Math.max(1e-3, o.length())
+    let g = Math.atan2(o.x, o.z)
+    g = giro + Math.atan2(Math.sin(g - giro), Math.cos(g - giro))
+    const i = Math.min(INCL_MAX, Math.max(INCL_MIN, Math.acos(Math.min(1, Math.max(-1, o.y / d)))))
+    const a = { c: bersaglio.clone(), d: Math.min(distMax, Math.max(DIST_MIN, d)), g, i }
+    volo = { da: { c: centro.clone(), d: distanzaV, g: giro, i: inclinazione }, a, inizio: performance.now(), durata }
     chiedi()
   }
 
@@ -697,114 +1157,827 @@ function creaMotore(nodo: HTMLElement, doc: Documento, mossa: () => void): Motor
     if (!l || !h) return
     renderer.setSize(l, h)
     camera.aspect = l / h
+    centraLibera(spostata.x, spostata.y)
     camera.updateProjectionMatrix()
     chiedi()
   })
   ro.observe(nodo)
 
-  const r = riquadroDocumento(doc, false) ?? { minX: 0, minY: 0, maxX: 20, maxY: 14 }
   const inquadra = (q: Inquadratura, animata = true) => {
-    const cx = (r.minX + r.maxX) / 2
-    const cz = (r.minY + r.maxY) / 2
-    const dim = Math.max(r.maxX - r.minX, r.maxY - r.minY, 8)
-    const dist = (dim * 0.62) / (Math.tan(25 * RAD) * Math.min(camera.aspect, 1.3))
+    if (!doc) return // ancora niente da inquadrare: ci pensa il primo «aggiorna»
+    const cx = (rVista.minX + rVista.maxX) / 2
+    const cz = (rVista.minY + rVista.maxY) / 2
+    const dim = Math.max(rVista.maxX - rVista.minX, rVista.maxY - rVista.minY, 8)
+    // la parte libera rispetto all'altezza intera (senza pannelli: le proporzioni dello schermo)
+    const alto = Math.max(1, nodo.clientHeight)
+    const visto = Math.min((nodo.clientWidth - coperto.destra) / alto, (1.3 * (alto - coperto.basso)) / alto)
+    // dove comanda la larghezza serve un po' d'aria: i lati vicini sono più grandi
+    const dist = (dim * (visto < 1.2 ? 0.68 : 0.58)) / (Math.tan(25 * RAD) * Math.max(0.3, visto))
     const dir = q === 'pubblico' ? new Vector3(0, 0.42, 1) : q === 'lato' ? new Vector3(1, 0.32, 0) : new Vector3(0, 1, 0.02)
     dir.normalize().multiplyScalar(dist)
     const bersaglio = new Vector3(cx, q === 'alto' ? 0 : 1.8, cz)
     const posizione = bersaglio.clone().add(dir)
-    comandi.minDistance = 0.8
-    comandi.maxDistance = dist * 3
-    camera.near = Math.max(0.05, dist / 500)
-    camera.far = dist * 10 + 200
-    camera.updateProjectionMatrix()
+    distMax = dist * 4 + 50
     if (animata) return vola(posizione, bersaglio)
-    comandi.target.copy(bersaglio)
-    camera.position.copy(posizione)
-    comandi.update()
+    volo = null
+    inerzia = null
+    daPosizione(posizione, bersaglio)
     chiedi()
   }
-  inquadra('pubblico', false)
 
-  // ----- doppio tocco: avvicina al punto toccato; sul vuoto torna all'inquadratura -----
-  const raggio = new Raycaster()
-  const pavimento = new Plane(new Vector3(0, 1, 0), 0)
-  let tocco: { x: number; y: number; t: number } | null = null
-  let ultimo: { x: number; y: number; t: number } | null = null
-  const giu = (e: PointerEvent) => {
-    tocco = e.isPrimary ? { x: e.clientX, y: e.clientY, t: performance.now() } : null
+  /** nord in alto (e un po' più dall'alto), come la bussola delle mappe */
+  const nord = () => {
+    if (Math.abs(Math.sin(giro / 2)) < 1e-3) return
+    const pos = new Vector3(centro.x, centro.y + distanzaV * Math.cos(inclinazione), centro.z + distanzaV * Math.sin(inclinazione))
+    vola(pos, centro.clone(), 450)
   }
-  const su = (e: PointerEvent) => {
-    const t0 = tocco
-    tocco = null
-    if (!t0 || !e.isPrimary) return
-    const ora = performance.now()
-    // solo tocchi brevi e fermi: un trascinamento non conta
-    if (ora - t0.t > 280 || Math.hypot(e.clientX - t0.x, e.clientY - t0.y) > 10) {
-      ultimo = null
+
+  const applicaOpzioni = () => {
+    costruita.fasci.visible = opz.fasci
+    costruita.sigle.visible = opz.sigle
+    costruita.misure.visible = opz.pezzi
+    for (const m of costruita.muri) {
+      m.transparent = !opz.muri
+      m.opacity = opz.muri ? 1 : 0.28
+      m.depthWrite = opz.muri
+      m.needsUpdate = true
+    }
+  }
+
+  // ----- cosa c'è sotto il dito -----
+  const raggio = new Raycaster()
+  const mira = (cx: number, cy: number) => {
+    const b = tela.getBoundingClientRect()
+    raggio.setFromCamera(new Vector2(((cx - b.left) / b.width) * 2 - 1, -((cy - b.top) / b.height) * 2 + 1), camera)
+  }
+  const pianoA = (y: number) => new Plane(new Vector3(0, 1, 0), -y)
+  /** dove il raggio incontra il piano orizzontale (null se va verso il cielo o oltre «max» metri) */
+  const sulPiano = (piano: Plane, max = Math.max(distanzaV * 25, 200)): Vector3 | null => {
+    const q = raggio.ray.intersectPlane(piano, new Vector3())
+    if (!q || q.distanceTo(camera.position) > max) return null
+    return q
+  }
+  /** pixel per metro attorno a un punto della scena (per le tolleranze del dito) */
+  const pxPerMetro = (p: Vector3) => {
+    const a = p.clone().project(camera)
+    const destra = new Vector3().setFromMatrixColumn(camera.matrixWorld, 0)
+    const b = p.clone().add(destra).project(camera)
+    return Math.max(1, Math.hypot(((b.x - a.x) * tela.clientWidth) / 2, ((b.y - a.y) * tela.clientHeight) / 2))
+  }
+  /** i muri trasparenti si vedono attraverso: non fermano il dito */
+  const trasparente = (o: Object3D) => !opz.muri && (o as Mesh).material === costruita.f.muro
+  /** la scatola invisibile attorno alle americane (per prenderle col dito) */
+  const presaInvisibile = (o: Object3D) => (o as Mesh).material === costruita.f.presa
+  /** quello che il raggio colpisce davvero (niente fasci, linee e muri trasparenti; «salta» = elementi da non vedere) */
+  const colpi = (salta?: ReadonlySet<string>): Intersection[] =>
+    raggio
+      .intersectObject(costruita.radice, true)
+      .filter((h) => !(h.object instanceof LineSegments) && !dentro(h.object, costruita.fasci) && visibile(h.object) && !trasparente(h.object) && !(salta && salta.has(elDi(h.object) ?? '')))
+  const strutture = () => (doc?.elementi ?? []).filter((e): e is Struttura => e.tipo === 'struttura' && e.lati.length > 0)
+  /** quota dell'asse dell'americana */
+  const asse = (s: Struttura) => s.quota + (trovaVoce(doc!, s.voce)?.larghezza ?? 0.29) / 2
+
+  // ----- distanze sullo schermo: il dito ragiona su quello che si vede -----
+  const vCam = new Vector3()
+  /** punto della scena → pixel sulla tela (null se è dietro la camera) */
+  const aSchermo = (p: Vector3): Vector2 | null => {
+    vCam.copy(p).applyMatrix4(camera.matrixWorldInverse)
+    if (vCam.z > -camera.near) return null
+    vCam.applyMatrix4(camera.projectionMatrix)
+    return new Vector2(((vCam.x + 1) / 2) * tela.clientWidth, ((1 - vCam.y) / 2) * tela.clientHeight)
+  }
+  /** pixel tra il punto (x, y) della tela e il segmento a-b della scena (la parte davanti alla camera) */
+  const pxDaSegmento = (x: number, y: number, a: Vector3, b: Vector3): number => {
+    const ca = a.clone().applyMatrix4(camera.matrixWorldInverse)
+    const cb = b.clone().applyMatrix4(camera.matrixWorldInverse)
+    const zMax = -camera.near * 1.01
+    if (ca.z > zMax && cb.z > zMax) return Infinity
+    if (ca.z > zMax) ca.lerp(cb, (zMax - ca.z) / (cb.z - ca.z))
+    else if (cb.z > zMax) cb.lerp(ca, (zMax - cb.z) / (ca.z - cb.z))
+    ca.applyMatrix4(camera.projectionMatrix)
+    cb.applyMatrix4(camera.projectionMatrix)
+    const L = tela.clientWidth
+    const H = tela.clientHeight
+    const ax = ((ca.x + 1) / 2) * L
+    const ay = ((1 - ca.y) / 2) * H
+    const dx = ((cb.x + 1) / 2) * L - ax
+    const dy = ((1 - cb.y) / 2) * H - ay
+    const l2 = dx * dx + dy * dy
+    const u = l2 > 0 ? Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0
+    return Math.hypot(ax + dx * u - x, ay + dy * u - y)
+  }
+  /** pixel tra il dito e l'asse della struttura, sullo schermo (solo i tratti entro «raggio» metri da «vicino», se c'è) */
+  const pxStruttura = (s: Struttura, cx: number, cy: number, vicino?: Punto, raggio = 1.5) => {
+    const b = tela.getBoundingClientRect()
+    const h = asse(s)
+    let min = Infinity
+    for (const l of latiStruttura(s)) {
+      const pts = puntiLato(l.a, l.b, l.curva)
+      for (let i = 0; i < pts.length - 1; i++) {
+        if (vicino && proiezioneSegmento(vicino, pts[i], pts[i + 1]).d > raggio) continue
+        min = Math.min(min, pxDaSegmento(cx - b.left, cy - b.top, new Vector3(pts[i].x, h, pts[i].y), new Vector3(pts[i + 1].x, h, pts[i + 1].y)))
+      }
+    }
+    return min
+  }
+  /**
+   * La struttura più vicina al dito sullo schermo (entro «max» pixel dal suo
+   * asse). Quella dove l'apparecchio è appeso tiene di più, ma solo vicino al
+   * punto dove sta: si scorre lungo l'americana senza saltare sull'altro lato.
+   */
+  const strutturaAlDito = (cx: number, cy: number, max = 22, sua: { id: string; vicino: Punto } | null = null, maxSua = 44, ignora?: ReadonlyMap<string, number>): Struttura | null => {
+    let best: { s: Struttura; voto: number } | null = null
+    for (const s of strutture()) {
+      if (ignora?.has(s.id)) continue
+      const px = pxStruttura(s, cx, cy)
+      const pv = s.id === sua?.id ? pxStruttura(s, cx, cy, sua.vicino) : Infinity
+      // a parità vince quella dove sta già
+      const voto = pv <= maxSua ? Math.min(px, pv - 12) : px <= max ? px : Infinity
+      if (voto < Infinity && (!best || voto < best.voto)) best = { s, voto }
+    }
+    return best?.s ?? null
+  }
+  /** il punto sotto il dito sul piano dell'asse della struttura, in pianta (k = pixel per metro lì) */
+  const puntoAsse = (s: Struttura, cx: number, cy: number): { p: Punto; k: number } | null => {
+    mira(cx, cy)
+    const q = sulPiano(pianoA(asse(s)))
+    return q ? { p: { x: q.x, y: q.z }, k: pxPerMetro(q) } : null
+  }
+  /**
+   * Apparecchio od oggetto vicino al dito anche senza toccarlo proprio (entro
+   * «max» pixel dal suo centro sullo schermo): le cose piccole si prendono col pollice.
+   */
+  const vicinoAlDito = (cx: number, cy: number, max = 26): { id: string; px: number } | null => {
+    const b = tela.getBoundingClientRect()
+    let best: { id: string; px: number } | null = null
+    for (const o of costruita.radice.children) {
+      const id = o.userData.el
+      if (typeof id !== 'string' || perId.get(id)?.tipo === 'struttura') continue
+      const s = aSchermo(new Box3().setFromObject(o).getCenter(new Vector3()))
+      if (!s) continue
+      const px = Math.hypot(b.left + s.x - cx, b.top + s.y - cy)
+      if (px < max && (!best || px < best.px)) best = { id, px }
+    }
+    return best
+  }
+  /**
+   * L'elemento sotto il dito: quello toccato davvero. Se si tocca solo la
+   * scatola invisibile di un'americana, vince un apparecchio subito dietro o
+   * vicinissimo al dito (le cose piccole prima). Se non si tocca niente, la
+   * cosa più vicina sullo schermo: prima apparecchi e oggetti, poi le americane.
+   */
+  const scegli = (cx: number, cy: number): string | null => {
+    mira(cx, cy)
+    const cs = colpi().filter((h) => elDi(h.object))
+    const h = cs[0]
+    if (h && presaInvisibile(h.object)) {
+      const dietro = cs.find((x) => !presaInvisibile(x.object) && x.distance <= h.distance + 0.8)
+      if (dietro) return elDi(dietro.object)
+      const piccolo = vicinoAlDito(cx, cy, 16)
+      if (piccolo) return piccolo.id
+    }
+    if (h) return elDi(h.object)
+    return vicinoAlDito(cx, cy)?.id ?? strutturaAlDito(cx, cy)?.id ?? null
+  }
+
+  /** scatole lungo l'asse della struttura (evidenza e luce), larghe «f» volte la sezione */
+  const scatoleStruttura = (g: Group, s: Struttura, m: Material, f: number) => {
+    const sez = trovaVoce(doc!, s.voce)?.larghezza ?? 0.29
+    const y = s.quota + sez / 2
+    const d = sez * f
+    for (const l of latiStruttura(s)) {
+      const punti = puntiLato(l.a, l.b, l.curva)
+      for (let k = 0; k < punti.length - 1; k++) {
+        const a = punti[k]
+        const b = punti[k + 1]
+        const L = distanza(a, b)
+        if (L < 1e-3) continue
+        const me = new Mesh(gScatola, m)
+        me.scale.set(L + d * 0.5, d, d)
+        me.position.set((a.x + b.x) / 2, y, (a.y + b.y) / 2)
+        me.rotation.y = -Math.atan2(b.y - a.y, b.x - a.x)
+        me.renderOrder = 12
+        g.add(me)
+      }
+    }
+  }
+
+  const evidenzia = () => {
+    evidenza.clear()
+    evidenza.position.set(0, 0, 0)
+    evidenza.userData.el = undefined
+    if (!doc) return chiedi()
+    const g = ganci.current
+    const id = g.strumento?.tipo === 'traverso' ? g.strumento.struttura : g.selezione
+    const el = id ? doc.elementi.find((e) => e.id === id) : null
+    if (el?.tipo === 'struttura') {
+      const sez = trovaVoce(doc, el.voce)?.larghezza ?? 0.29
+      const y = el.quota + sez / 2
+      scatoleStruttura(evidenza, el, mGiallo, 1.45)
+      if (g.strumento?.tipo === 'traverso' && g.strumento.primo) {
+        const p = g.strumento.primo
+        const me = new Mesh(gPallina, mPunto)
+        me.scale.setScalar(Math.max(0.22, sez * 1.3))
+        me.position.set(p.x, y, p.y)
+        me.renderOrder = 11
+        evidenza.add(me)
+      }
+      evidenza.userData.el = el.id
+    } else if (el) {
+      const box = new Box3()
+      for (const o of costruita.radice.children) if (o.userData.el === el.id) box.expandByObject(o)
+      if (!box.isEmpty()) {
+        const l = new LineSegments(gBordi, mBordo)
+        box.getSize(l.scale).addScalar(0.1)
+        box.getCenter(l.position)
+        l.renderOrder = 11
+        evidenza.add(l)
+        evidenza.userData.el = el.id
+      }
+    }
+    chiedi()
+  }
+
+  // ---------------------------------------------------------------------
+  // Gesti
+  // ---------------------------------------------------------------------
+  /**
+   * Trascinamento dell'elemento scelto. Strutture e oggetti scorrono sul piano
+   * orizzontale preso (ai 5 cm), con gli appesi o quello che sta sul palco.
+   * Un apparecchio va dove punta il dito: sull'americana vicina al dito (che
+   * si illumina) se si appende, altrimenti sul palco o sul pavimento sotto il
+   * dito, tenendo sotto il dito il punto preso.
+   */
+  type Trascina = {
+    id: string
+    dito: number
+    oggetti: { o: Object3D; base: Vector3 }[]
+    piano: Plane
+    da: Vector3
+    dx: number
+    dz: number
+    /** solo per gli apparecchi */
+    app: Apparecchio | null
+    /** altezza del punto preso sopra la base dell'apparecchio, e scarto in pianta dal punto preso alla base */
+    hy: number
+    scarto: Punto
+    /** appeso: dove sta l'attacco sull'americana rispetto al dito (pixel), per non staccarlo prendendolo dal fondo */
+    attacco: { x: number; y: number }
+    /** staccato almeno una volta durante il gesto: niente più presa forte né scarto dell'attacco */
+    staccato: boolean
+    /** americane già sopra l'apparecchio quando lo si è preso (id → pixel di partenza): non lo prendono finché il dito non se ne allontana o non ci si avvicina davvero */
+    ignora: Map<string, number>
+    dove: { x: number; y: number; su: Struttura | null } | null
+  }
+  let trascina: Trascina | null = null
+  type Modo =
+    | { tipo: 'pan'; dito: number; piano: Plane | null; presa: Vector3 | null; x0: number; y0: number; ux: number; uy: number; t0: number; mosso: boolean; traccia: { t: number; c: Vector3 }[]; sposta: boolean }
+    | { tipo: 'ruota'; dito: number; x: number; y: number }
+    | { tipo: 'due'; a: number; b: number; pa: { x: number; y: number }; pb: { x: number; y: number }; yM: number; t0: number; strada: number; deciso: 'libero' | 'inclina' | null; inizio: { a: { x: number; y: number }; b: { x: number; y: number } } }
+  let modo: Modo | null = null
+  let ultimoTocco: { x: number; y: number; t: number } | null = null
+
+  // ----- struttura che «si illumina» mentre ci si trascina sopra un apparecchio -----
+  const luce = new Group()
+  luce.renderOrder = 12
+  scena.add(luce)
+  const mLuce = new MeshBasicMaterial({ color: '#fde047', transparent: true, opacity: 0.5, depthWrite: false, depthTest: false })
+  let illuminata: string | null = null
+  const illumina = (s: Struttura | null) => {
+    if ((s?.id ?? null) === illuminata) return
+    illuminata = s?.id ?? null
+    luce.clear()
+    if (s) scatoleStruttura(luce, s, mLuce, 1.9)
+    chiedi()
+  }
+  let ultimoAvviso: string | null = null
+  const avviso = (t: string | null) => {
+    if (t === ultimoAvviso) return
+    ultimoAvviso = t
+    ganci.current.avviso(t)
+  }
+
+  const rimettiTrascina = () => {
+    illumina(null)
+    avviso(null)
+    if (!trascina) return
+    for (const { o, base } of trascina.oggetti) o.position.copy(base)
+    trascina = null
+    chiedi()
+  }
+  /**
+   * Lasciato l'elemento, i pezzi restano dove sono finché la scena si rifà col
+   * disegno nuovo; se il disegno non cambia (spostamento rifiutato) tornano a posto.
+   */
+  let lasciati: { o: Object3D; base: Vector3 }[] = []
+  let attesa = 0
+  const rimettiLasciati = () => {
+    clearTimeout(attesa)
+    illumina(null)
+    for (const { o, base } of lasciati) o.position.copy(base)
+    lasciati = []
+    chiedi()
+  }
+
+  /**
+   * Il punto sotto il dito per spostare la vista: quello che il dito tocca (i
+   * muri trasparenti no) o il pavimento; null se il dito punta il cielo o
+   * l'orizzonte lontano (allora la vista si sposta a passi fissi).
+   */
+  const presaVista = (cx: number, cy: number): { piano: Plane; presa: Vector3 } | null => {
+    mira(cx, cy)
+    const lontano = distanzaV * 6 + 20
+    const h = colpi().find((x) => !(x.object instanceof Sprite))
+    const presa = h && h.distance < lontano ? h.point.clone() : sulPiano(pianoA(0), lontano)
+    return presa ? { piano: pianoA(presa.y), presa } : null
+  }
+
+  /** la presa per spostare l'elemento scelto, se il dito è su di lui */
+  const presaElemento = (cx: number, cy: number): { piano: Plane; da: Vector3; ids: Set<string> } | null => {
+    const g = ganci.current
+    if (!doc || !g.modificabile || g.strumento || !g.selezione) return null
+    const el = perId.get(g.selezione)
+    if (!el || (el.tipo === 'struttura' && el.bloccata)) return null
+    if (el.tipo === 'struttura') {
+      if (pxStruttura(el, cx, cy) > 30) return null
+      mira(cx, cy)
+      const piano = pianoA(asse(el))
+      const q = sulPiano(piano)
+      return q ? { piano, da: q, ids: new Set([el.id, ...appesiA(doc, el).map((a) => a.id)]) } : null
+    }
+    mira(cx, cy)
+    let punto = colpi().find((x) => elDi(x.object) === el.id)?.point.clone() ?? null
+    // una cosa piccola: basta essere vicini
+    if (!punto && vicinoAlDito(cx, cy)?.id === el.id) {
+      const c = new Box3()
+      for (const o of costruita.radice.children) if (o.userData.el === el.id) c.expandByObject(o)
+      if (!c.isEmpty()) punto = c.getCenter(new Vector3())
+    }
+    if (!punto) return null
+    const ids = new Set([el.id])
+    // il palco si porta dietro quello che ci sta sopra
+    if (eOggetto(el)) for (const a of sopraPalco(doc, el)) ids.add(a.id)
+    return { piano: pianoA(punto.y), da: punto, ids }
+  }
+
+  const iniziaTrascina = (dito: number, p: { piano: Plane; da: Vector3; ids: Set<string> }, cx: number, cy: number) => {
+    const oggetti: { o: Object3D; base: Vector3 }[] = []
+    scena.traverse((o) => {
+      if (typeof o.userData.el === 'string' && p.ids.has(o.userData.el)) oggetti.push({ o, base: o.position.clone() })
+    })
+    const id = [...p.ids][0]
+    const el = perId.get(id)
+    const app = el?.tipo === 'apparecchio' ? el : null
+    const sua = app && doc ? strutturaDi(doc, app) : null
+    const b = tela.getBoundingClientRect()
+    const att = app && sua ? aSchermo(new Vector3(app.x, asse(sua), app.y)) : null
+    trascina = {
+      id,
+      dito,
+      oggetti,
+      piano: p.piano,
+      da: p.da,
+      dx: 0,
+      dz: 0,
+      app,
+      hy: app ? Math.min(app.alto, Math.max(0, p.da.y - app.quota)) : 0,
+      scarto: app ? { x: app.x - p.da.x, y: app.y - p.da.z } : { x: 0, y: 0 },
+      attacco: att ? { x: b.left + att.x - cx, y: b.top + att.y - cy } : { x: 0, y: 0 },
+      staccato: !sua,
+      ignora: new Map(
+        app && doc
+          ? strutture()
+              .filter((s) => s.id !== sua?.id)
+              .map((s): [string, number] => [s.id, pxStruttura(s, att ? b.left + att.x : cx, att ? b.top + att.y : cy)])
+              .filter(([, px]) => px <= 24)
+          : [],
+      ),
+      dove: null,
+    }
+  }
+
+  const aPasso = (n: number) => Math.round(n / PASSO_SPOSTA) * PASSO_SPOSTA
+
+  /** l'apparecchio segue il dito: sull'americana vicina, o sul piano (palco o pavimento) sotto il dito */
+  const muoviApparecchio = (t: Trascina, app: Apparecchio, cx: number, cy: number) => {
+    if (!doc) return
+    const sua = strutturaDi(doc, app)
+    let su: Struttura | null = null
+    let p: Punto | null = null
+    if (appendibile(trovaVoce(doc, app.voce))) {
+      // appeso: il punto d'attacco (sopra l'apparecchio) deve stare sull'americana; staccato, conta il dito
+      const ax = cx + (t.staccato ? 0 : t.attacco.x)
+      const ay = cy + (t.staccato ? 0 : t.attacco.y)
+      // tiene di più sulla sua, finché non si è staccato
+      const appiglio = sua && !t.staccato ? { id: sua.id, vicino: t.dove ?? app } : null
+      for (const [id, px0] of [...t.ignora]) {
+        const x = perId.get(id)
+        const px = x?.tipo === 'struttura' ? pxStruttura(x, ax, ay) : Infinity
+        if (px > 24 || px < px0 - 8) t.ignora.delete(id)
+      }
+      const s = strutturaAlDito(ax, ay, 24, appiglio, 44, t.ignora)
+      const pa = s && puntoAsse(s, ax, ay)
+      if (s && pa) {
+        su = s
+        p = pa.p
+      }
+    }
+    if (!su) {
+      // altezza della base sopra il piano: quella di prima, o quella del suo tipo se era appeso
+      const voce = trovaVoce(doc, app.voce)
+      const sopra = sua ? (voce ? SIMBOLI[voce.simbolo].quota : 0) : Math.max(0, app.quota - pianoSotto(doc, app))
+      mira(cx, cy)
+      // il piano sotto il dito: dal palco più alto al pavimento, il primo dove la base cade davvero
+      // (guardando dall'alto è quello più vicino agli occhi: il palco copre il pavimento dietro)
+      const piani = [...new Set(doc.elementi.flatMap((e) => (eOggetto(e) && e.tipo === 'palco' ? [e.altezza] : [])))].sort((a, b) => b - a)
+      for (const piano of [...piani, 0]) {
+        const q = sulPiano(pianoA(piano + sopra + t.hy), distanzaV * 8 + 20)
+        if (!q) continue
+        const base = { x: q.x + t.scarto.x, y: q.z + t.scarto.y }
+        // il dito sul fianco del palco: nessun piano torna, si tiene il pavimento
+        p = base
+        if (Math.abs(pianoSotto(doc, base) - piano) < 1e-6) break
+      }
+      if (!p) return
+    }
+    const nuovo = posaApparecchio(doc, app, { x: aPasso(p!.x), y: aPasso(p!.y) }, su)
+    if (sua && su?.id !== sua.id) t.staccato = true
+    t.dove = { x: nuovo.x, y: nuovo.y, su }
+    const d = new Vector3(nuovo.x - app.x, nuovo.quota - app.quota, nuovo.y - app.y)
+    for (const { o, base } of t.oggetti) o.position.copy(base).add(d)
+    illumina(su)
+    avviso(testoPosa(doc, nuovo, su))
+    chiedi()
+  }
+
+  /** sposta la vista perché il punto «presa» torni sotto il dito */
+  const panVerso = (piano: Plane, presa: Vector3, cx: number, cy: number) => {
+    mira(cx, cy)
+    const q = sulPiano(piano)
+    if (!q) return
+    centro.x += presa.x - q.x
+    centro.z += presa.z - q.z
+    posa()
+  }
+  /** dito sul cielo o sull'orizzonte: la vista si sposta come se si trascinasse il pavimento attorno al centro */
+  const panSchermo = (dx: number, dy: number) => {
+    const s = (2 * distanzaV * Math.tan((camera.fov * RAD) / 2)) / Math.max(1, tela.clientHeight)
+    centro.x -= s * (dx * Math.cos(giro) + dy * Math.sin(giro))
+    centro.z += s * (dx * Math.sin(giro) - dy * Math.cos(giro))
+    posa()
+  }
+  /** avvicina (f < 1) o allontana tenendo fermo il punto m della scena */
+  const zoomSu = (m: Vector3, f: number) => {
+    const fd = Math.min(distMax, Math.max(DIST_MIN, distanzaV * f)) / distanzaV
+    if (Math.abs(fd - 1) < 1e-6) return
+    const pos = m.clone().add(camera.position.clone().sub(m).multiplyScalar(fd))
+    const bers = m.clone().add(centro.clone().sub(m).multiplyScalar(fd))
+    daPosizione(pos, bers)
+  }
+  /** gira attorno alla verticale che passa per m */
+  const giraSu = (m: Vector3, a: number) => {
+    const dx = centro.x - m.x
+    const dz = centro.z - m.z
+    const c = Math.cos(a)
+    const s = Math.sin(a)
+    centro.x = m.x + dx * c + dz * s
+    centro.z = m.z - dx * s + dz * c
+    giro += a
+    posa()
+  }
+  const puntoSotto = (cx: number, cy: number, y: number) => {
+    mira(cx, cy)
+    return sulPiano(pianoA(y)) ?? centro.clone()
+  }
+
+  const mosso = () => {
+    ganci.current.mossa()
+    chiedi()
+  }
+
+  const giu = (e: PointerEvent) => {
+    if (e.pointerType === 'mouse' && e.button > 2) return
+    tela.setPointerCapture(e.pointerId)
+    dita.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    volo = null
+    inerzia = null
+    if (dita.size === 1) {
+      if (e.pointerType === 'mouse' && (e.button === 2 || e.shiftKey || e.ctrlKey || e.altKey)) {
+        modo = { tipo: 'ruota', dito: e.pointerId, x: e.clientX, y: e.clientY }
+        return
+      }
+      const el = presaElemento(e.clientX, e.clientY)
+      const v = el ? null : presaVista(e.clientX, e.clientY)
+      modo = { tipo: 'pan', dito: e.pointerId, piano: v?.piano ?? null, presa: v?.presa ?? null, x0: e.clientX, y0: e.clientY, ux: e.clientX, uy: e.clientY, t0: performance.now(), mosso: false, traccia: [], sposta: !!el }
+      if (el) iniziaTrascina(e.pointerId, el, e.clientX, e.clientY)
+      chiedi()
+    } else if (dita.size === 2) {
+      // il secondo dito: niente più spostamento dell'elemento, si muove la vista
+      rimettiTrascina()
+      const [[a, pa], [b, pb]] = [...dita]
+      const m = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 }
+      const v = presaVista(m.x, m.y)
+      modo = { tipo: 'due', a, b, pa: { ...pa }, pb: { ...pb }, yM: v?.presa.y ?? 0, t0: performance.now(), strada: 0, deciso: null, inizio: { a: { ...pa }, b: { ...pb } } }
+      ultimoTocco = null
+    }
+  }
+
+  const muovi = (e: PointerEvent) => {
+    if (!dita.has(e.pointerId)) return
+    dita.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    const m = modo
+    if (!m) return
+    if (m.tipo === 'pan' && m.dito === e.pointerId) {
+      if (!m.mosso && Math.hypot(e.clientX - m.x0, e.clientY - m.y0) < 6) return
+      m.mosso = true
+      if (m.sposta && trascina) {
+        const t = trascina
+        if (t.app) return muoviApparecchio(t, t.app, e.clientX, e.clientY)
+        mira(e.clientX, e.clientY)
+        const q = sulPiano(t.piano)
+        if (!q) return
+        t.dx = aPasso(q.x - t.da.x)
+        t.dz = aPasso(q.z - t.da.z)
+        for (const { o, base } of t.oggetti) o.position.set(base.x + t.dx, base.y, base.z + t.dz)
+        chiedi()
+        return
+      }
+      if (m.piano && m.presa) panVerso(m.piano, m.presa, e.clientX, e.clientY)
+      else panSchermo(e.clientX - m.ux, e.clientY - m.uy)
+      m.ux = e.clientX
+      m.uy = e.clientY
+      const ora = performance.now()
+      m.traccia.push({ t: ora, c: centro.clone() })
+      while (m.traccia.length > 2 && ora - m.traccia[0].t > 90) m.traccia.shift()
+      mosso()
       return
     }
-    if (ultimo && ora - ultimo.t < 320 && Math.hypot(e.clientX - ultimo.x, e.clientY - ultimo.y) < 32) {
-      ultimo = null
-      avvicina(e.clientX, e.clientY)
-    } else ultimo = { x: e.clientX, y: e.clientY, t: ora }
+    if (m.tipo === 'ruota' && m.dito === e.pointerId) {
+      const h = Math.max(200, tela.clientHeight)
+      giro -= ((e.clientX - m.x) / h) * Math.PI * 1.5
+      inclinazione -= ((e.clientY - m.y) / h) * Math.PI * 1.2
+      m.x = e.clientX
+      m.y = e.clientY
+      posa()
+      mosso()
+      return
+    }
+    if (m.tipo === 'due') {
+      const na = dita.get(m.a)
+      const nb = dita.get(m.b)
+      if (!na || !nb) return
+      const { pa, pb } = m
+      const da = { x: na.x - pa.x, y: na.y - pa.y }
+      const db = { x: nb.x - pb.x, y: nb.y - pb.y }
+      const ia = { x: na.x - m.inizio.a.x, y: na.y - m.inizio.a.y }
+      const ib = { x: nb.x - m.inizio.b.x, y: nb.y - m.inizio.b.y }
+      // quanto si sono allontanate le dita dall'inizio (per riconoscere il tocco a due dita)
+      m.strada = Math.max(m.strada, Math.hypot(ia.x, ia.y) + Math.hypot(ib.x, ib.y))
+      if (!m.deciso) {
+        // le prime mosse decidono: due dita che salgono o scendono insieme = inclina
+        if (Math.hypot(ia.x, ia.y) + Math.hypot(ib.x, ib.y) < 14) return
+        const d0 = Math.hypot(m.inizio.b.x - m.inizio.a.x, m.inizio.b.y - m.inizio.a.y)
+        const d1 = Math.hypot(nb.x - na.x, nb.y - na.y)
+        const insieme = Math.sign(ia.y) === Math.sign(ib.y) && Math.abs(ia.y) > Math.abs(ia.x) * 1.5 && Math.abs(ib.y) > Math.abs(ib.x) * 1.5
+        m.deciso = insieme && Math.abs(d1 - d0) < d0 * 0.12 ? 'inclina' : 'libero'
+      }
+      if (m.deciso === 'inclina') {
+        const dy = (da.y + db.y) / 2
+        inclinazione -= (dy / Math.max(200, tela.clientHeight)) * Math.PI * 0.9
+        posa()
+      } else {
+        const mPrima = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 }
+        const mOra = { x: (na.x + nb.x) / 2, y: (na.y + nb.y) / 2 }
+        // 1. il punto tra le dita le segue
+        const pPrima = puntoSotto(mPrima.x, mPrima.y, m.yM)
+        const pOra = puntoSotto(mOra.x, mOra.y, m.yM)
+        centro.x += pPrima.x - pOra.x
+        centro.z += pPrima.z - pOra.z
+        posa()
+        const perno = puntoSotto(mOra.x, mOra.y, m.yM)
+        // 2. pizzico: avvicina o allontana attorno a quel punto
+        const dPrima = Math.hypot(pb.x - pa.x, pb.y - pa.y)
+        const dOra = Math.hypot(nb.x - na.x, nb.y - na.y)
+        if (dPrima > 10 && dOra > 10) zoomSu(perno, dPrima / dOra)
+        // 3. rotazione delle due dita: gira la scena con loro
+        const aPrima = Math.atan2(pb.y - pa.y, pb.x - pa.x)
+        const aOra = Math.atan2(nb.y - na.y, nb.x - na.x)
+        let dA = aOra - aPrima
+        if (dA > Math.PI) dA -= 2 * Math.PI
+        if (dA < -Math.PI) dA += 2 * Math.PI
+        giraSu(perno, dA)
+      }
+      m.pa = { ...na }
+      m.pb = { ...nb }
+      mosso()
+    }
+  }
+
+  const su = (e: PointerEvent) => {
+    if (!dita.has(e.pointerId)) return
+    const p = dita.get(e.pointerId)!
+    dita.delete(e.pointerId)
+    const m = modo
+    const annullato = e.type === 'pointercancel'
+    if (m?.tipo === 'due') {
+      // tocco con due dita (fermo e veloce): allontana, come nelle mappe
+      if (!annullato && m.strada < 16 && performance.now() - m.t0 < 300 && dita.size === 1) {
+        const c = { x: (m.pa.x + m.pb.x) / 2, y: (m.pa.y + m.pb.y) / 2 }
+        const perno = puntoSotto(c.x, c.y, m.yM)
+        const f = Math.min(distMax, distanzaV * 1.8) / distanzaV
+        vola(perno.clone().add(camera.position.clone().sub(perno).multiplyScalar(f)), perno.clone().add(centro.clone().sub(perno).multiplyScalar(f)), 420)
+        ganci.current.mossa()
+        modo = null
+        return
+      }
+      // resta un dito: continua a spostare la vista da lì
+      const [rimasto] = [...dita]
+      if (rimasto) {
+        const v = presaVista(rimasto[1].x, rimasto[1].y)
+        modo = { tipo: 'pan', dito: rimasto[0], piano: v?.piano ?? null, presa: v?.presa ?? null, x0: rimasto[1].x, y0: rimasto[1].y, ux: rimasto[1].x, uy: rimasto[1].y, t0: 0, mosso: true, traccia: [], sposta: false }
+      } else modo = null
+      chiedi()
+      return
+    }
+    if (m?.tipo === 'ruota') {
+      modo = null
+      chiedi()
+      return
+    }
+    if (m?.tipo === 'pan' && m.dito === e.pointerId) {
+      modo = null
+      if (m.sposta && trascina) {
+        const t = trascina
+        const prima = t.app && doc ? (strutturaDi(doc, t.app)?.id ?? null) : null
+        const cambiato = t.app ? !!t.dove && (t.dove.x !== t.app.x || t.dove.y !== t.app.y || (t.dove.su?.id ?? null) !== prima) : !!(t.dx || t.dz)
+        if (annullato || !m.mosso || !cambiato) rimettiTrascina()
+        else {
+          trascina = null
+          avviso(null)
+          lasciati = t.oggetti
+          attesa = window.setTimeout(rimettiLasciati, 500)
+          if (t.app && t.dove) ganci.current.posa(t.id, t.dove.x, t.dove.y, t.dove.su?.id ?? null)
+          else ganci.current.sposta(t.id, Math.round(t.dx * 100) / 100, Math.round(t.dz * 100) / 100)
+        }
+      }
+      if (!m.mosso && !annullato) tocco(p.x, p.y, m.t0)
+      else if (m.mosso && !m.sposta && m.traccia.length >= 2) {
+        // lasciato in corsa: la vista scivola ancora un po'
+        const a = m.traccia[0]
+        const b = m.traccia[m.traccia.length - 1]
+        const dt = b.t - a.t
+        if (dt > 0 && performance.now() - b.t < 60) {
+          inerzia = { v: b.c.clone().sub(a.c).divideScalar(dt), t: performance.now() }
+          inerzia.v.y = 0
+        }
+      }
+      chiedi()
+    }
+  }
+
+  /** tocco breve e fermo: con uno strumento mette, altrimenti sceglie; doppio tocco avvicina */
+  const tocco = (x: number, y: number, t0: number) => {
+    const ora = performance.now()
+    if (ora - t0 > 500) return
+    const g = ganci.current
+    if (g.strumento) {
+      ultimoTocco = null
+      usaStrumento(g.strumento, x, y)
+      return
+    }
+    if (ultimoTocco && ora - ultimoTocco.t < 320 && Math.hypot(x - ultimoTocco.x, y - ultimoTocco.y) < 32) {
+      ultimoTocco = null
+      avvicina(x, y)
+      return
+    }
+    ultimoTocco = { x, y, t: ora }
+    const id = scegli(x, y)
+    if (id !== g.selezione) g.seleziona(id)
+  }
+  /** il punto del palco o del pavimento sotto il dito (null se punta il cielo) */
+  const puntoATerra = (cx: number, cy: number): Punto | null => {
+    if (!doc) return null
+    mira(cx, cy)
+    const piani = [...new Set(doc.elementi.flatMap((e) => (eOggetto(e) && e.tipo === 'palco' ? [e.altezza] : [])))].sort((a, b) => b - a)
+    let p: Punto | null = null
+    for (const piano of [...piani, 0]) {
+      const q = sulPiano(pianoA(piano), distanzaV * 8 + 20)
+      if (!q) continue
+      p = { x: q.x, y: q.z }
+      if (Math.abs(pianoSotto(doc, p) - piano) < 1e-6) break
+    }
+    return p
+  }
+  /** traverso e sostegni: l'americana vicina al dito sullo schermo, e il punto sul suo asse */
+  const usaStrumento = (st: NonNullable<Strumento3d>, cx: number, cy: number) => {
+    const g = ganci.current
+    const scelta = st.tipo === 'traverso' ? (strutture().find((x) => x.id === st.struttura) ?? null) : strutturaAlDito(cx, cy, 30)
+    const s = scelta && pxStruttura(scelta, cx, cy) <= 32 ? scelta : null
+    const pa = s && puntoAsse(s, cx, cy)
+    if (s && pa) return g.tocca(s, pa.p, pa.k)
+    if (st.tipo === 'sostegno' && st.sola) {
+      // una torre sta anche in piedi da sola, dove si è toccato il palco o il pavimento
+      const p = puntoATerra(cx, cy)
+      if (p) g.tocca(null, { x: aPasso(p.x), y: aPasso(p.y) }, 1)
+    } else g.tocca(null, { x: 0, y: 0 }, 1)
   }
   const avvicina = (cx: number, cy: number) => {
-    const b = renderer.domElement.getBoundingClientRect()
-    raggio.setFromCamera(new Vector2(((cx - b.left) / b.width) * 2 - 1, -((cy - b.top) / b.height) * 2 + 1), camera)
-    const colpito = raggio
-      .intersectObject(costruita.radice, true)
-      .find((h) => h.object.visible && !(h.object instanceof Sprite) && !(h.object instanceof LineSegments) && !dentro(h.object, costruita.fasci))
-    const punto = colpito?.point ?? raggio.ray.intersectPlane(pavimento, new Vector3())
-    mossa()
+    mira(cx, cy)
+    const colpito = colpi().find((h) => !(h.object instanceof Sprite))
+    const punto = colpito?.point ?? sulPiano(pianoA(0))
+    ganci.current.mossa()
     if (!punto) return inquadra('pubblico')
     // a metà strada, mantenendo l'angolo di vista
-    const verso = camera.position.clone().sub(comandi.target)
-    const d = Math.max(comandi.minDistance * 2, verso.length() * 0.5)
+    const verso = camera.position.clone().sub(centro)
+    const d = Math.max(DIST_MIN * 2, verso.length() * 0.5)
     vola(punto.clone().add(verso.setLength(d)), punto.clone(), 520)
   }
-  renderer.domElement.addEventListener('pointerdown', giu)
-  renderer.domElement.addEventListener('pointerup', su)
+
+  /** rotellina (e pizzico sul trackpad, che arriva con Ctrl): avvicina verso il puntatore */
+  const rotella = (e: WheelEvent) => {
+    e.preventDefault()
+    volo = null
+    inerzia = null
+    const passo = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY
+    const f = Math.exp(passo * (e.ctrlKey ? 0.01 : 0.0015))
+    const v = presaVista(e.clientX, e.clientY)
+    zoomSu(v?.presa ?? centro.clone(), f)
+    mosso()
+  }
+  const niente = (e: Event) => e.preventDefault()
+
+  tela.addEventListener('pointerdown', giu)
+  tela.addEventListener('pointermove', muovi)
+  tela.addEventListener('pointerup', su)
+  tela.addEventListener('pointercancel', su)
+  tela.addEventListener('wheel', rotella, { passive: false })
+  tela.addEventListener('contextmenu', niente)
 
   return {
+    aggiorna(d) {
+      const prima = !doc
+      rimettiTrascina()
+      rimettiLasciati()
+      if (modo?.tipo === 'pan') modo.sposta = false
+      doc = d
+      perId = new Map(d.elementi.map((e) => [e.id, e]))
+      // si rifà solo quello che è cambiato
+      sincronizza(costruita, d)
+      applicaOpzioni()
+      r = riquadroDocumento(d, false) ?? { minX: 0, minY: 0, maxX: 20, maxY: 14 }
+      rVista = riquadroAllestimento(d) ?? r
+      if (prima) inquadra('pubblico', false)
+      evidenzia()
+    },
+    evidenzia,
     inquadra,
+    libero(destra, basso) {
+      coperto.destra = Math.min(destra, nodo.clientWidth * 0.7)
+      coperto.basso = Math.min(basso, nodo.clientHeight * 0.6)
+      chiedi()
+    },
+    nord,
+    zoom(f) {
+      volo = null
+      inerzia = null
+      zoomSu(centro.clone(), f)
+      mosso()
+    },
     opzioni(o) {
-      costruita.fasci.visible = o.fasci
-      costruita.sigle.visible = o.sigle
-      for (const m of costruita.muri) {
-        m.transparent = !o.muri
-        m.opacity = o.muri ? 1 : 0.28
-        m.depthWrite = o.muri
-        m.needsUpdate = true
-      }
+      opz = o
+      applicaOpzioni()
       chiedi()
     },
     immagine() {
+      // l'immagine si salva senza l'evidenza gialla
+      evidenza.visible = false
+      risoluzione(piena)
+      centraLibera(0, 0)
       disegna()
-      return new Promise((ok) => renderer.domElement.toBlob(ok, 'image/png'))
+      centraLibera(spostata.x, spostata.y)
+      evidenza.visible = true
+      return new Promise((ok) => {
+        tela.toBlob(ok, 'image/png')
+        chiedi()
+      })
     },
     distruggi() {
       cancelAnimationFrame(rinfresco)
-      renderer.domElement.removeEventListener('pointerdown', giu)
-      renderer.domElement.removeEventListener('pointerup', su)
+      clearTimeout(attesa)
+      tela.removeEventListener('pointerdown', giu)
+      tela.removeEventListener('pointermove', muovi)
+      tela.removeEventListener('pointerup', su)
+      tela.removeEventListener('pointercancel', su)
+      tela.removeEventListener('wheel', rotella)
+      tela.removeEventListener('contextmenu', niente)
       ro.disconnect()
-      comandi.dispose()
-      const fatti = new Set<object>()
-      const libera = (x: { dispose: () => void } | null | undefined) => {
-        if (!x || fatti.has(x)) return
-        fatti.add(x)
-        x.dispose()
-      }
-      scena.traverse((o) => {
-        const m = o as Partial<Mesh>
-        libera(m.geometry)
-        for (const mat of Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) {
-          libera((mat as SpriteMaterial).map)
-          libera(mat)
-        }
-      })
+      evidenza.clear()
+      for (const x of [gScatola, gBordi, gPallina, mGiallo, mPunto, mBordo, mLuce]) x.dispose()
+      libera(scena)
+      for (const x of costruita.f.condivisi) (x as { dispose: () => void }).dispose()
       renderer.dispose()
       renderer.forceContextLoss()
-      renderer.domElement.remove()
+      tela.remove()
     },
   }
 }
@@ -819,29 +1992,89 @@ function Scelta({ attivo, onClick, children }: { attivo: boolean; onClick: () =>
       type="button"
       aria-pressed={attivo}
       onClick={onClick}
-      className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-semibold ${attivo ? 'bg-white text-[#151922]' : 'bg-white/10 text-white'}`}
+      className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-semibold lg:px-4 lg:py-2 lg:text-[15px] ${attivo ? 'bg-white text-[#151922]' : 'bg-white/10 text-white'}`}
     >
       {children}
     </button>
   )
 }
 
-export default function Vista3d({ doc, nome, chiudi }: { doc: Documento; nome: string; chiudi: () => void }) {
+type PropsVista3d = {
+  doc: Documento
+  nome: string
+  /** torna alla pianta (anche se il 3D non si apre su questo dispositivo) */
+  chiudi: () => void
+  modificabile?: boolean
+  selezione?: string | null
+  seleziona?: (id: string | null) => void
+  strumento?: Strumento3d
+  /** chiude lo strumento in uso */
+  fine?: () => void
+  tocca?: (s: Struttura | null, p: Punto, k: number) => void
+  sposta?: (id: string, dx: number, dy: number) => void
+  posa?: (id: string, x: number, y: number, su: string | null) => void
+  /** quanto coprono il pannello e le icone dell'editor (px): i comandi del 3D stanno nel resto */
+  libero?: { destra: number; basso: number }
+}
+
+const nulla = () => {}
+
+/**
+ * La vista 3D, dentro la pagina dell'editor (al posto della pianta, con la
+ * stessa intestazione e la stessa colonna dei pannelli). Tasti (Esc, Ctrl+Z,
+ * Canc) e pannello dell'elemento scelto sono quelli dell'editor.
+ */
+export default function Vista3d(props: PropsVista3d) {
+  const { doc, nome, selezione = null, strumento = null } = props
+  const lib = props.libero ?? { destra: 0, basso: 0 }
   const contenitore = useRef<HTMLDivElement>(null)
   const motore = useRef<Motore | null>(null)
+  const bussola = useRef<HTMLSpanElement>(null)
   const [supportata] = useState(webglDisponibile)
-  const [opz, setOpz] = useState<Opzioni>({ fasci: true, sigle: true, muri: false })
+  const [opz, setOpz] = useState<Opzioni>({ fasci: true, sigle: true, pezzi: false, muri: false })
   const [inq, setInq] = useState<Inquadratura | null>('pubblico')
+  const inqOra = useRef(inq)
+
+  // il motore legge sempre le ultime props (senza rifarsi a ogni render)
+  const ultime = useRef(props)
+  const ganci = useRef<Ganci>({
+    selezione: null,
+    strumento: null,
+    modificabile: false,
+    seleziona: nulla,
+    tocca: nulla,
+    sposta: nulla,
+    posa: nulla,
+    avviso: nulla,
+    mossa: nulla,
+  })
+  /** cosa succede lasciando l'elemento che si sta trascinando */
+  const [avviso, setAvviso] = useState<string | null>(null)
+  useEffect(() => {
+    ultime.current = props
+    inqOra.current = inq
+    ganci.current = {
+      selezione,
+      strumento,
+      modificabile: !!props.modificabile,
+      seleziona: props.seleziona ?? nulla,
+      tocca: props.tocca ?? nulla,
+      sposta: props.sposta ?? nulla,
+      posa: props.posa ?? nulla,
+      avviso: (t) => setAvviso(t),
+      mossa: () => setInq(null),
+    }
+  })
 
   useEffect(() => {
     const nodo = contenitore.current
     if (!nodo || !supportata) return
     let m: Motore
     try {
-      m = creaMotore(nodo, doc, () => setInq(null))
+      m = creaMotore(nodo, ganci, bussola)
     } catch {
       toast.error('La vista 3D non si apre su questo dispositivo')
-      chiudi()
+      ultime.current.chiudi()
       return
     }
     motore.current = m
@@ -849,19 +2082,28 @@ export default function Vista3d({ doc, nome, chiudi }: { doc: Documento; nome: s
       m.distruggi()
       motore.current = null
     }
-  }, [doc, supportata, chiudi])
+  }, [supportata])
+
+  // prima del disegno: la prima inquadratura conta già i pannelli
+  useEffect(() => {
+    motore.current?.libero(lib.destra, lib.basso)
+    // vista di partenza o scelta dai pulsanti: si rimette nella parte libera. Se l'ha mossa la persona, resta la sua
+    if (inqOra.current && motore.current) motore.current.inquadra(inqOra.current)
+  }, [lib.destra, lib.basso, supportata])
+
+  useEffect(() => {
+    motore.current?.aggiorna(doc)
+  }, [doc, supportata])
+
+  const primo = strumento?.tipo === 'traverso' ? strumento.primo : null
+  const traversoDi = strumento?.tipo === 'traverso' ? strumento.struttura : null
+  useEffect(() => {
+    motore.current?.evidenzia()
+  }, [selezione, traversoDi, primo, doc])
 
   useEffect(() => {
     motore.current?.opzioni(opz)
-  }, [opz])
-
-  useEffect(() => {
-    const tasto = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') chiudi()
-    }
-    window.addEventListener('keydown', tasto)
-    return () => window.removeEventListener('keydown', tasto)
-  }, [chiudi])
+  }, [opz, supportata])
 
   const inquadra = (q: Inquadratura) => {
     setInq(q)
@@ -885,69 +2127,117 @@ export default function Vista3d({ doc, nome, chiudi }: { doc: Documento; nome: s
   }
 
   const usate = doc.voci.filter((v) => doc.elementi.some((e) => (e.tipo === 'apparecchio' || e.tipo === 'struttura') && e.voce === v.id) || doc.elementi.some((e) => e.tipo === 'struttura' && e.sostegni.some((x) => x.voce === v.id)))
+  const inTraverso = traversoDi ? doc.elementi.find((e) => e.id === traversoDi) : null
+
+  if (!supportata) {
+    return (
+      <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#151922] p-8 text-center text-white/80" role="region" aria-label="Vista 3D">
+        Questo dispositivo o browser non supporta la grafica 3D (WebGL 2). La pianta e i file PDF restano disponibili.
+      </div>
+    )
+  }
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#151922] text-white" role="dialog" aria-label="Vista 3D">
-      <div className="pt-safe z-10 bg-[#151922]/90">
-        <div className="flex items-center gap-1 px-1.5 py-1.5">
-          <button type="button" onClick={chiudi} aria-label="Chiudi la vista 3D" className="flex size-11 shrink-0 items-center justify-center rounded-full active:bg-white/10">
-            <X className="size-6" />
-          </button>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[16px] leading-tight font-semibold">Vista 3D</p>
-            <p className="truncate text-[12px] text-white/60">{nome}</p>
-          </div>
-          {supportata && (
-            <button type="button" onClick={() => void salva()} className="flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-[14px] font-semibold active:bg-white/10">
-              <Camera className="size-5" /> Salva immagine
-            </button>
-          )}
+    <div className="absolute inset-0 z-10 bg-[#151922] text-white" role="region" aria-label="Vista 3D">
+      <div ref={contenitore} className="absolute inset-0 touch-none" />
+
+      {/* in alto, nella parte libera: inquadrature, cosa mostrare, salva immagine */}
+      <div className="pointer-events-none absolute top-2 left-2 flex flex-col items-start gap-2" style={{ right: lib.destra + 8 }}>
+        <div className="pointer-events-auto flex max-w-full gap-1 overflow-x-auto rounded-full bg-[#151922]/70 p-1 lg:flex-wrap lg:rounded-3xl ring-1 ring-white/12 backdrop-blur-xl [scrollbar-width:none]">
+          <Scelta attivo={inq === 'pubblico'} onClick={() => inquadra('pubblico')}>
+            <Eye className="size-4" /> Dal pubblico
+          </Scelta>
+          <Scelta attivo={inq === 'alto'} onClick={() => inquadra('alto')}>
+            Dall’alto
+          </Scelta>
+          <Scelta attivo={inq === 'lato'} onClick={() => inquadra('lato')}>
+            Di lato
+          </Scelta>
+          <span className="mx-1 my-1.5 w-px shrink-0 bg-white/20" />
+          <Scelta attivo={opz.fasci} onClick={() => setOpz({ ...opz, fasci: !opz.fasci })}>
+            <Lightbulb className="size-4" /> Fasci
+          </Scelta>
+          <Scelta attivo={opz.sigle} onClick={() => setOpz({ ...opz, sigle: !opz.sigle })}>
+            <Tag className="size-4" /> Sigle
+          </Scelta>
+          <Scelta attivo={opz.pezzi} onClick={() => setOpz({ ...opz, pezzi: !opz.pezzi })}>
+            <Ruler className="size-4" /> Pezzi
+          </Scelta>
+          <Scelta attivo={opz.muri} onClick={() => setOpz({ ...opz, muri: !opz.muri })}>
+            Muri pieni
+          </Scelta>
+          <span className="mx-1 my-1.5 w-px shrink-0 bg-white/20" />
+          <Scelta attivo={false} onClick={() => void salva()}>
+            <Camera className="size-4" /> Salva immagine
+          </Scelta>
         </div>
-        {supportata && (
-          <div className="flex gap-1.5 overflow-x-auto px-3 pb-2">
-            <Scelta attivo={inq === 'pubblico'} onClick={() => inquadra('pubblico')}>
-              <Eye className="size-4" /> Dal pubblico
-            </Scelta>
-            <Scelta attivo={inq === 'alto'} onClick={() => inquadra('alto')}>
-              Dall’alto
-            </Scelta>
-            <Scelta attivo={inq === 'lato'} onClick={() => inquadra('lato')}>
-              Di lato
-            </Scelta>
-            <span className="mx-1 w-px shrink-0 bg-white/20" />
-            <Scelta attivo={opz.fasci} onClick={() => setOpz({ ...opz, fasci: !opz.fasci })}>
-              <Lightbulb className="size-4" /> Fasci
-            </Scelta>
-            <Scelta attivo={opz.sigle} onClick={() => setOpz({ ...opz, sigle: !opz.sigle })}>
-              <Tag className="size-4" /> Sigle
-            </Scelta>
-            <Scelta attivo={opz.muri} onClick={() => setOpz({ ...opz, muri: !opz.muri })}>
-              Muri pieni
-            </Scelta>
-          </div>
+        {avviso && (
+          <p role="status" className="self-center rounded-full bg-[#facc15] px-3.5 py-1.5 text-[14px] font-semibold whitespace-nowrap text-[#151922] shadow-lg">
+            {avviso}
+          </p>
         )}
       </div>
 
-      {supportata ? (
-        <div ref={contenitore} className="relative min-h-0 flex-1 touch-none" />
-      ) : (
-        <div className="flex flex-1 items-center justify-center p-8 text-center text-white/80">
-          Questo dispositivo o browser non supporta la grafica 3D (WebGL 2). La pianta e i file PDF restano disponibili.
+      {/* in basso, nella parte libera: bussola, strumento in uso o legenda */}
+      <div className="pointer-events-none absolute left-0 flex flex-col gap-2" style={{ right: lib.destra, bottom: lib.basso }}>
+        <div className="flex items-center justify-end gap-2 px-2">
+          {[
+            { f: 1.3, nome: 'Allontana', icona: <Minus className="size-5" /> },
+            { f: 1 / 1.3, nome: 'Avvicina', icona: <Plus className="size-5" /> },
+          ].map((b) => (
+            <button key={b.nome} type="button" aria-label={b.nome} title={b.nome} onClick={() => motore.current?.zoom(b.f)} className="pointer-events-auto hidden size-11 items-center justify-center rounded-full bg-[#151922]/75 ring-1 ring-white/15 backdrop-blur lg:flex">
+              {b.icona}
+            </button>
+          ))}
+          {/* la freccia segna l’alto della pianta; un tocco rimette la pianta dritta */}
+          <button
+            type="button"
+            onClick={() => motore.current?.nord()}
+            aria-label="Rimetti la pianta dritta"
+            title="Rimetti la pianta dritta"
+            className="pointer-events-auto flex size-11 items-center justify-center rounded-full bg-[#151922]/75 ring-1 ring-white/15 backdrop-blur active:bg-white/15"
+          >
+            <span ref={bussola} className="flex">
+              <Navigation2 className="size-5 fill-[#f87171] text-[#f87171]" />
+            </span>
+          </button>
         </div>
-      )}
-
-      <div className="pb-safe bg-[#151922]/90">
-        {usate.length > 0 && (
-          <div className="flex gap-3 overflow-x-auto px-3 pt-2" aria-label="Legenda">
-            {usate.map((v) => (
-              <span key={v.id} className="flex shrink-0 items-center gap-1.5 rounded-lg bg-white px-2 py-1 text-[12px] font-semibold text-[#151922]">
-                <IconaVoce voce={v} dim={20} />
-                {v.sigla} · {v.nome}
-              </span>
-            ))}
+        {strumento ? (
+          <div className="pointer-events-auto mx-2 mb-2 flex items-center gap-2 rounded-2xl bg-[#facc15] px-3 py-2 text-[14px] font-semibold text-[#151922] shadow-lg">
+            <p className="min-w-0 flex-1">
+              {strumento.tipo === 'traverso'
+                ? strumento.primo
+                  ? conMouse('Tocca il secondo punto, su un altro lato: diventa un cubo a T')
+                  : `Traverso su ${inTraverso?.tipo === 'struttura' ? inTraverso.nome : 'la struttura'}: ${conMouse('tocca')} il primo punto sull’americana`
+                : strumento.sola
+                  ? `${conMouse('Tocca')} l’americana dove va ${strumento.sigla}, o un punto a terra per metterla da sola`
+                  : `${conMouse('Tocca')} l’americana dove va ${strumento.sigla}`}
+            </p>
+            <button type="button" onClick={() => props.fine?.()} className="h-11 shrink-0 rounded-full bg-[#151922] px-4 text-white">
+              Fine
+            </button>
+          </div>
+        ) : (
+          <div className="relative pt-4">
+            {/* sfumatura fino al bordo dello schermo, anche sotto la colonna dei pannelli */}
+            <div aria-hidden className="absolute inset-y-0 left-0 -z-10 w-screen bg-gradient-to-t from-[#151922]/90 to-transparent" />
+            {usate.length > 0 && (
+              <div className="pointer-events-auto flex gap-2 overflow-x-auto px-3 [scrollbar-width:none] lg:flex-wrap lg:gap-1.5" aria-label="Legenda">
+                {usate.map((v) => (
+                  <span key={v.id} title={v.nome} className="flex shrink-0 items-center gap-1.5 rounded-lg bg-white px-2 py-1 text-nota font-semibold text-[#151922]">
+                    <IconaVoce voce={v} dim={20} />
+                    {v.sigla}
+                    <span className={usate.length > 8 ? 'lg:hidden' : undefined}>· {v.nome}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+            <p className="px-3 py-2 text-center text-mini text-white/80">
+              {conMouse(props.modificabile ? 'Tocca per scegliere · trascina quello scelto per spostarlo · ' : 'Tocca per scegliere · ')}
+              {colMouse ? 'trascina: sposta la vista · tasto destro: gira · rotella: avvicina' : 'un dito sposta · due dita: allarga, gira, scorri su o giù per inclinare · doppio tocco avvicina'}
+            </p>
           </div>
         )}
-        <p className="px-3 py-2 text-center text-[11px] text-white/55">Un dito ruota · due dita avvicinano e spostano · doppio tocco per andare lì</p>
       </div>
     </div>
   )

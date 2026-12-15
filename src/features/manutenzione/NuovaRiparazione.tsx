@@ -10,6 +10,7 @@ import { Scheda } from '../../components/ui/Scheda'
 import { Selezione } from '../../components/ui/Selezione'
 import { StatoVuoto } from '../../components/ui/StatoVuoto'
 import { useOnline } from '../../lib/online'
+import { conMouse } from '../../lib/mouse'
 import { STATI_PEZZO } from '../../lib/stati'
 import { useConfermaUscita } from '../../lib/useConfermaUscita'
 import { messaggioErrore } from '../inventario/azioni'
@@ -193,6 +194,7 @@ function DaPezzo({ id, lavoroId }: { id: string; lavoroId?: string }) {
 
 /** /riparazioni/nuova?pezzo=… oppure ?articolo=… (più &lavoro=… se rientrato da un lavoro) */
 export function NuovaRiparazione() {
+  const naviga = useNavigate()
   const [parametri] = useSearchParams()
   const pezzo = parametri.get('pezzo')
   const articolo = parametri.get('articolo')
@@ -209,7 +211,15 @@ export function NuovaRiparazione() {
         <StatoVuoto
           icona={<PackageX />}
           titolo="Quale materiale?"
-          testo="Apri la scheda del pezzo o dell'articolo (anche scansionandolo) e tocca «Segnala guasto»."
+          testo={conMouse("Apri la scheda del pezzo o dell'articolo (anche scansionandolo) e tocca «Segnala guasto».")}
+          azione={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Pulsante onClick={() => naviga('/inventario')}>Cerca nell’inventario</Pulsante>
+              <Pulsante variante="secondario" onClick={() => naviga('/scansiona?azione=guasto')}>
+                Scansiona il codice
+              </Pulsante>
+            </div>
+          }
         />
       )}
     </>

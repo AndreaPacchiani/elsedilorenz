@@ -23,9 +23,11 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
 | Planimetrie 2 | Editor di allestimento: simboli tecnici, attrezzature posizionate e ruotate, livelli, legenda e numerazione, collegamento agli articoli del magazzino e lista materiale; in più americane con torri e pezzi calcolati, carico del materiale nel lavoro, vista 3D | ✅ |
 | Strutture 1 | Allestimento, strutture come oggetti: americane, ring e portali con nome, misure, altezza e pezzi diritti o curvi, cubi o angoli a 2 vie, torri ground support, torri elevatrici e motori messi sotto la struttura e numerati, avvisi indicativi su campate e sbalzi, elenco «Strutture» con blocca e nascondi, gli appesi che seguono, disegno in versione 3 | ✅ |
 | Strutture 2 | «Nuova struttura» dalle misure (ring, dritta, portale, ground support 4 e 6 torri): pezzi da 3/2/1 m scelti con quelli liberi, proposte vicine, sostegni dalla campata, modifica per misure, disegno in versione 4 | ✅ (da provare in Chrome) |
-| Strutture 2b | Ring con traverso, «salva come modello» (tabella nuova), connettori per giunto, catena dei motori e punti d'appendimento | da fare |
+| Strutture 2b | Ring con traverso (cubi a T) e «Aggiungi traverso» a mano, anche nella vista 3D | ✅ (da provare in Chrome) |
+| Torri a pezzi | Torri in americana montate come le americane (3 m + 3 m + base), anche in piedi da sole sulla pianta; 3D pezzo per pezzo con i giunti, disegno in versione 5 (`0014`) | ✅ (da provare in Chrome) |
+| Strutture 2c | «Salva come modello» (tabella nuova), connettori per giunto, catena dei motori e punti d'appendimento | da fare |
 | Strutture 3 | Torri elevatrici e motori: controlli di carico dal peso degli apparecchi appesi (`peso_kg`) | da fare |
-| Strutture 4 | Vista 3D: scheda della struttura toccata e quota | da fare |
+| Strutture 4 | Vista 3D: scelta col tocco, scheda e quota, spostamento col dito, traverso e sostegni ✅ (da provare in Chrome); resta lo spostamento in altezza col dito | in parte |
 | Planimetrie 3 | Importazione intelligente: riconoscimento da foto, ricalco automatico delle planimetrie, perimetri proposti in automatico, correzione a mano | da fare |
 | Planimetrie 4 | Modelli di location riutilizzabili, più versioni dello stesso allestimento e confronto, strutture e punti di appendimento, documentazione tecnica | da fare |
 
@@ -492,8 +494,16 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
     `createRoot` + `flushSync` (`react-dom/server` gonfiava il pezzo di
     React caricato all'avvio). PDF con pdf-lib: A4 o A3, orientamento dal
     disegno, scala tonda (1:50, 1:100, 1:200…) con la barra e «stampa al
-    100%», circa 200 dpi; PNG di circa 3000 px con cartiglio. Il modulo di
-    esportazione si scarica solo quando si apre;
+    100%». Il disegno nel PDF ha almeno 150 pixel per metro (non solo i
+    200 dpi della carta: una pianta di 50 × 40 m a 1:300 ne avrebbe ~30),
+    fatto a tessere da 4000 px (JPEG, al massimo 48 milioni di pixel per
+    pagina), così ingrandendo si leggono simboli e sigle. Se la pianta
+    intera è grande, dopo la prima pagina ci sono le **pagine di dettaglio**
+    della zona dell'allestimento (o di tutto il disegno se non c'è
+    allestimento) fino a 1:100, divise in più pagine solo dove c'è
+    qualcosa, segnate e numerate in blu sulla pianta intera. PNG fino a 400
+    pixel per metro e 12 milioni di pixel (una tela sola: sul telefono di più
+    non si può). Il modulo di esportazione si scarica solo quando si apre;
   - **pdfjs-dist** in un pezzo a parte (`pdfjs`, ~440 kB), escluso dal
     precache del service worker: si scarica solo quando si importa un PDF
     (serve comunque la rete per caricare l'immagine);
@@ -669,8 +679,214 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
     chiude si sceglie tra le vicine. «Rimetti … secondo la campata»
     ridistribuisce i sostegni del tipo principale. Spostando un punto a mano
     la struttura diventa forma libera, come prima;
-  - **non fatti** (passo 2b): ring con traverso, «salva come modello»,
-    connettori per giunto, catena dei motori e punti d'appendimento.
+  - **non fatti** (passo 2c): «salva come modello», connettori per giunto,
+    catena dei motori e punti d'appendimento.
+- **Strutture, passo 2b – traversi e vista 3D che si tocca** (nessuna
+  migrazione, documento sempre versione 4):
+  - **ring con traverso** (forma `ring-traverso`): 1, 2 o 3 traversi
+    paralleli al lato lungo o al corto, che dividono la misura in parti
+    uguali. Dove il traverso tocca il lato nasce un nodo con un cubo a T
+    (3 vie), uno per parte; agli angoli resta il giunto del tipo. Le misure
+    sono sempre di americana dritta, giunti esclusi: «15 × 8, 1 traverso» =
+    3 lati da 15 (3+3+3+3+3) e 4 tratti da 4 (3+1), 6 cubi. Un tratto che
+    non si chiude esatto (tra angolo a 2 vie e cubo a T) si compone
+    arrotondato per eccesso da `dettaglioStruttura`;
+  - **«Aggiungi traverso»** nella scheda della struttura: due tocchi
+    sull'americana (sul nodo se vicino, altrimenti ai 5 cm lungo il lato; il
+    secondo punto si mette a squadra col primo se è lì vicino). `aggiungiTraverso`
+    spezza i lati (`spezzaLatoIn`) e aggiunge il lato nuovo; sostegni e appesi
+    restano dove sono. No sullo stesso lato, tra nodi già collegati o sotto i
+    30 cm. La struttura diventa forma libera (`modello` nullo);
+  - **vista 3D** (`Vista3d.tsx`): un solo motore per tutta l'apertura, la
+    scena si rifà a ogni modifica senza muovere la camera. Ogni oggetto porta
+    l'id dell'elemento (`userData.el`), le americane hanno una presa
+    invisibile più grossa per il dito. Un tocco sceglie (struttura o
+    apparecchio, evidenziati in giallo) e sotto si apre la stessa scheda della
+    pianta (misure, quota, sostegni, traverso…); toccando il vuoto si lascia.
+    Trascinando la struttura scelta la si sposta in piano ai 5 cm, con
+    sostegni e appesi (i comandi della camera si fermano; con un secondo dito
+    si annulla). «Aggiungi traverso» e «Aggiungi sostegno» funzionano anche
+    qui, toccando l'americana (il punto si prende sul piano dell'americana,
+    con la tolleranza in pixel di quel punto). «Annulla» e Ctrl+Z in alto;
+    Esc lascia lo strumento, poi la scelta, poi chiude. Con un pannello sopra
+    la vista resta aperta sotto, nascosta.
+  - **sub-noleggi dalla pianta**: i pezzi già sub-noleggiati per il lavoro
+    (non annullati) contano come liberi in «Nuova struttura» e nella modifica
+    per misure (il database li tiene fuori dai liberi). Dove non bastano, nella
+    proposta e nel «Materiale dell'allestimento», «Sub-noleggia quello che
+    manca» apre il nuovo sub-noleggio già compilato con il lavoro e le
+    quantità mancanti (`linkSubnoleggiaRighe`); l'editor salva uscendo. Le
+    scelte di «Nuova struttura» restano per la sessione (`sessionStorage`),
+    così tornando indietro si ritrovano;
+  - **3D leggero** (`sincronizza` in `Vista3d.tsx`): la scena è fatta a pezzi,
+    uno per elemento (più il pavimento), e si rifà solo il pezzo cambiato
+    (gli elementi del documento non cambiano mai sul posto: stesso oggetto =
+    uguale). I pezzi di ogni elemento si uniscono per materiale
+    (`compatta` con `mergeGeometries`): 4 ring con traverso, motori e 40
+    teste passano da 578 a 186 oggetti da disegnare; spostare una struttura
+    costa ~1 ms invece di rifare tutto. Materiali e forme di base condivisi
+    per tutta l'apertura, correnti delle americane a 6 lati. Sui telefoni
+    (schermi fitti) niente antialiasing, e mentre la vista si muove la
+    risoluzione scende a 1,25 e torna piena appena si ferma; niente
+    `preserveDrawingBuffer` (l'immagine si salva subito dopo un disegno);
+  - **gesti del 3D come una mappa** (Google Earth): al posto di
+    `OrbitControls` un comando nostro (`creaMotore`), perché le librerie
+    guardate non fanno girare e inclinare con due dita (camera-controls:
+    un dito ruota, due avvicinano/spostano; `MapControls` di three.js: un
+    dito sposta, due avvicinano e ruotano, niente inclinazione; harp.gl
+    inclina solo con un pulsante; three.map.control solo sposta e avvicina).
+    La vista è centro + distanza + giro + inclinazione. Un dito trascina la
+    scena tenendo il punto preso sotto il dito (sul piano di quel punto, o
+    del pavimento) e lasciato in corsa scivola ancora un po'; due dita
+    insieme allargano/stringono attorno al punto tra le dita, girano con le
+    dita e le seguono; due dita che salgono o scendono parallele inclinano
+    (da dall'alto fino a quasi orizzontale); tocco con due dita allontana,
+    doppio tocco avvicina. Col mouse: trascina = sposta, tasto destro (o
+    Maiusc) = gira e inclina, rotella e pizzico del trackpad avvicinano
+    verso il puntatore. Bussola in alto a destra: la freccia segna l'alto
+    della pianta, toccandola la pianta torna dritta. Il centro non scappa
+    lontano dal disegno;
+  - **spostare nel 3D anche apparecchi e oggetti**: si trascina l'elemento
+    scelto (strutture sul piano dell'americana, il resto all'altezza dove
+    lo si prende), ai 5 cm. Lasciato, passa per la stessa funzione della
+    pianta (`conSpostamento` in `Editor.tsx`): gli oggetti si appoggiano ai
+    muri, le strutture si portano dietro gli appesi. Gli oggetti
+    dell'ambiente (palco, colonne, ostacoli…) ora si toccano anche nel 3D;
+  - **appendere o posare, pensando anche in altezza** (funzioni pure in
+    `allestimento.ts`: `appendibile`, `trascinaApparecchio`,
+    `posaApparecchio`, `testoPosa`, `trasformaOggetto`). Il formato del
+    disegno non cambia (niente nuova versione né migrazione):
+    - si appendono solo le cose che si appendono davvero (teste mobili,
+      PAR, barre LED, blinder, strobo, sagomatori, line array, casse,
+      proiettori, monitor video; ledwall e schermi solo dal pannello).
+      Monitor da palco, sub, console, regia, quadri, seguipersona, macchine
+      del fumo e «generico» restano sempre in basso;
+    - trascinando un apparecchio, l'americana su cui finirebbe **si
+      illumina** di giallo (nella pianta e nel 3D) e in alto una pillola
+      dice «Si appende a Ring 1», «Va sul palco» o «Va a terra»; lasciando
+      il dito succede quello che c'è scritto;
+    - lontano dalle americane l'apparecchio va sulla superficie sotto il
+      dito: a terra (quota 0) o sopra il palco (quota = altezza del palco),
+      tenendo l'eventuale altezza propria (una cassa su stativo da 1,4 m
+      portata sul palco da 1,2 m va a 2,6 m);
+    - quello già appeso **scorre lungo la sua americana** senza staccarsi
+      (tiene un po' di più), ma solo il tratto vicino: non salta sull'altro
+      lato del ring;
+    - un apparecchio a terra che ha già un'americana sopra (preso proprio lì
+      sotto) non si appende appena lo si tocca: quell'americana torna buona
+      quando il dito se ne allontana o ci si avvicina di almeno 8 px;
+    - nella scheda dell'apparecchio appeso c'è «Metti a terra» (o «Metti
+      sul palco»): scende nello stesso punto;
+    - **il palco porta con sé quello che ci sta sopra**: spostandolo,
+      girandolo o cambiandone l'altezza, le cose sopra lo seguono; se lo si
+      cancella scendono a terra;
+    - nel 3D la scelta col dito si misura in pixel sullo schermo (non più
+      con la tolleranza della pianta vista dall'alto), quindi da lontano non
+      si prende un'americana per sbaglio; i muri trasparenti non fermano il
+      dito; trascinando il cielo la vista si sposta lo stesso; all'apertura
+      il 3D inquadra palco, strutture e apparecchi (non tutta la sala);
+  - **colonna dei pannelli, come Photoshop** (`Laterale.tsx`; lo stato,
+    senza React, in `contestoLaterale.ts`): a destra una barra di icone
+    (Elemento, Allestimento, Planimetria, più i pannelli aperti di passaggio
+    come «Oggetti dell'ambiente»); toccandone una il suo pannello si apre a
+    **metà pagina** con GSAP (di lato si srotola dalla barra, sul telefono
+    sale dal basso). Un pannello alla volta: gli altri aperti restano com'erano
+    dietro (pallino sull'icona) e si riprendono con un tocco; toccare l'icona
+    di quello in vista riduce la colonna alla sola barra. Chiudendone uno si
+    torna solo all'elemento scelto, mai a un pannello dimenticato dietro.
+    Metà pagina è pannello **più** barra; sul computer la barra è larga 124 px
+    (84 sotto i 1024 px) e il pulsante è uno solo, «Chiudi». Da 640 px di
+    larghezza il pannello sta di lato: si allarga o si stringe trascinandone
+    il bordo (si ferma da solo a un terzo, metà, due terzi; doppio clic =
+    metà; il disegno resta visibile per almeno 120 px), la misura resta
+    salvata. Sul telefono in verticale sale fino a metà; la maniglia lo porta
+    a tutta pagina (tocco o trascinamento) e, tirata giù, lo riduce; in cima
+    le icone diventano schede. Il pannello copre il disegno senza
+    ridimensionarlo (niente scatti): l'elemento scelto che finirebbe sotto si
+    porta nella parte libera, e gli avvisi si centrano lì. L'elemento scelto
+    apre la colonna da solo, a meno che l'utente l'abbia appena ridotta (si
+    tocca e si sposta in pace). Esc chiude il pannello in vista; con
+    Allestimento o Planimetria in vista Ctrl+Z vale, Canc e Invio no.
+    «Allestimento» ha in cima le schede Strutture | Legenda | Materiale
+    (non più nella barra degli strumenti né nel menu); «Planimetria» è il
+    vecchio menu ⋯. Nei pannelli i campi vanno su 2, 3 o 4 colonne secondo
+    la larghezza del pannello (container query), non dello schermo. Fuori
+    dall'editor lo stesso componente è un foglio dal basso;
+  - **3D nella stessa pagina**: «Pianta | 3D» in alto al posto del
+    pulsante 3D; il 3D non è più una finestra sopra l'editor ma prende il
+    posto della pianta, con la stessa intestazione (annulla e ripeti), la
+    stessa colonna dei pannelli (l'elemento scelto si modifica lì, si apre
+    l'allestimento senza uscire) e gli stessi tasti (Esc: strumento, scelta,
+    poi torna alla pianta). Inquadrature, fasci, sigle, muri e «Salva
+    immagine» in una barra di vetro in alto; bussola, legenda e strumento in
+    uso in basso, sempre nella parte non coperta dal pannello;
+  - **correzioni**: nel 3D un tocco fuori dall'americana col traverso non
+    aggancia più un punto a caso; uno strumento di disegno chiesto dal 3D
+    (es. «Metti sulla pianta») chiude il 3D e torna alla pianta;
+    `eForma` accetta solo le forme vere (non «toString»);
+  - **torri fatte di pezzi, come le americane** (documento versione 5,
+    `0014_planimetrie_torri.sql`: controlla solo la forma dei campi nuovi;
+    i disegni vecchi si leggono e le torri si compongono da sole):
+    - una torre è `3 m + 3 m + base` (`componiTorre` in
+      `allestimento.ts`: pezzi dal basso, altezza vera = somma). Sotto una
+      struttura si compone da sola fino a circa 50 cm sopra l'americana, col
+      minor numero di pezzi anche se sporge fino a 1 m in più (a 5 m: 3 + 3,
+      non più 3 + 2 + 0,5: **nei disegni vecchi il materiale delle torri può
+      cambiare**). Dalla scheda della struttura i pezzi si tolgono e si
+      aggiungono (`PezziTorre.tsx`): valgono per tutte le torri di quel
+      tipo in quella struttura (`Struttura.torri`) finché arrivano
+      all'americana, altrimenti si ricompongono;
+    - **torre in piedi da sola**: con lo strumento di una torre, toccando
+      un punto libero (pianta o 3D, anche sul palco) nasce un elemento a sé
+      (`Apparecchio` con `pezzi`, `alto` = somma): si sposta, gira,
+      duplica e numera come il resto. Nasce di 6 m, o uguale all'ultima
+      dello stesso tipo. Non si appende e «Rinumera» non la tocca (divide i
+      numeri con le torri delle strutture);
+    - nel materiale: pezzi, base e «articoli in più per ogni torre» (pesi,
+      controventi…); sleeve block e top section solo se regge una struttura;
+    - avvisi nuovi: base o sleeve block da scegliere, pezzi presi in prestito
+      da un'americana di un'altra sezione, pezzi verticali mancanti;
+    - **3D pezzo per pezzo**: `trattiStruttura` dice quali pezzi vanno su
+      ogni lato e in che ordine, e la usano sia il conto del materiale sia il
+      3D: quello che si vede è quello che si porta. Ogni pezzo ha i telai e
+      i quattro giunti alle estremità; base a croce, o blocco se il nome
+      dell'articolo parla di peso o zavorra; bracci degli angoli a 2 vie.
+      Il pulsante «Pezzi» mostra la lunghezza su ognuno.
+      Giunti, spine e coppiglie si vedono ma **non si contano ancora**.
+- **L'app sul computer** (da 1024 px, `lg:`; sul telefono resta com'era):
+  - **menu fisso a sinistra** (`MenuPc.tsx`) con tutte le pagine scritte per
+    intero, i contatori, i dati dell'azienda, le impostazioni ed «Esci»; la
+    barra in basso c'è solo sul telefono. Le pagine a tutto schermo (editor,
+    carico, rientro, scelta del materiale, stampa) non hanno il menu;
+  - **niente pulsanti solo con l'icona** dove conta: «Indietro» e le azioni
+    in alto mostrano il nome (è il loro `aria-label`: va scritto bene);
+  - **scritte più grandi**: `text-nota` (12 px, 14 sul computer) e
+    `text-mini` (10,5 e 13) al posto delle misure scritte a mano; anche
+    `text-xs` e `text-sm` crescono. Sotto i 13 px solo il foglio del
+    preventivo, che è quello di carta;
+  - **parole da mouse**: `conMouse` (`lib/mouse.ts`) cambia «Tocca» in
+    «Clicca» e i gesti a due dita nel tasto destro. I testi nuovi si scrivono
+    per il dito e si passano da lì. Con il mouse la fotocamera di carico e
+    rientro parte spenta;
+  - «Indietro» (`useTorna`) sale alla pagina sopra se la pagina è stata
+    aperta da un collegamento diretto; i moduli che si aprono dentro la pagina
+    si portano in vista da soli (`inVista`);
+  - gli **avvisi** stanno al centro della parte libera e sotto i comandi
+    (`--centro-avvisi` e `--alto-avvisi`, scritte dall'editor);
+  - **editor**: aprendo o chiudendo un pannello la pianta si rimpicciolisce e
+    si sposta da sola nella parte libera; nel 3D si sposta l'immagine
+    (`setViewOffset`: i clic restano esatti) e si riadatta l'inquadratura,
+    a meno che la vista l'abbia mossa la persona. Pulsanti − + «Vedi tutto»,
+    tasto destro per spostare;
+  - **scritte sul disegno senza accavallarsi** (`scritte.ts`): ognuna ha più
+    posti possibili e prende il primo libero, in ordine d'importanza. A
+    schermo quelle senza posto si nascondono (ingrandendo tornano); nei file
+    ci sono tutte, tranne le misure dei lati delle americane quando
+    finirebbero sopra a un'altra scritta. Nelle miniature niente sigle;
+  - **errori veri trovati guardando le pagine**: la dashboard contava anche i
+    sub-noleggi riconsegnati; gli errori di Supabase si leggevano «[object
+    Object]»; in fondo alle pagine la barra in alto diventava trasparente;
+    «liberi −1» nelle proposte di struttura.
 
 ## Risposte già date (da applicare negli step successivi)
 
@@ -688,11 +904,13 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
    sui pezzi?
 4. Strutture (le misure, i cubi preferiti con gli angoli a 2 vie possibili,
    i pezzi curvi, le torri ground support e i motori come articoli del
-   magazzino sono confermati); per ora valgono: campata indicativa 6 m per
+   magazzino sono confermati; le torri si montano a pezzi come le americane);
+   giunti, spine e coppiglie: quanti per ogni attacco, e articoli separati o
+   kit? Finché non si sa non si contano. Per ora valgono: campata indicativa 6 m per
    l'americana da 29 cm e 8 m da 35 cm in su, sbalzo massimo 1 m; torre
-   alta quanto la quota + 0,5 m; «Nascondi» solo nel disegno e nel 3D
+   alta almeno la quota + 0,5 m; «Nascondi» solo nel disegno e nel 3D
    (materiale e PDF le contano sempre); accessori dei motori scelti per
-   ogni tipo di motore; nessuna migrazione nuova.
+   ogni tipo di motore.
 5. Nome definitivo dell'app e logo (ora: "Magazzino", logo provvisorio in
    `public/logo.svg`; dopo averlo sostituito: `npm run icone`).
 
@@ -801,6 +1019,14 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
   versione 2 convertito, 3D, PDF, versione 4 in sola lettura, dipendente.
   Non provati: Supabase vero, il tocco su un telefono vero, il PDF guardato
   a occhio.
+- Torri a pezzi: 31 controlli in Node sui conti (torre da sola, sotto una
+  struttura, alzata e riabbassata, salvata e riletta, versione 4, dati
+  sporchi, avvisi, scorte, pezzi disegnati = pezzi contati), 14 sul motore
+  3D (altezze, base, scelta, trascinamento, strumento a terra, sul palco e
+  sull'americana, cartellini); `0014` e `planimetrie_prova.sql` su PGlite
+  (disegno vecchio già presente, forme sbagliate respinte, MS003). Vista 3D
+  e `PezziTorre` guardati con Edge senza finestra su pagine temporanee. Non
+  provati: l'editor intero nel browser, Supabase vero.
 - Le animazioni (fogli, pagine) si provano con Chrome senza finestra
   pilotato dal protocollo DevTools (WebSocket da Node, tempo reale): con
   `--virtual-time-budget` GSAP rallenta (lag smoothing) e i risultati

@@ -8,7 +8,7 @@ import { Campo } from '../../components/ui/Campo'
 import { Pulsante } from '../../components/ui/Pulsante'
 import { Scheda } from '../../components/ui/Scheda'
 import { StatoVuoto } from '../../components/ui/StatoVuoto'
-import { formatDataOra, formatEuro } from '../../lib/format'
+import { contati, formatDataOra, formatEuro } from '../../lib/format'
 import { leggiNumero, testoNumero } from '../../lib/numeri'
 import { useOnline } from '../../lib/online'
 import { PASSAGGI_SUBNOLEGGIO, STATI_LAVORO, STATI_SUBNOLEGGIO, type StatoSub } from '../../lib/stati'
@@ -174,7 +174,7 @@ export function SchedaSubnoleggio() {
         <Stato s={s} />
 
         <section>
-          <h2 className="titolo-gruppo">Materiale · {s.righe.reduce((t, r) => t + r.quantita, 0)} pezzi</h2>
+          <h2 className="titolo-gruppo">Materiale · {contati(s.righe.reduce((t, r) => t + r.quantita, 0), 'pezzo', 'pezzi')}</h2>
           <ul className="lista-ios overflow-hidden rounded-2xl bg-superficie">
             {s.righe.map((r) => {
               const contenuto = (

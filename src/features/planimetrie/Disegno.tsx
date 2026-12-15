@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from 'react'
+import { createContext, memo, useContext, type ReactNode } from 'react'
 import { centroStruttura, dettaglioStruttura, giunti, latiStruttura, moduli, puntoSostegno } from './allestimento'
 import {
   APERTURE,
@@ -25,6 +25,7 @@ import {
   type Voce,
   type Zona,
 } from './modello'
+import { disponi, larghezzaTesto, type Ingombro, type Scritta } from './scritte'
 import { FormaApparecchio, FormaSostegno, TrattoAmericana, TrattoCurvo } from './Simboli'
 
 /**
@@ -59,9 +60,18 @@ type Props = {
   tenue?: Livello | null
   /** false = senza strutture e apparecchi */
   allestimento?: boolean
+  /** scritte più grandi (1,2 sugli schermi grandi: si guardano da più lontano) */
+  carattere?: number
+  /** anteprima piccola: solo nomi di oggetti e zone, niente sigle */
+  miniatura?: boolean
   /** true = le strutture nascoste non si disegnano (nell'editor; nei file ci sono sempre) */
   nascondi?: boolean
 }
+
+/** Quanto sono ingrandite le scritte */
+const Carattere = createContext(1)
+/** Dove va una scritta, per chiave (null = non c'è posto) */
+type Posto = (chiave: string) => Punto | null
 
 /** Angolo di un testo lungo un segmento, sempre leggibile (mai capovolto) */
 function angoloDritto(a: Punto, b: Punto): number {
@@ -76,10 +86,12 @@ function angoloDritto(a: Punto, b: Punto): number {
  * (font-size normale) e poi si rimpicciolisce con scale(u): con un
  * font-size minuscolo in metri Chrome sovrappone le lettere.
  */
-function Etichetta({ x, y, testo, u, dim = 11, angolo = 0, colore = INCHIOSTRO, grassetto = false }: { x: number; y: number; testo: string; u: number; dim?: number; angolo?: number; colore?: string; grassetto?: boolean }) {
+function Etichetta({ p, testo, u, dim = 11, angolo = 0, colore = INCHIOSTRO, grassetto = false }: { p: Punto | null; testo: string; u: number; dim?: number; angolo?: number; colore?: string; grassetto?: boolean }) {
+  const f = useContext(Carattere)
+  if (!p) return null
   return (
     <text
-      transform={`translate(${x} ${y})${angolo ? ` rotate(${angolo})` : ''} scale(${u})`}
+      transform={`translate(${p.x} ${p.y})${angolo ? ` rotate(${angolo})` : ''} scale(${u * f})`}
       fontSize={dim}
       fontFamily={FONT}
       fontWeight={grassetto ? 700 : 500}
@@ -97,7 +109,7 @@ function Etichetta({ x, y, testo, u, dim = 11, angolo = 0, colore = INCHIOSTRO, 
   )
 }
 
-function MisureLati({ punti, chiusa, scostamento, u, verificata }: { punti: Punto[]; chiusa: boolean; scostamento: number; u: number; verificata: boolean }) {
+function misureLati(id: string, { punti, chiusa, spessore }: Parete, u: number, f: number, verificata: boolean): (Scritta & { angolo: number })[] {
   // verso esterno: dipende dal senso in cui è stato disegnato il perimetro
   let s = 0
   for (let i = 0; i < punti.length; i++) {
@@ -107,7 +119,7 @@ function MisureLati({ punti, chiusa, scostamento, u, verificata }: { punti: Punt
   }
   const verso = chiusa && s < 0 ? -1 : 1
   const lati = chiusa ? punti.length : punti.length - 1
-  const testi: ReactNode[] = []
+  const testi: (Scritta & { angolo: number })[] = []
   for (let i = 0; i < lati; i++) {
     const a = punti[i]
     const b = punti[(i + 1) % punti.length]
@@ -115,15 +127,14 @@ function MisureLati({ punti, chiusa, scostamento, u, verificata }: { punti: Punt
     if (l < 40 * u) continue // lato troppo corto per scriverci sopra
     const nx = ((b.y - a.y) / l) * verso
     const ny = (-(b.x - a.x) / l) * verso
-    const d = scostamento + 9 * u
-    const x = (a.x + b.x) / 2 + nx * d
-    const y = (a.y + b.y) / 2 + ny * d
-    testi.push(<Etichetta key={i} x={x} y={y} testo={metri(l, verificata)} u={u} dim={10.5} angolo={angoloDritto(a, b)} colore={MISURA} />)
+    const d = spessore / 2 + 9 * u * f
+    const posti = [0.5, 0.35, 0.65].flatMap((k) => [1, -1].map((v) => ({ x: a.x + (b.x - a.x) * k + nx * d * v, y: a.y + (b.y - a.y) * k + ny * d * v })))
+    testi.push({ chiave: `${id}:${i}`, testo: metri(l, verificata), dim: 10.5 * f, posti, angolo: angoloDritto(a, b) })
   }
-  return <>{testi}</>
+  return testi
 }
 
-function DisegnoParete({ p, u, misure, verificata, interattivo }: { p: Parete; u: number; misure: boolean; verificata: boolean; interattivo: boolean }) {
+function DisegnoParete({ p, u, misure, verificata, interattivo, posto }: { p: Parete; u: number; misure: boolean; verificata: boolean; interattivo: boolean; posto: Posto }) {
   const pts = p.punti.map((q) => `${q.x},${q.y}`).join(' ')
   const Forma = p.chiusa ? 'polygon' : 'polyline'
   return (
@@ -139,9 +150,33 @@ function DisegnoParete({ p, u, misure, verificata, interattivo }: { p: Parete; u
         pointerEvents="none"
       />
       {interattivo && <Forma points={pts} fill="none" stroke="transparent" strokeWidth={Math.max(p.spessore, 22 * u)} pointerEvents="stroke" />}
-      {misure && <MisureLati punti={p.punti} chiusa={p.chiusa} scostamento={p.spessore / 2} u={u} verificata={verificata} />}
+      {misure && misureLati(p.id, p, u, 1, verificata).map((m) => <Etichetta key={m.chiave} p={posto(m.chiave)} testo={m.testo} u={u} dim={10.5} angolo={m.angolo} colore={MISURA} />)}
     </g>
   )
+}
+
+/** I tratti dritti dei muri: le scritte ci stanno accanto, non sopra (gli obliqui si lasciano stare) */
+function ingombriParete(p: Parete, u: number): Ingombro[] {
+  return p.punti.flatMap((a, i) => {
+    const b = p.punti[i + 1] ?? (p.chiusa ? p.punti[0] : null)
+    if (!b) return []
+    const l = Math.abs(b.x - a.x)
+    const h = Math.abs(b.y - a.y)
+    if (Math.min(l, h) > 0.02 * Math.max(l, h)) return []
+    // (+2 px: «disponi» li toglie)
+    const s = Math.max(p.spessore, 2 * u) + 2 * u
+    return [{ id: p.id, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, l: l + s, h: h + s }]
+  })
+}
+
+/** I lati dritti e orizzontali o verticali di un'americana */
+function ingombriStruttura(s: Struttura, sezione: number, u: number): Ingombro[] {
+  return latiStruttura(s).flatMap((x) => {
+    const l = Math.abs(x.b.x - x.a.x)
+    const h = Math.abs(x.b.y - x.a.y)
+    if (x.curva || Math.min(l, h) > 0.02 * Math.max(l, h)) return []
+    return [{ id: s.id, x: (x.a.x + x.b.x) / 2, y: (x.a.y + x.b.y) / 2, l: l + sezione + 2 * u, h: h + sezione + 2 * u }]
+  })
 }
 
 function centro(punti: Punto[]): Punto {
@@ -149,9 +184,25 @@ function centro(punti: Punto[]): Punto {
   return { x: s.x / punti.length, y: s.y / punti.length }
 }
 
-function DisegnoZona({ z, u, misure, verificata, interattivo }: { z: Zona; u: number; misure: boolean; verificata: boolean; interattivo: boolean }) {
-  const colore = ZONE[z.genere].colore
+/** Nome e superficie della zona: al centro, o in un angolo libero se sopra ci sono apparecchi */
+function scritteZona(z: Zona, u: number, f: number, misure: boolean, verificata: boolean): Scritta {
   const c = centro(z.punti)
+  const nome = z.etichetta || ZONE[z.genere].nome
+  const sup = misure ? metriQuadri(area(z.punti), verificata) : ''
+  const testo = nome.length > sup.length ? nome : sup
+  const ys = z.punti.map((q) => q.y)
+  const xs = z.punti.map((q) => q.x)
+  const mh = (misure ? 17 : 10) * u * f
+  const ml = (larghezzaTesto(testo, 12 * f) / 2 + 4) * u
+  const [su, giu, sx, dx] = [Math.min(...ys) + mh, Math.max(...ys) - mh, Math.min(...xs) + ml, Math.max(...xs) - ml]
+  const posti = [c, { x: c.x, y: su }, { x: c.x, y: giu }, { x: dx + 2 * ml, y: c.y }, { x: sx - 2 * ml, y: c.y }, { x: c.x, y: su - 2 * mh }, { x: c.x, y: giu + 2 * mh }, { x: sx, y: su }, { x: dx, y: su }, { x: sx, y: giu }, { x: dx, y: giu }]
+  return { chiave: z.id, testo, dim: 12 * f, righe: misure ? 2 : 1, posti, sempre: true }
+}
+
+function DisegnoZona({ z, u, misure, verificata, interattivo, posto }: { z: Zona; u: number; misure: boolean; verificata: boolean; interattivo: boolean; posto: Posto }) {
+  const f = useContext(Carattere)
+  const colore = ZONE[z.genere].colore
+  const c = posto(z.id) ?? centro(z.punti)
   const nome = z.etichetta || ZONE[z.genere].nome
   return (
     <g data-id={interattivo ? z.id : undefined}>
@@ -164,8 +215,8 @@ function DisegnoZona({ z, u, misure, verificata, interattivo }: { z: Zona; u: nu
         strokeDasharray={`${7 * u} ${4 * u}`}
         pointerEvents={interattivo ? 'visiblePainted' : 'none'}
       />
-      <Etichetta x={c.x} y={c.y - (misure ? 7 * u : 0)} testo={nome} u={u} dim={12} colore={colore} grassetto />
-      {misure && <Etichetta x={c.x} y={c.y + 8 * u} testo={metriQuadri(area(z.punti), verificata)} u={u} dim={10.5} colore={MISURA} />}
+      <Etichetta p={{ x: c.x, y: c.y - (misure ? 7 * u * f : 0) }} testo={nome} u={u} dim={12} colore={colore} grassetto />
+      {misure && <Etichetta p={{ x: c.x, y: c.y + 8 * u * f }} testo={metriQuadri(area(z.punti), verificata)} u={u} dim={10.5} colore={MISURA} />}
     </g>
   )
 }
@@ -286,23 +337,34 @@ function etichettaOggetto(o: Oggetto): string {
   return ''
 }
 
-function DisegnoOggetto({ o, u, interattivo }: { o: Oggetto; u: number; interattivo: boolean }) {
+function scritteOggetto(o: Oggetto, u: number, f: number, americane: Ingombro[]): Scritta | null {
   const testo = etichettaOggetto(o)
+  if (!testo) return null
   // le scritte di aperture e oggetti piccoli vanno fuori, verso "dentro" (+y)
   const fuori = APERTURE.has(o.tipo) || Math.min(o.larghezza, o.profondita) < 30 * u
-  let pos = { x: o.x, y: o.y }
+  const r = (o.rotazione * Math.PI) / 180
+  const a = (dx: number, dy: number) => ({ x: o.x + dx * Math.cos(r) - dy * Math.sin(r), y: o.y + dx * Math.sin(r) + dy * Math.cos(r) })
+  let posti = [a(0, 0), a(0, -o.profondita / 4), a(0, o.profondita / 4)]
   if (fuori) {
-    const sp = o.profondita / 2 + (o.tipo === 'porta' ? o.larghezza : 0) + 10 * u
-    const r = (o.rotazione * Math.PI) / 180
-    pos = { x: o.x - Math.sin(r) * sp, y: o.y + Math.cos(r) * sp }
+    // di fianco a un muro verticale la scritta è lunga: più lontana, così non ci finisce sopra
+    const l = larghezzaTesto(testo, 11 * f) / 2
+    const m = (Math.abs(Math.sin(r)) * l + Math.abs(Math.cos(r)) * 7 * f + 3) * u
+    const dentro = o.profondita / 2 + m
+    const primo = dentro + (o.tipo === 'porta' ? o.larghezza : 0)
+    posti = [a(0, primo), ...(APERTURE.has(o.tipo) ? [18, 36, 54].map((k) => a(0, primo + k * u * f)) : []), a(0, -dentro - (o.tipo === 'uscita' ? 34 * u : 0)), a(0, dentro + 16 * u * f)]
   }
+  return { chiave: o.id, testo, dim: 11 * f, posti, sempre: true, evita: fuori ? americane : undefined }
+}
+
+function DisegnoOggetto({ o, u, interattivo, posto }: { o: Oggetto; u: number; interattivo: boolean; posto: Posto }) {
+  const testo = etichettaOggetto(o)
   return (
     <g data-id={interattivo ? o.id : undefined}>
       <g transform={`translate(${o.x} ${o.y}) rotate(${o.rotazione})`} pointerEvents={interattivo ? undefined : 'none'}>
         <Simbolo o={o} u={u} />
         {interattivo && <AreaTocco o={o} />}
       </g>
-      {testo && <Etichetta x={pos.x} y={pos.y} testo={testo} u={u} dim={11} colore={o.tipo === 'uscita' ? '#15803d' : INCHIOSTRO} grassetto={o.tipo === 'palco' || o.tipo === 'uscita'} />}
+      {testo && <Etichetta p={posto(o.id)} testo={testo} u={u} dim={11} colore={o.tipo === 'uscita' ? '#15803d' : INCHIOSTRO} grassetto={o.tipo === 'palco' || o.tipo === 'uscita'} />}
     </g>
   )
 }
@@ -317,7 +379,8 @@ function DisegnoQuota({ q, u, verificata, interattivo }: { q: Quota; u: number; 
   const nx = -Math.sin(ang)
   const ny = Math.cos(ang)
   const verso = angoloDritto(q.a, q.b) === gradi(ang) ? -1 : 1
-  const m = { x: (q.a.x + q.b.x) / 2 + nx * 9 * u * verso, y: (q.a.y + q.b.y) / 2 + ny * 9 * u * verso }
+  const f = useContext(Carattere)
+  const m = { x: (q.a.x + q.b.x) / 2 + nx * 9 * u * f * verso, y: (q.a.y + q.b.y) / 2 + ny * 9 * u * f * verso }
   return (
     <g data-id={interattivo ? q.id : undefined}>
       <g stroke={MISURA} strokeWidth={1.2 * u} pointerEvents="none">
@@ -326,7 +389,7 @@ function DisegnoQuota({ q, u, verificata, interattivo }: { q: Quota; u: number; 
         <line x1={q.b.x - tx} y1={q.b.y - ty} x2={q.b.x + tx} y2={q.b.y + ty} strokeWidth={2 * u} />
       </g>
       {interattivo && <line x1={q.a.x} y1={q.a.y} x2={q.b.x} y2={q.b.y} stroke="transparent" strokeWidth={22 * u} />}
-      {l > 0 && <Etichetta x={m.x} y={m.y} testo={q.etichetta || metri(l, verificata)} u={u} dim={11} angolo={angoloDritto(q.a, q.b)} colore={MISURA} grassetto />}
+      {l > 0 && <Etichetta p={m} testo={q.etichetta || metri(l, verificata)} u={u} dim={11} angolo={angoloDritto(q.a, q.b)} colore={MISURA} grassetto />}
     </g>
   )
 }
@@ -349,33 +412,80 @@ function DisegnoTesto({ t, interattivo }: { t: Testo; interattivo: boolean }) {
   )
 }
 
+type LatoM = ReturnType<typeof latiStruttura>[number]
+const angoloLato = (l: LatoM) => {
+  const ang = direzioneLato(l.a, l.b, l.curva, 0.5)
+  return ang > 90 || ang < -90 ? ang + 180 : ang
+}
+const nomeStruttura = (s: Struttura, elenco: Voce[]) => `${s.nome} · ↑ ${metri(s.quota)}${dettaglioStruttura(s, elenco).avvisi.length ? ' ⚠' : ''}`
+
+/** Nome (fuori), sigle dei sostegni (verso l'esterno) e lunghezze dei lati (dentro) */
+function scritteStruttura(s: Struttura, voci: Map<string, Voce>, u: number, f: number, misure: boolean, verificata: boolean): { nome: Scritta; sostegni: Scritta[]; misure: Scritta[] } {
+  const elenco = [...voci.values()]
+  const sez = Math.max(voci.get(s.voce)?.larghezza ?? 0.29, 6 * u)
+  const latiM = latiStruttura(s)
+  const centro = centroStruttura(s)
+  /** punto lungo il lato, spostato di «d» verso fuori (verso 1) o dentro (−1) */
+  const accanto = (l: LatoM, t: number, d: number, verso: 1 | -1): Punto => {
+    const q = puntoLato(l.a, l.b, l.curva, t)
+    const dir = (direzioneLato(l.a, l.b, l.curva, t) * Math.PI) / 180
+    const n = { x: -Math.sin(dir), y: Math.cos(dir) }
+    const segno = ((q.x - centro.x) * n.x + (q.y - centro.y) * n.y < 0 ? -1 : 1) * verso
+    return { x: q.x + n.x * d * segno, y: q.y + n.y * d * segno }
+  }
+  // nome: accanto ai lati più lunghi, fuori o dentro. Mai lontano: sembrerebbe il nome di un'altra
+  const testo = nomeStruttura(s, elenco)
+  const meta = (larghezzaTesto(testo, 11 * f) / 2) * u
+  const lunghi = [...latiM].sort((a, b) => b.lunghezza - a.lunghezza)
+  const distacco = (l: LatoM) => {
+    const dir = (direzioneLato(l.a, l.b, l.curva, 0.5) * Math.PI) / 180
+    // accanto a un lato verticale la scritta (orizzontale) va scostata di mezza larghezza
+    return sez / 2 + Math.abs(Math.sin(dir)) * meta + 12 * u * f
+  }
+  const nome: Scritta = {
+    chiave: `${s.id}:nome`,
+    testo,
+    dim: 11 * f,
+    posti: lunghi.slice(0, 4).flatMap((l) => [0.5, 0.25, 0.75, 0.05, 0.95].flatMap((t) => ([1, -1] as const).map((v) => accanto(l, t, distacco(l), v)))),
+  }
+  const sostegni = s.sostegni.flatMap((x): Scritta[] => {
+    const t = voci.get(x.voce)
+    if (!t || !s.lati[x.lato]) return []
+    const p = puntoSostegno(s, x)
+    const d = (t.simbolo === 'elevatrice' ? Math.max(t.larghezza / 2, sez) : sez) + 12 * u * f
+    const base = Math.atan2(p.y - centro.y, p.x - centro.x)
+    return [{ chiave: `${s.id}:s:${x.id}`, testo: `${t.sigla}.${x.numero}`, dim: 9.5 * f, di: x.id, posti: [0, 1, -1, 2, -2, 3, -3, 4].map((k) => ({ x: p.x + Math.cos(base + (k * Math.PI) / 4) * d, y: p.y + Math.sin(base + (k * Math.PI) / 4) * d })) }]
+  })
+  const lunghezze = misure
+    ? latiM
+        .filter((l) => l.lunghezza >= 50 * u)
+        .map((l): Scritta => {
+          const o = sez / 2 + 9 * u * f
+          return {
+            chiave: `${s.id}:m${l.i}`,
+            testo: metri(l.lunghezza, verificata),
+            dim: 10 * f,
+            angolo: angoloLato(l),
+            posti: ([-1, 1] as const).flatMap((v) => [0.5, 0.35, 0.65, 0.2, 0.8].map((t) => accanto(l, t, o, v))),
+            facoltativa: true,
+          }
+        })
+    : []
+  return { nome, sostegni, misure: lunghezze }
+}
+
 /**
  * Struttura vista dall'alto: lati col traliccio (anche curvi), cubi e angoli
  * sui nodi, sostegni (torri, torri elevatrici, motori) con la loro sigla,
  * nome con la quota (⚠ se c'è qualcosa da controllare) e lunghezze dei lati.
  */
-function DisegnoStruttura({ s, voci, u, misure, verificata, interattivo }: { s: Struttura; voci: Map<string, Voce>; u: number; misure: boolean; verificata: boolean; interattivo: boolean }) {
+function DisegnoStruttura({ s, voci, u, misure, verificata, interattivo, posto }: { s: Struttura; voci: Map<string, Voce>; u: number; misure: boolean; verificata: boolean; interattivo: boolean; posto: Posto }) {
   const voce = voci.get(s.voce) ?? null
   const elenco = [...voci.values()]
   const sez = Math.max(voce?.larghezza ?? 0.29, 6 * u)
   const c = voce?.colore ?? GRIGIO
   const latiM = latiStruttura(s)
   const g = giunti(s, voce, elenco)
-  const avvisi = dettaglioStruttura(s, elenco).avvisi.length
-  const centro = centroStruttura(s)
-  // nome dal lato più lungo, verso l'esterno
-  let lungo = latiM[0]
-  for (const l of latiM) if (l.lunghezza > lungo.lunghezza) lungo = l
-  const mezzo = puntoLato(lungo.a, lungo.b, lungo.curva, 0.5)
-  const dir = (direzioneLato(lungo.a, lungo.b, lungo.curva, 0.5) * Math.PI) / 180
-  let nx = -Math.sin(dir)
-  let ny = Math.cos(dir)
-  if ((mezzo.x - centro.x) * nx + (mezzo.y - centro.y) * ny < 0) {
-    nx = -nx
-    ny = -ny
-  }
-  const off = sez / 2 + 12 * u
-  const titolo = `${s.nome} · ↑ ${metri(s.quota)}${avvisi ? ' ⚠' : ''}`
   return (
     <g data-id={interattivo ? s.id : undefined}>
       {latiM.map((l) =>
@@ -415,16 +525,12 @@ function DisegnoStruttura({ s, voci, u, misure, verificata, interattivo }: { s: 
         const t = voci.get(x.voce)
         if (!t || !s.lati[x.lato]) return null
         const p = puntoSostegno(s, x)
-        const dx = p.x - centro.x
-        const dy = p.y - centro.y
-        const dl = Math.hypot(dx, dy) || 1
-        const d = (t.simbolo === 'elevatrice' ? Math.max(t.larghezza / 2, sez) : sez) + 12 * u
         return (
           <g key={x.id} pointerEvents="none">
             <g transform={`translate(${p.x} ${p.y})`}>
               <FormaSostegno simbolo={t.simbolo} s={sez} c={t.colore} u={u} ingombro={t.larghezza} />
             </g>
-            <Etichetta x={p.x + (dx / dl) * d} y={p.y + (dy / dl) * d} testo={`${t.sigla}.${x.numero}`} u={u} dim={9.5} colore={t.colore} grassetto />
+            <Etichetta p={posto(`${s.id}:s:${x.id}`)} testo={`${t.sigla}.${x.numero}`} u={u} dim={9.5} colore={t.colore} grassetto />
           </g>
         )
       })}
@@ -441,49 +547,69 @@ function DisegnoStruttura({ s, voci, u, misure, verificata, interattivo }: { s: 
             pointerEvents="stroke"
           />
         ))}
-      <Etichetta x={mezzo.x + nx * off} y={mezzo.y + ny * off} testo={titolo} u={u} dim={11} colore={c} grassetto />
+      <Etichetta p={posto(`${s.id}:nome`)} testo={nomeStruttura(s, elenco)} u={u} dim={11} colore={c} grassetto />
       {misure &&
         latiM.map((l) => {
           if (l.lunghezza < 50 * u) return null
-          const q = puntoLato(l.a, l.b, l.curva, 0.5)
-          const d0 = (direzioneLato(l.a, l.b, l.curva, 0.5) * Math.PI) / 180
-          let mx = -Math.sin(d0)
-          let my = Math.cos(d0)
-          // le misure dentro, il nome fuori
-          if ((q.x - centro.x) * mx + (q.y - centro.y) * my > 0) {
-            mx = -mx
-            my = -my
-          }
-          const o = sez / 2 + 9 * u
-          const ang = gradi(d0)
-          return <Etichetta key={`m${l.i}`} x={q.x + mx * o} y={q.y + my * o} testo={metri(l.lunghezza, verificata)} u={u} dim={10} angolo={ang > 90 || ang < -90 ? ang + 180 : ang} colore={c} />
+          return <Etichetta key={`m${l.i}`} p={posto(`${s.id}:m${l.i}`)} testo={metri(l.lunghezza, verificata)} u={u} dim={10} angolo={angoloLato(l)} colore={c} />
         })}
     </g>
   )
 }
 
-/** Apparecchio: simbolo del suo genere nel colore del tipo, con sigla e numero */
-function DisegnoApparecchio({ a, voce, u, interattivo }: { a: Apparecchio; voce: Voce; u: number; interattivo: boolean }) {
-  const superficie = SIMBOLI[voce.simbolo].superficie
-  const w = Math.max(a.larghezza, 12 * u)
-  const d = Math.max(a.profondita, (superficie ? 6 : 12) * u)
+const siglaApparecchio = (a: Apparecchio, voce: Voce) => `${voce.sigla}.${a.numero}${a.quantita > 1 && voce.simbolo !== 'ledwall' ? ` ×${a.quantita}` : ''}${a.etichetta ? ` ${a.etichetta}` : ''}`
+
+/** Larghezza e profondità disegnate: mai più piccole di quello che si vede e si tocca */
+function misureSimbolo(a: Apparecchio, voce: Voce, u: number) {
+  return { w: Math.max(a.larghezza, 12 * u), d: Math.max(a.profondita, (SIMBOLI[voce.simbolo].superficie ? 6 : 12) * u) }
+}
+
+/** Quanto occupa il simbolo, già girato */
+function ingombroApparecchio(a: Apparecchio, voce: Voce, u: number): Ingombro {
+  const { w, d } = misureSimbolo(a, voce, u)
   const r = (a.rotazione * Math.PI) / 180
-  // scritta dietro (dalla parte opposta al fronte)
-  const sp = d / 2 + 9 * u
-  const pos = { x: a.x + Math.sin(r) * sp, y: a.y - Math.cos(r) * sp }
-  const testo = `${voce.sigla}.${a.numero}${a.quantita > 1 && voce.simbolo !== 'ledwall' ? ` ×${a.quantita}` : ''}${a.etichetta ? ` ${a.etichetta}` : ''}`
+  const c = Math.abs(Math.cos(r))
+  const n = Math.abs(Math.sin(r))
+  return { id: a.id, x: a.x, y: a.y, l: w * c + d * n, h: w * n + d * c }
+}
+
+/** Sigla: dietro (dalla parte opposta al fronte), se no davanti o di fianco */
+function scritteApparecchio(a: Apparecchio, voce: Voce, u: number, f: number): Scritta {
+  const testo = siglaApparecchio(a, voce)
+  const { l, h } = ingombroApparecchio(a, voce, u)
+  const su = h / 2 + 9 * u * f
+  const lato = l / 2 + (larghezzaTesto(testo, 10 * f) / 2 + 2) * u
+  const r = (a.rotazione * Math.PI) / 180
+  const giri: Punto[] = [
+    { x: 0, y: -su },
+    { x: lato, y: 0 },
+    { x: 0, y: su },
+    { x: -lato, y: 0 },
+  ]
+  // si comincia dal lato «dietro» più vicino alla rotazione, poi l'opposto, poi i fianchi
+  const k = ((Math.round(r / (Math.PI / 2)) % 4) + 4) % 4
+  const posti = [k, k + 2, k + 1, k + 3].map((i) => ({ x: a.x + giri[i % 4].x, y: a.y + giri[i % 4].y }))
+  // un ledwall è largo: la sigla può stare lungo tutto il bordo, anche una riga più in là
+  if (SIMBOLI[voce.simbolo].superficie)
+    for (const k of [0, 14]) for (const t of [0.25, -0.25, 0.45, -0.45, 0]) for (const v of [1, -1]) posti.push(l >= h ? { x: a.x + l * t, y: a.y + v * (su + k * u * f) } : { x: a.x + v * (lato + k * u * f), y: a.y + h * t })
+  return { chiave: a.id, testo, dim: 10 * f, posti, di: a.id }
+}
+
+/** Apparecchio: simbolo del suo genere nel colore del tipo, con sigla e numero */
+function DisegnoApparecchio({ a, voce, u, interattivo, posto }: { a: Apparecchio; voce: Voce; u: number; interattivo: boolean; posto: Posto }) {
+  const { w, d } = misureSimbolo(a, voce, u)
   return (
     <g data-id={interattivo ? a.id : undefined}>
       <g transform={`translate(${a.x} ${a.y}) rotate(${a.rotazione})`} pointerEvents={interattivo ? undefined : 'none'}>
         <FormaApparecchio simbolo={voce.simbolo} w={w} d={d} c={voce.colore} u={u} moduli={voce.simbolo === 'ledwall' ? moduli(a, voce).l : 0} />
         {interattivo && <rect x={-w / 2 - 6 * u} y={-d / 2 - 6 * u} width={w + 12 * u} height={d + 12 * u} fill="transparent" />}
       </g>
-      <Etichetta x={pos.x} y={pos.y} testo={testo} u={u} dim={10} colore={voce.colore} grassetto />
+      <Etichetta p={posto(a.id)} testo={siglaApparecchio(a, voce)} u={u} dim={10} colore={voce.colore} grassetto />
     </g>
   )
 }
 
-export const Disegno = memo(function Disegno({ doc, pxPerM, ui = 1, sfondoUrl, misure = true, interattivo = false, attivo, tenue = null, allestimento = true, nascondi = false }: Props) {
+export const Disegno = memo(function Disegno({ doc, pxPerM, ui = 1, sfondoUrl, misure = true, interattivo = false, attivo, tenue = null, allestimento = true, nascondi = false, carattere = 1, miniatura = false }: Props) {
   const u = ui / pxPerM
   const v = doc.scalaVerificata
   const s = doc.sfondo
@@ -499,9 +625,40 @@ export const Disegno = memo(function Disegno({ doc, pxPerM, ui = 1, sfondoUrl, m
   const strutture = allestimento ? doc.elementi.filter((e): e is Struttura => e.tipo === 'struttura' && !(nascondi && e.nascosta) && e.lati.length > 0) : []
   // dall'alto: prima quello che sta più in basso
   const apparecchi = allestimento ? doc.elementi.filter((e): e is Apparecchio => e.tipo === 'apparecchio').sort((a, b) => a.quota - b.quota) : []
+  // dove va ogni scritta: prima le più importanti, che prendono i posti migliori
+  const f = carattere
+  const perStruttura = strutture.map((x) => scritteStruttura(x, voci, u, f, misure, v))
+  const conVoce = apparecchi.flatMap((a) => {
+    const voce = voci.get(a.voce)
+    return voce ? [{ a, voce }] : []
+  })
+  const americane = strutture.flatMap((x) => ingombriStruttura(x, voci.get(x.voce)?.larghezza ?? 0.29, u))
+  const mappa = disponi(
+    [
+      ...doc.elementi.flatMap((e): Scritta[] =>
+        e.tipo === 'testo'
+          ? [{ chiave: e.id, testo: e.etichetta, dim: e.altezza / u, angolo: e.rotazione, posti: [e], sempre: true }]
+          : e.tipo === 'quota'
+            ? [{ chiave: e.id, testo: e.etichetta || metri(distanza(e.a, e.b), v), dim: 11 * f, angolo: angoloDritto(e.a, e.b), posti: [{ x: (e.a.x + e.b.x) / 2, y: (e.a.y + e.b.y) / 2 }], sempre: true }]
+            : [],
+      ),
+      ...oggetti.flatMap((o) => scritteOggetto(o, u, f, americane) ?? []),
+      ...zone.map((z) => scritteZona(z, u, f, misure, v)),
+      // in miniatura le sigle sono puntini illeggibili: bastano i simboli
+      ...(miniatura ? [] : [...perStruttura.map((x) => x.nome), ...perStruttura.flatMap((x) => x.sostegni), ...conVoce.map(({ a, voce }) => scritteApparecchio(a, voce, u, f))]),
+      ...(misure ? pareti.flatMap((p) => misureLati(p.id, p, u, f, v)) : []),
+      ...(miniatura ? [] : perStruttura.flatMap((x) => x.misure)),
+    ],
+    [...conVoce.filter((x) => !SIMBOLI[x.voce.simbolo].superficie).map(({ a, voce }) => ingombroApparecchio(a, voce, u)), ...pareti.flatMap((p) => ingombriParete(p, u))],
+    u,
+    // nei file (ui > 1) c'è tutto: lì non si può ingrandire per leggere
+    ui <= 1,
+  )
+  const posto: Posto = (k) => mappa.get(k) ?? null
   const ia = tocca('ambiente')
   const il = tocca('allestimento')
   return (
+    <Carattere.Provider value={f}>
     <g>
       {s && s.visibile && sfondoUrl && (
         <image
@@ -517,23 +674,23 @@ export const Disegno = memo(function Disegno({ doc, pxPerM, ui = 1, sfondoUrl, m
       )}
       <g opacity={opac('ambiente')}>
         {zone.map((z) => (
-          <DisegnoZona key={z.id} z={z} u={u} misure={misure} verificata={v} interattivo={ia} />
+          <DisegnoZona posto={posto} key={z.id} z={z} u={u} misure={misure} verificata={v} interattivo={ia} />
         ))}
         {pareti.map((p) => (
-          <DisegnoParete key={p.id} p={p} u={u} misure={misure} verificata={v} interattivo={ia} />
+          <DisegnoParete posto={posto} key={p.id} p={p} u={u} misure={misure} verificata={v} interattivo={ia} />
         ))}
         {ordinati.map((o) => (
-          <DisegnoOggetto key={o.id} o={o} u={u} interattivo={ia} />
+          <DisegnoOggetto posto={posto} key={o.id} o={o} u={u} interattivo={ia} />
         ))}
       </g>
       {(strutture.length > 0 || apparecchi.length > 0) && (
         <g opacity={opac('allestimento')}>
           {strutture.map((x) => (
-            <DisegnoStruttura key={x.id} s={x} voci={voci} u={u} misure={misure} verificata={v} interattivo={il} />
+            <DisegnoStruttura posto={posto} key={x.id} s={x} voci={voci} u={u} misure={misure} verificata={v} interattivo={il} />
           ))}
           {apparecchi.map((a) => {
             const voce = voci.get(a.voce)
-            return voce ? <DisegnoApparecchio key={a.id} a={a} voce={voce} u={u} interattivo={il} /> : null
+            return voce ? <DisegnoApparecchio posto={posto} key={a.id} a={a} voce={voce} u={u} interattivo={il} /> : null
           })}
         </g>
       )}
@@ -547,5 +704,6 @@ export const Disegno = memo(function Disegno({ doc, pxPerM, ui = 1, sfondoUrl, m
         )}
       </g>
     </g>
+    </Carattere.Provider>
   )
 })

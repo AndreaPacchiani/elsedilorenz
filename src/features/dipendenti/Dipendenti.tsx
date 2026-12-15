@@ -71,7 +71,7 @@ export function Dipendenti() {
     <>
       <Intestazione
         titolo="Dipendenti"
-        sottotitolo={profili.isPending ? 'Caricamento…' : `${attivi.length} attivi${daPagareTot > 0 ? ` · ${formatEuro(daPagareTot)} da pagare` : ''}`}
+        sottotitolo={profili.isPending ? 'Caricamento…' : `${attivi.length} ${attivi.length === 1 ? 'attivo' : 'attivi'}${daPagareTot > 0 ? ` · ${formatEuro(daPagareTot)} da pagare` : ''}`}
         indietro
         azioni={nuovo}
       />

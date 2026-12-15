@@ -1,6 +1,7 @@
+import { useTorna } from '../../lib/torna'
 import { ChevronLeft, Download, FileX, Printer, Share2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { toast } from 'sonner'
 import { Pulsante } from '../../components/ui/Pulsante'
 import { StatoVuoto } from '../../components/ui/StatoVuoto'
@@ -105,7 +106,7 @@ function Foglio({ doc, logo }: { doc: Documento; logo?: string }) {
 
 export function StampaPreventivo() {
   const { id = '' } = useParams()
-  const naviga = useNavigate()
+  const torna = useTorna()
   const preventivo = usePreventivo(id)
   const impostazioni = useImpostazioni()
   const logo = useUrlFoto(impostazioni.data?.logo_path)
@@ -162,12 +163,14 @@ export function StampaPreventivo() {
   const barra = (
     <div className="pt-safe sticky top-0 z-20 border-b border-bordo bg-sfondo/90 backdrop-blur-lg print:hidden">
       <div className="mx-auto flex max-w-3xl items-center gap-2 px-2 py-2">
-        <button type="button" onClick={() => naviga(-1)} aria-label="Indietro" className="flex size-12 items-center justify-center rounded-full text-primario active:bg-superficie-2">
+        <button type="button" onClick={torna} aria-label="Indietro" className="flex size-12 items-center justify-center rounded-full text-primario active:bg-superficie-2 lg:w-auto lg:gap-1 lg:pr-5 lg:pl-3">
           <ChevronLeft className="size-7" />
+          <span className="hidden font-semibold lg:inline">Indietro</span>
         </button>
         <p className="min-w-0 flex-1 truncate font-semibold">{doc?.titolo ?? 'Preventivo'}</p>
-        <button type="button" onClick={() => window.print()} disabled={!doc} aria-label="Stampa" className="hidden size-12 items-center justify-center rounded-full text-primario active:bg-superficie-2 disabled:opacity-40 sm:flex">
+        <button type="button" onClick={() => window.print()} disabled={!doc} aria-label="Stampa" className="hidden size-12 items-center justify-center gap-2 rounded-full text-primario active:bg-superficie-2 disabled:opacity-40 sm:flex lg:w-auto lg:px-5">
           <Printer className="size-6" />
+          <span className="hidden font-semibold lg:inline">Stampa</span>
         </button>
       </div>
     </div>
@@ -197,7 +200,7 @@ export function StampaPreventivo() {
         <>
           {!impostazioni.data?.ragione_sociale && (
             <p className="mx-auto mt-3 max-w-[210mm] rounded-xl bg-fuori/15 px-4 py-3 text-sm text-fuori print:hidden">
-              Mancano i dati della tua azienda: compilali in Altro → Dati azienda.
+              Mancano i dati della tua azienda: <Link to="/altro/azienda" className="font-semibold underline">compilali in Dati azienda</Link>.
             </p>
           )}
           <div className="py-4 sm:px-4 print:py-0">

@@ -7,6 +7,8 @@ import { Chips } from '../../components/ui/Chips'
 import { Pulsante } from '../../components/ui/Pulsante'
 import { Scheda } from '../../components/ui/Scheda'
 import { useOnline } from '../../lib/online'
+import { conMouse } from '../../lib/mouse'
+import { useTorna } from '../../lib/torna'
 import { messaggioErrore } from '../inventario/azioni'
 import { useLavoro } from '../lavori/dati'
 import { useCreaPlanimetria } from './dati'
@@ -33,6 +35,7 @@ const SORGENTI: { origine: Origine; titolo: string; testo: string; icona: ReactN
 export function NuovaPlanimetria() {
   const { id = '' } = useParams()
   const naviga = useNavigate()
+  const torna = useTorna()
   const online = useOnline()
   const lavoro = useLavoro(id)
   const crea = useCreaPlanimetria()
@@ -83,14 +86,15 @@ export function NuovaPlanimetria() {
   return (
     <div className="min-h-dvh bg-sfondo">
       <header className="pt-safe sticky top-0 z-20 border-b border-bordo bg-sfondo/90 backdrop-blur-lg">
-        <div className="mx-auto flex max-w-xl items-center gap-2 px-2 py-2">
+        <div className="mx-auto flex max-w-xl items-center lg:max-w-3xl gap-2 px-2 py-2">
           <button
             type="button"
-            onClick={() => (origine ? setOrigine(null) : naviga(-1))}
+            onClick={() => (origine ? setOrigine(null) : torna())}
             aria-label="Indietro"
-            className="flex size-12 items-center justify-center rounded-full text-primario active:bg-superficie-2"
+            className="flex size-12 shrink-0 items-center justify-center rounded-full text-primario active:bg-superficie-2 lg:w-auto lg:gap-1 lg:pr-4 lg:pl-2"
           >
             <ChevronLeft className="size-7" />
+            <span className="hidden text-[16px] font-semibold lg:inline">Indietro</span>
           </button>
           <div className="min-w-0 flex-1">
             <p className="truncate font-semibold">Nuova planimetria</p>
@@ -99,7 +103,7 @@ export function NuovaPlanimetria() {
         </div>
       </header>
 
-      <div className="mx-auto max-w-xl space-y-4 p-4 pb-safe">
+      <div className="mx-auto max-w-xl space-y-4 p-4 pb-safe lg:max-w-3xl">
         {!online && <p className="rounded-xl bg-fuori/12 p-3 text-sm text-fuori">Senza rete non si può creare una planimetria.</p>}
 
         {!sorgente ? (
@@ -152,7 +156,7 @@ export function NuovaPlanimetria() {
                     <Campo etichetta="Muri (cm)" inputMode="decimal" value={misure.s} onChange={(e) => setMisure({ ...misure, s: e.target.value })} />
                   </div>
                 ) : (
-                  <p className="mt-3 text-[14px] text-testo-tenue">Disegnerai muri e stanze nell’editor: tocchi i punti o scrivi le lunghezze.</p>
+                  <p className="mt-3 text-[14px] text-testo-tenue">{conMouse('Disegnerai muri e stanze nell’editor: tocchi i punti o scrivi le lunghezze.')}</p>
                 )}
                 <p className="mt-3 text-[13px] text-testo-tenue">Le misure sono sull’asse dei muri. Porte, colonne e ostacoli si aggiungono dopo.</p>
               </Scheda>
@@ -206,7 +210,7 @@ export function NuovaPlanimetria() {
             )}
 
             {origine !== 'disegno' && (
-              <p className="text-[13px] text-testo-tenue">Dopo si apre l’editor: tocchi due punti di cui conosci la distanza (un muro, una porta, la barra della scala) e scrivi la misura vera.</p>
+              <p className="text-[13px] text-testo-tenue">{conMouse('Dopo si apre l’editor: tocchi due punti di cui conosci la distanza (un muro, una porta, la barra della scala) e scrivi la misura vera.')}</p>
             )}
 
             <Pulsante

@@ -1,10 +1,11 @@
 import { Camera, CameraOff, ChevronLeft, CircleAlert, CircleCheck, CircleX, Info, Minus, Plus, X } from 'lucide-react'
 import { useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { useNavigate } from 'react-router'
 import { AreaTesto } from '../../components/ui/AreaTesto'
 import { Campo } from '../../components/ui/Campo'
 import { Foglio } from '../../components/ui/Foglio'
 import { Pulsante } from '../../components/ui/Pulsante'
+import { colMouse, conMouse } from '../../lib/mouse'
+import { useTorna } from '../../lib/torna'
 import { gsap, useGSAP } from '../../lib/animazioni'
 import { CampoCodice, Lettore } from '../scanner/Lettore'
 import type { Segnale } from '../scanner/segnali'
@@ -111,8 +112,11 @@ type Props = {
  * lista; in basso le azioni.
  */
 export function Sessione({ titolo, sottotitolo, fatti, totale, etichetta, esito, chiudiEsito, onCodice, pausa, filtri, barra, children }: Props) {
-  const naviga = useNavigate()
-  const [fotocamera, setFotocamera] = useState(() => localStorage.getItem(CHIAVE_FOTOCAMERA) !== 'no')
+  const torna = useTorna()
+  const [fotocamera, setFotocamera] = useState(() => {
+    const scelta = localStorage.getItem(CHIAVE_FOTOCAMERA)
+    return scelta ? scelta !== 'no' : !colMouse // al computer di solito si scrive o si usa la pistola
+  })
   const percentuale = totale ? Math.min(100, Math.round((fatti / totale) * 100)) : 0
   const completo = fatti >= totale && totale > 0
   const avanzamento = useRef<HTMLDivElement>(null)
@@ -143,12 +147,13 @@ export function Sessione({ titolo, sottotitolo, fatti, totale, etichetta, esito,
     <div className="mx-auto min-h-dvh max-w-3xl pb-40">
       <div className="pt-safe sticky top-0 z-20 border-b border-bordo bg-sfondo/80 backdrop-blur-xl backdrop-saturate-150">
         <div className="flex min-h-14 items-center gap-2 px-3">
-          <button type="button" onClick={() => naviga(-1)} aria-label="Indietro" className="vetro flex size-11 shrink-0 items-center justify-center rounded-full text-testo">
+          <button type="button" onClick={torna} aria-label="Indietro" className="vetro flex size-11 shrink-0 items-center justify-center rounded-full text-testo lg:w-auto lg:gap-1 lg:pr-5 lg:pl-3">
             <ChevronLeft className="size-6" strokeWidth={2.4} />
+            <span className="hidden text-[16px] font-semibold lg:inline">Indietro</span>
           </button>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-[17px] font-semibold">{titolo}</h1>
-            <p className="truncate text-[13px] text-testo-tenue">{sottotitolo}</p>
+            <p className="truncate text-sm text-testo-tenue">{sottotitolo}</p>
           </div>
           <button
             type="button"
@@ -158,7 +163,7 @@ export function Sessione({ titolo, sottotitolo, fatti, totale, etichetta, esito,
             className={`flex h-10 items-center gap-1.5 rounded-full px-3.5 text-[15px] font-semibold ${fotocamera ? 'bg-primario/15 text-primario' : 'bg-testo/[0.08] text-testo-tenue'}`}
           >
             {fotocamera ? <Camera className="size-5" /> : <CameraOff className="size-5" />}
-            {fotocamera ? 'Scansione' : 'A mano'}
+            {fotocamera ? 'Spegni fotocamera' : 'Usa fotocamera'}
           </button>
         </div>
 
@@ -246,7 +251,7 @@ export function Contatore({
         type="button"
         onClick={scrivi}
         disabled={blocca}
-        aria-label={`${etichetta}: ${valore} su ${totale}. Tocca per scrivere il numero`}
+        aria-label={`${etichetta}: ${valore} su ${totale}. ${conMouse('Tocca')} per scrivere il numero`}
         className={`min-w-18 rounded-xl px-2 py-1.5 text-center font-bold tabular-nums ${valore >= totale ? 'text-disponibile' : ''}`}
       >
         {valore} <span className="font-normal text-testo-tenue">/ {totale}</span>

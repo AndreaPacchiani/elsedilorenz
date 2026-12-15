@@ -38,7 +38,7 @@ function VoceTab({ voce }: { voce: Voce }) {
       data-tab
       aria-current={attiva ? 'page' : undefined}
       className={[
-        'relative z-10 flex h-[3.4rem] flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-semibold tracking-normal',
+        'relative z-10 flex h-[3.4rem] flex-col items-center justify-center gap-0.5 rounded-full text-mini font-semibold tracking-normal',
         '[&>svg]:size-[22px] transition-colors duration-300',
         attiva ? 'text-primario' : 'text-testo',
       ].join(' ')}
@@ -52,6 +52,7 @@ function VoceTab({ voce }: { voce: Voce }) {
 /**
  * Barra di navigazione in basso, capsula di vetro che "galleggia" come in
  * iOS 26. Sotto la voce attiva scorre una pillola (animazione GSAP).
+ * Solo su telefono e tablet: sugli schermi grandi c'è MenuPc.
  * "Scansiona" è al centro, pieno e colorato: sempre sotto il pollice.
  */
 export function TabBar() {
@@ -88,7 +89,7 @@ export function TabBar() {
   return (
     <nav
       aria-label="Navigazione principale"
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(env(safe-area-inset-bottom),0.75rem)]"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] lg:hidden"
     >
       <div ref={capsula} className="vetro pointer-events-auto relative mx-auto grid max-w-md grid-cols-5 items-center rounded-full p-1">
         <span

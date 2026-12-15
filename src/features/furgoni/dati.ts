@@ -114,9 +114,10 @@ export function scadenzeDaGuardare(furgoni: Furgone[], oggi = new Date()): Scade
     .sort((a, b) => a.giorni - b.giorni)
 }
 
-export function testoScadenza(s: Pick<Scadenza, 'giorni'>): string {
-  if (s.giorni < -1) return `scaduta da ${-s.giorni} giorni`
-  if (s.giorni === -1) return 'scaduta ieri'
+export function testoScadenza(s: Pick<Scadenza, 'giorni' | 'tipo'>): string {
+  const scaduta = s.tipo === 'scadenza_bollo' ? 'scaduto' : 'scaduta'
+  if (s.giorni < -1) return `${scaduta} da ${-s.giorni} giorni`
+  if (s.giorni === -1) return `${scaduta} ieri`
   if (s.giorni === 0) return 'scade oggi'
   if (s.giorni === 1) return 'scade domani'
   return `scade tra ${s.giorni} giorni`

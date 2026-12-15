@@ -206,6 +206,7 @@ function Materiale({ righe, cambia }: { righe: RigaModulo[]; cambia: (r: RigaMod
           }}
         >
           <PackagePlus className="size-5" />
+          <span className="hidden lg:inline">Aggiungi</span>
         </Pulsante>
       </div>
     </div>

@@ -8,6 +8,7 @@ import { Chips } from '../../components/ui/Chips'
 import { Foglio } from '../../components/ui/Foglio'
 import { Pulsante } from '../../components/ui/Pulsante'
 import { StatoVuoto } from '../../components/ui/StatoVuoto'
+import { contati } from '../../lib/format'
 import { useOnline } from '../../lib/online'
 import type { Lavoro, LavoroPezzo, StatoPezzoLavoro } from '../../types/database'
 import { useAuth } from '../auth/useAuth'
@@ -62,7 +63,7 @@ function Chiusura({ materiale, chiudi, conferma }: { materiale: Materiale; chiud
   const n = mancano.reduce((s, m) => s + m.quantita, 0)
 
   async function esegui(persi: boolean) {
-    if (persi && !window.confirm(`Dare per persi ${n} pezzi? Escono dall'inventario (si possono ancora ritrovare scansionandoli).`)) return
+    if (persi && !window.confirm(`Dare per persi ${contati(n, 'pezzo', 'pezzi')}? Escono dall'inventario (si possono ancora ritrovare scansionandoli).`)) return
     setOccupato(persi ? 'persi' : 'mancanti')
     try {
       await conferma(persi)
@@ -290,7 +291,7 @@ function SessioneRientro({ lavoro, materiale }: { lavoro: Lavoro; materiale: Mat
 
   async function rientraTutto() {
     sbloccaAudio()
-    if (!window.confirm(`Segnare rientrato tutto ciò che è ancora fuori (${materiale.fuori} pezzi) senza scansionarlo?`)) return
+    if (!window.confirm(`Segnare rientrato tutto ciò che è ancora fuori (${contati(materiale.fuori, 'pezzo', 'pezzi')}) senza scansionarlo?`)) return
     setOccupato('tutto')
     try {
       const n = await chiama<number>('rientra_tutto', { p_lavoro_id: lavoro.id })

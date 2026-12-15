@@ -53,7 +53,7 @@ export const PASSAGGI_LAVORO: Record<StatoLavoro, { a: StatoLavoro; etichetta: s
   ],
   confermato: [
     { a: 'chiuso', etichetta: 'Chiudi lavoro' },
-    { a: 'opzione', etichetta: 'Torna opzione' },
+    { a: 'opzione', etichetta: 'Rimetti in opzione' },
     { a: 'annullato', etichetta: 'Annulla', pericolo: true },
   ],
   fuori: [],

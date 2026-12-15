@@ -1,10 +1,11 @@
 import { Check, ChevronLeft, ClipboardList, Eye, EyeOff, Hash, Lock, LockOpen, Pencil, Plus, SearchX, Trash2, TriangleAlert, X } from 'lucide-react'
-import { useDeferredValue, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useContext, useDeferredValue, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
+import { conMouse } from '../../lib/mouse'
 import { CampoRicerca } from '../../components/ui/CampoRicerca'
 import { Chips } from '../../components/ui/Chips'
-import { Foglio } from '../../components/ui/Foglio'
+import { PannelloLaterale } from './Laterale'
 import { Pulsante } from '../../components/ui/Pulsante'
 import { useOnline } from '../../lib/online'
 import { messaggioErrore } from '../inventario/azioni'
@@ -14,6 +15,7 @@ import { livello as livelloDisponibilita, useDisponibilita } from '../lavori/dis
 import { subnoleggiatiPerArticolo } from '../subnoleggi/dati'
 import {
   appesiA,
+  avvisiTorre,
   cambiaVoce,
   contaVoci,
   dettaglioStruttura,
@@ -27,18 +29,22 @@ import {
   rinumera,
   sezioneDaNome,
   testoMisure,
+  testoTorre,
+  torreSola,
   usiVoce,
   vociOrdinate,
   type ContoVoce,
 } from './allestimento'
 import { Azione, CampoNumero, CampoTesto } from './Campi'
 import { COLORI, FAMIGLIE, ORDINE_FAMIGLIE, SIMBOLI, SOSTEGNI, campataPredefinita, formatta, type ArticoloRif, type Documento, type Famiglia, type Pezzo, type Simbolo, type Struttura, type Voce } from './modello'
-import { NuovaStruttura } from './NuovaStruttura'
-import { STATO_NUOVA, type StatoNuova } from './scorte'
+import { NuovaStruttura, Subnoleggia } from './NuovaStruttura'
+import { leggiStatoNuova, salvaStatoNuova, type StatoNuova } from './scorte'
 import { IconaVoce } from './Simboli'
+import { Segmenti } from './Segmenti'
 
 /**
- * Pannelli dell'allestimento, in un foglio dal basso:
+ * Pannello «Allestimento» della colonna dell'editor (in alto le schede
+ * Strutture | Legenda | Materiale):
  *  - tipi di una famiglia (luci, audio…): si sceglie cosa mettere sulla pianta,
  *    o il tipo nuovo di un apparecchio già messo (es. da sub a line array);
  *  - strutture: i ring e le americane sulla pianta (seleziona, nascondi,
@@ -81,22 +87,26 @@ const TITOLI_SCOPO: Record<Scopo, string> = {
   pezzo: 'Pezzo di americana',
   angolo: 'Angolo a 2 vie',
   cubo: 'Cubo (box corner)',
-  base: 'Base della torre',
+  base: 'Base della torre (croce o peso)',
   sleeve: 'Sleeve block',
   top: 'Top section',
-  accessorio: 'Accessorio per ogni punto',
+  accessorio: 'Accessorio',
 }
 
 
 function Sigla({ voce, grande = false }: { voce: Pick<Voce, 'sigla' | 'colore'>; grande?: boolean }) {
   return (
-    <span className={`inline-flex shrink-0 items-center justify-center rounded-md font-bold text-white tabular-nums ${grande ? 'min-w-10 px-2 py-1 text-base' : 'min-w-8 px-1.5 py-0.5 text-[12px]'}`} style={{ background: voce.colore }}>
+    <span className={`inline-flex shrink-0 items-center justify-center rounded-md font-bold text-white tabular-nums ${grande ? 'min-w-10 px-2 py-1 text-base' : 'min-w-8 px-1.5 py-0.5 text-nota'}`} style={{ background: voce.colore }}>
       {voce.sigla}
     </span>
   )
 }
 
+/** true sotto le schede Strutture | Legenda | Materiale: il titolo lo dice già la scheda */
+const SottoSchede = createContext(false)
+
 function Titolo({ children, indietro }: { children: ReactNode; indietro?: () => void }) {
+  if (useContext(SottoSchede) && !indietro) return null
   return (
     <div className="mb-2 flex items-center gap-1">
       {indietro && (
@@ -111,7 +121,11 @@ function Titolo({ children, indietro }: { children: ReactNode; indietro?: () => 
 
 export function PannelloAllestimento({ iniziale, doc, modificabile, lavoro, applica, usa, seleziona, mettiStruttura, chiudi }: Props) {
   const [vista, setVista] = useState<VistaPannello>(iniziale)
-  const [statoNuova, setStatoNuova] = useState<StatoNuova>(STATO_NUOVA)
+  const [statoNuova, setStatoNuovaGrezzo] = useState<StatoNuova>(leggiStatoNuova)
+  const setStatoNuova = (s: StatoNuova) => {
+    setStatoNuovaGrezzo(s)
+    salvaStatoNuova(s)
+  }
   const [bozza, setBozza] = useState<Bozza | null>(() => {
     if (iniziale.tipo !== 'voce') return null
     const v = doc.voci.find((x) => x.id === iniziale.id)
@@ -119,11 +133,21 @@ export function PannelloAllestimento({ iniziale, doc, modificabile, lavoro, appl
   })
   const [scopo, setScopo] = useState<Scopo | null>(null)
 
+  // aperto di nuovo da fuori (es. «Tipo L3» dall'elemento scelto mentre è già aperto): si va lì
+  const [richiesta, setRichiesta] = useState(iniziale)
+  if (richiesta !== iniziale) {
+    setRichiesta(iniziale)
+    setVista(iniziale)
+    setScopo(null)
+    const v = iniziale.tipo === 'voce' ? doc.voci.find((x) => x.id === iniziale.id) : null
+    setBozza(v ? { voce: v, nuova: false, ritorno: null } : null)
+  }
+
   const modifica = (voce: Voce, ritorno: VistaPannello | null) => setBozza({ voce, nuova: false, ritorno })
   const crea = (famiglia: Famiglia, ritorno: VistaPannello | null) => setBozza({ voce: nuovaVoce(doc, famiglia), nuova: true, ritorno })
 
   return (
-    <Foglio etichetta="Allestimento" chiudi={chiudi}>
+    <PannelloLaterale chiave="allestimento" etichetta="Allestimento" chiudi={chiudi} modale>
       {(esci) => {
         // sul tipo da modificare ci si torna; senza un posto dove tornare si chiude
         const torna = () => {
@@ -210,8 +234,26 @@ export function PannelloAllestimento({ iniziale, doc, modificabile, lavoro, appl
             />
           )
         }
+        const schede = (scheda: 'strutture' | 'legenda' | 'materiale', corpo: ReactNode) => (
+          <>
+            <div className="px-4 pt-3 pb-1">
+              <Segmenti
+                etichetta="Allestimento"
+                opzioni={[
+                  { valore: 'strutture', etichetta: 'Strutture' },
+                  { valore: 'legenda', etichetta: 'Legenda' },
+                  { valore: 'materiale', etichetta: 'Materiale' },
+                ]}
+                valore={scheda}
+                cambia={(t) => setVista({ tipo: t })}
+              />
+            </div>
+            <SottoSchede.Provider value>{corpo}</SottoSchede.Provider>
+          </>
+        )
         if (vista.tipo === 'strutture') {
-          return (
+          return schede(
+            'strutture',
             <ElencoStrutture
               doc={doc}
               modificabile={modificabile}
@@ -227,13 +269,14 @@ export function PannelloAllestimento({ iniziale, doc, modificabile, lavoro, appl
               }}
               modifica={(v) => modifica(v, vista)}
               crea={() => setBozza({ voce: nuovaVoce(doc, 'struttura'), nuova: true, ritorno: { tipo: 'tipi', famiglia: 'struttura' } })}
-            />
+            />,
           )
         }
         if (vista.tipo === 'materiale') {
-          return <ListaMateriale doc={doc} lavoro={lavoro} modificabile={modificabile} modifica={(v) => modifica(v, vista)} />
+          return schede('materiale', <ListaMateriale doc={doc} lavoro={lavoro} modificabile={modificabile} modifica={(v) => modifica(v, vista)} />)
         }
-        return (
+        return schede(
+          'legenda',
           <Legenda
             doc={doc}
             modificabile={modificabile}
@@ -243,10 +286,10 @@ export function PannelloAllestimento({ iniziale, doc, modificabile, lavoro, appl
               applica(rinumera(doc))
               toast.success('Apparecchi rinumerati da sinistra a destra, dall’alto in basso')
             }}
-          />
+          />,
         )
       }}
-    </Foglio>
+    </PannelloLaterale>
   )
 }
 
@@ -309,7 +352,7 @@ function descrizioneVoce(v: Voce): string {
     const giunto = v.giunto === 'angolo' && v.angolo ? 'angoli a 2 vie' : v.cubo ? 'cubi' : v.angolo ? 'angoli a 2 vie' : 'giunti da scegliere'
     return `${v.pezzi.map((p) => (p.raggio ? `${fmtM(p.lunghezza)} R ${formatta(p.raggio)}` : fmtM(p.lunghezza))).join(' · ')} · ${giunto}`
   }
-  if (v.simbolo === 'torre') return [v.pezzi.length ? v.pezzi.map((p) => fmtM(p.lunghezza)).join(' · ') : 'pezzi dell’americana', v.base ? 'base' : '', v.sleeve ? 'sleeve' : '', v.top ? 'top' : ''].filter(Boolean).join(' · ')
+  if (v.simbolo === 'torre') return [v.pezzi.length ? v.pezzi.map((p) => fmtM(p.lunghezza)).join(' · ') : 'pezzi dell’americana', v.base ? 'base' : 'base da scegliere', v.sleeve ? 'sleeve' : '', v.top ? 'top' : ''].filter(Boolean).join(' · ')
   return v.articolo?.nome ?? 'Articolo del magazzino da scegliere'
 }
 
@@ -329,7 +372,7 @@ function RigheTipi({ voci, conti, attuale, modificabile, usa, modifica }: { voci
               <Sigla voce={v} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{v.nome}</span>
-                <span className="block truncate text-[12px] text-testo-tenue">
+                <span className="block truncate text-nota text-testo-tenue">
                   {v.famiglia === 'struttura' && SOSTEGNI.has(v.simbolo) ? `${SIMBOLI[v.simbolo].nome} · ` : ''}
                   {c && c.elementi > 0 ? `${quantitaVoce(v, c.quantita)} sulla pianta` : 'Non ancora usato'}
                   {c?.senzaArticolo ? ' · articolo da scegliere' : ''}
@@ -353,22 +396,26 @@ function ElencoTipi({ famiglia, attuale, doc, modificabile, usa, modifica, crea 
   const conti = new Map(contaVoci(doc).map((c) => [c.voce.id, c]))
   // cambiando il tipo di una struttura si sceglie tra le americane
   const soloAmericane = famiglia === 'struttura' && !!attuale && doc.voci.find((v) => v.id === attuale)?.simbolo === 'americana'
-  const voci = vociOrdinate(doc.voci.filter((v) => v.famiglia === famiglia && (!soloAmericane || v.simbolo === 'americana')))
+  // e quello di una torre in piedi da sola tra le torri
+  const soloTorri = famiglia === 'struttura' && !!attuale && !soloAmericane
+  const voci = vociOrdinate(doc.voci.filter((v) => v.famiglia === famiglia && (!soloAmericane || v.simbolo === 'americana') && (!soloTorri || v.simbolo === 'torre')))
   const f = FAMIGLIE[famiglia]
   return (
-    <div className="px-4 pt-1 pb-4">
+    <div className="px-4 pt-3 pb-4">
       <Titolo>{attuale ? 'Cambia tipo' : f.nome}</Titolo>
       <p className="mb-3 text-[14px] text-testo-tenue">
         {soloAmericane
-          ? 'Tocca l’americana nuova della struttura selezionata: forma, sostegni e appesi restano, cambiano i pezzi contati.'
-          : attuale
-            ? 'Tocca il tipo nuovo dell’apparecchio selezionato: prende simbolo, misure e numero di quel tipo.'
+          ? conMouse('Tocca l’americana nuova della struttura selezionata: forma, sostegni e appesi restano, cambiano i pezzi contati.')
+          : soloTorri
+            ? conMouse('Tocca il tipo nuovo della torre selezionata: resta dov’è, con i pezzi e la base del tipo nuovo.')
+            : attuale
+            ? conMouse('Tocca il tipo nuovo dell’apparecchio selezionato: prende simbolo, misure e numero di quel tipo.')
             : famiglia === 'struttura'
-              ? 'Un’americana si disegna toccando gli angoli, come i muri; torri, torri elevatrici e motori si mettono toccando una struttura. I pezzi del magazzino si contano da soli.'
+              ? conMouse('Un’americana si disegna toccando gli angoli, come i muri; torri, torri elevatrici e motori si mettono toccando una struttura; una torre in americana sta anche in piedi da sola, toccando un punto libero. I pezzi del magazzino si contano da soli.')
               : 'Scegli il tipo da mettere sulla pianta, o creane uno nuovo. Ogni tipo ha sigla, simbolo e colore suoi nella legenda.'}
       </p>
       {voci.length > 0 && <RigheTipi voci={voci} conti={conti} attuale={attuale} modificabile={modificabile} usa={usa} modifica={modifica} />}
-      {modificabile && (
+      {modificabile && !soloTorri && (
         <Pulsante pieno icona={<Plus className="size-5" />} onClick={crea}>
           {famiglia === 'struttura' ? 'Nuovo tipo (americana, torre, motore…)' : `Nuovo tipo (${f.nome.toLowerCase()})`}
         </Pulsante>
@@ -405,20 +452,24 @@ function ElencoStrutture({
   const tipi = vociOrdinate(doc.voci.filter((v) => v.famiglia === 'struttura'))
   const americane = tipi.filter((v) => v.simbolo === 'americana')
   const sostegni = tipi.filter((v) => v.simbolo !== 'americana')
+  const sole = doc.elementi.filter((e) => e.tipo === 'apparecchio').flatMap((e) => {
+    const voce = doc.voci.find((v) => v.id === e.voce)
+    return voce?.simbolo === 'torre' ? [{ e, voce, t: torreSola(e, voce) }] : []
+  })
   const cambia = (s: Struttura) => applica({ ...doc, elementi: doc.elementi.map((e) => (e.id === s.id ? s : e)) })
   return (
-    <div className="px-4 pt-1 pb-4">
+    <div className="px-4 pt-3 pb-4">
       <Titolo>Strutture</Titolo>
       {modificabile && (
         <div className="mb-3">
           <Pulsante pieno icona={<Plus className="size-5" />} onClick={nuova}>
             Nuova struttura (ring, portale, ground…)
           </Pulsante>
-          <p className="mt-1 ml-1 text-[12px] text-testo-tenue">Scrivi le misure: i pezzi da 3, 2 e 1 m li conta l’app.</p>
+          <p className="mt-1 ml-1 text-nota text-testo-tenue">Scrivi le misure: i pezzi da 3, 2 e 1 m li conta l’app.</p>
         </div>
       )}
       {strutture.length === 0 ? (
-        <p className="mb-3 text-[14px] text-testo-tenue">Nessuna struttura sulla pianta. Crea un ring o un portale dalle misure, oppure disegna un’americana toccando gli angoli; poi metti torri o motori toccandola.</p>
+        <p className="mb-3 text-[14px] text-testo-tenue">{conMouse('Nessuna struttura sulla pianta. Crea un ring o un portale dalle misure, oppure disegna un’americana toccando gli angoli; poi metti torri o motori toccandola.')}</p>
       ) : (
         <ul className="lista-ios mb-4 overflow-hidden rounded-2xl bg-superficie-2" aria-label="Strutture sulla pianta">
           {strutture.map((s) => {
@@ -436,7 +487,7 @@ function ElencoStrutture({
                       {voce && <Sigla voce={voce} />}
                       {d.avvisi.length > 0 && <TriangleAlert className="size-4 shrink-0 text-fuori" aria-label="Da verificare" />}
                     </span>
-                    <span className="block truncate text-[12px] text-testo-tenue tabular-nums">
+                    <span className="block truncate text-nota text-testo-tenue tabular-nums">
                       {testoMisure(d)} · ↑ {formatta(s.quota)} m · {sost || 'senza sostegni'}
                       {appesi ? ` · ${appesi} ${appesi === 1 ? 'appeso' : 'appesi'}` : ''}
                     </span>
@@ -456,6 +507,29 @@ function ElencoStrutture({
             )
           })}
         </ul>
+      )}
+      {sole.length > 0 && (
+        <>
+          <p className="mb-1 px-1 text-[13px] font-semibold text-testo-tenue uppercase">Torri in piedi da sole</p>
+          <ul className="lista-ios mb-4 overflow-hidden rounded-2xl bg-superficie-2" aria-label="Torri in piedi da sole">
+            {sole.map(({ e, voce, t }) => (
+              <li key={e.id}>
+                <button type="button" onClick={() => seleziona(e.id)} className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left active:bg-testo/10">
+                  <IconaVoce voce={voce} dim={30} />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1.5 font-medium">
+                      <span className="truncate">
+                        {voce.sigla}.{e.numero} {e.etichetta || voce.nome}
+                      </span>
+                      {avvisiTorre(t, voce, null, false).length > 0 && <TriangleAlert className="size-4 shrink-0 text-fuori" aria-label="Da verificare" />}
+                    </span>
+                    <span className="block truncate text-nota text-testo-tenue tabular-nums">{testoTorre(t, voce) || 'Pezzi da scegliere nel tipo'}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       {modificabile && americane.length > 0 && (
         <>
@@ -485,13 +559,13 @@ function ElencoStrutture({
 function RigaArticolo({ etichetta, articolo, scegli, togli, aiuto }: { etichetta: string; articolo: ArticoloRif | null; scegli: () => void; togli?: () => void; aiuto?: string }) {
   return (
     <div className="rounded-xl bg-superficie-2 p-3">
-      <p className="text-[12px] font-medium text-testo-tenue">{etichetta}</p>
+      <p className="text-nota font-medium text-testo-tenue">{etichetta}</p>
       <div className="mt-1 flex items-center gap-2">
         <div className="min-w-0 flex-1">
           {articolo ? (
             <>
               <p className="truncate font-medium">{articolo.nome}</p>
-              <p className="text-[12px] text-testo-tenue">{articolo.codice}</p>
+              <p className="text-nota text-testo-tenue">{articolo.codice}</p>
             </>
           ) : (
             <p className="text-[14px] text-testo-tenue">{aiuto ?? 'Nessuno'}</p>
@@ -535,7 +609,9 @@ function EditorVoce({
   const conArticolo = v.simbolo !== 'americana' && v.simbolo !== 'torre'
   // un tipo già sulla pianta non passa da americana a sostegno (o viceversa)
   const usato = !bozza.nuova && usiVoce(doc, v.id) > 0
-  const compatibile = (s: Simbolo) => !usato || (s === 'americana') === (v.simbolo === 'americana')
+  // e se ci sono torri in piedi da sole resta una torre
+  const inPiedi = struttura && doc.elementi.some((e) => e.tipo === 'apparecchio' && e.voce === v.id)
+  const compatibile = (s: Simbolo) => !usato || (inPiedi ? s === v.simbolo : (s === 'americana') === (v.simbolo === 'americana'))
   const simbolo = (s: Simbolo) => {
     const d = SIMBOLI[s]
     const nome = !v.nome || v.nome === info.nome ? d.nome : v.nome
@@ -552,14 +628,14 @@ function EditorVoce({
   }
 
   return (
-    <div className="px-4 pt-1 pb-4">
+    <div className="px-4 pt-3 pb-4">
       <Titolo indietro={indietro}>{bozza.nuova ? 'Nuovo tipo' : `Tipo ${v.sigla}`}</Titolo>
       <div className="mb-3 flex items-center gap-3 rounded-2xl bg-superficie-2 p-3">
         <IconaVoce voce={v} dim={48} />
         <Sigla voce={v} grande />
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{v.nome || '—'}</p>
-          <p className="text-[12px] text-testo-tenue">
+          <p className="text-nota text-testo-tenue">
             {f.nome} · {info.nome}
           </p>
         </div>
@@ -581,8 +657,8 @@ function EditorVoce({
         </div>
 
         <div>
-          <p className="mb-1 ml-1 text-[12px] font-medium text-testo-tenue">{struttura ? 'Cos’è' : 'Simbolo'}</p>
-          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
+          <p className="mb-1 ml-1 text-nota font-medium text-testo-tenue">{struttura ? 'Cos’è' : 'Simbolo'}</p>
+          <div className="grid grid-cols-3 gap-1.5 @md:grid-cols-4 @2xl:grid-cols-6">
             {f.simboli.map((s) => (
               <button
                 key={s}
@@ -590,7 +666,7 @@ function EditorVoce({
                 aria-pressed={v.simbolo === s}
                 disabled={!compatibile(s)}
                 onClick={() => cambia(simbolo(s))}
-                className={`flex flex-col items-center gap-1 rounded-xl p-2 text-center text-[11px] leading-tight font-medium disabled:opacity-35 ${v.simbolo === s ? 'bg-primario/15 ring-2 ring-primario' : 'bg-superficie-2 active:bg-testo/10'}`}
+                className={`flex flex-col items-center gap-1 rounded-xl p-2 text-center text-mini leading-tight font-medium disabled:opacity-35 ${v.simbolo === s ? 'bg-primario/15 ring-2 ring-primario' : 'bg-superficie-2 active:bg-testo/10'}`}
               >
                 <IconaVoce voce={{ ...v, simbolo: s, larghezza: SIMBOLI[s].larghezza, profondita: SIMBOLI[s].profondita }} dim={30} />
                 {SIMBOLI[s].nome}
@@ -600,7 +676,7 @@ function EditorVoce({
         </div>
 
         <div>
-          <p className="mb-1 ml-1 text-[12px] font-medium text-testo-tenue">Colore</p>
+          <p className="mb-1 ml-1 text-nota font-medium text-testo-tenue">Colore</p>
           <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Colore">
             {COLORI.map((c) => (
               <button
@@ -628,8 +704,8 @@ function EditorVoce({
             <CampoNumero etichetta={v.simbolo === 'ledwall' ? 'Modulo alto' : 'Altezza'} unita="m" valore={v.alto} min={0.02} max={50} cambia={(n) => cambia({ ...v, alto: n })} />
           </div>
         )}
-        {!struttura && v.simbolo === 'ledwall' && <p className="text-[12px] text-testo-tenue">L’articolo è il modulo: sulla pianta scegli quanti moduli in larghezza e in altezza e l’app li conta.</p>}
-        {!struttura && v.simbolo === 'line-array' && <p className="text-[12px] text-testo-tenue">Ogni simbolo è un cluster: sulla pianta scegli quante casse ha.</p>}
+        {!struttura && v.simbolo === 'ledwall' && <p className="text-nota text-testo-tenue">L’articolo è il modulo: sulla pianta scegli quanti moduli in larghezza e in altezza e l’app li conta.</p>}
+        {!struttura && v.simbolo === 'line-array' && <p className="text-nota text-testo-tenue">Ogni simbolo è un cluster: sulla pianta scegli quante casse ha.</p>}
       </div>
 
       <div className="mt-4 flex gap-2">
@@ -651,7 +727,7 @@ function ElencoPezzi({ v, cambia, aggiungi, titolo, aiuto, curvi }: { v: Voce; c
   const metti = (i: number, p: Partial<Pezzo>) => cambia({ ...v, pezzi: ordinaPezzi(v.pezzi.map((q, j) => (j === i ? { ...q, ...p } : q))) })
   return (
     <div className="rounded-xl bg-superficie-2 p-3">
-      <p className="text-[12px] font-medium text-testo-tenue">{titolo}</p>
+      <p className="text-nota font-medium text-testo-tenue">{titolo}</p>
       {v.pezzi.length === 0 && <p className="mt-1 text-[14px] text-testo-tenue">{aiuto}</p>}
       <ul className="mt-1 divide-y divide-bordo">
         {v.pezzi.map((p, i) => (
@@ -659,7 +735,7 @@ function ElencoPezzi({ v, cambia, aggiungi, titolo, aiuto, curvi }: { v: Voce; c
             <div className="flex items-center gap-2">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[14px] font-medium">{p.articolo.nome}</p>
-                <p className="text-[12px] text-testo-tenue">
+                <p className="text-nota text-testo-tenue">
                   {p.articolo.codice}
                   {p.raggio > 0 ? ` · curvo, raggio ${fmtM(p.raggio)}` : ''}
                 </p>
@@ -711,7 +787,7 @@ function CampiStruttura({ v, cambia, scegliArticolo }: { v: Voce; cambia: (v: Vo
             valore={v.giunto}
             cambia={(g) => cambia({ ...v, giunto: g })}
           />
-          <p className="mt-1 ml-1 text-[12px] text-testo-tenue">Dove gira l’americana: {v.giunto === 'cubo' ? 'un cubo' : 'un angolo a 2 vie'} (se c’è l’articolo). Dove si incontrano tre lati o c’è una torre va sempre un cubo.</p>
+          <p className="mt-1 ml-1 text-nota text-testo-tenue">Dove gira l’americana: {v.giunto === 'cubo' ? 'un cubo' : 'un angolo a 2 vie'} (se c’è l’articolo). Dove si incontrano tre lati o c’è una torre va sempre un cubo.</p>
         </div>
         <RigaArticolo etichetta="Cubo (box corner)" articolo={v.cubo} scegli={() => scegliArticolo('cubo')} togli={() => cambia({ ...v, cubo: null })} />
         <RigaArticolo etichetta="Angolo a 2 vie" articolo={v.angolo} scegli={() => scegliArticolo('angolo')} togli={() => cambia({ ...v, angolo: null })} />
@@ -719,7 +795,7 @@ function CampiStruttura({ v, cambia, scegliArticolo }: { v: Voce; cambia: (v: Vo
           {v.angolo && <CampoNumero etichetta="Braccio dell’angolo" unita="m" valore={v.braccio} min={0} max={3} cambia={(n) => cambia({ ...v, braccio: n })} />}
           <CampoNumero etichetta="Campata indicativa" unita="m" valore={v.campata} min={1} max={40} cambia={(n) => cambia({ ...v, campata: n })} />
         </div>
-        <p className="text-[12px] text-testo-tenue">La campata serve solo per gli avvisi sui tratti liberi troppo lunghi: non è un calcolo. Per carichi e campate valgono le tabelle del costruttore.</p>
+        <p className="text-nota text-testo-tenue">La campata serve solo per gli avvisi sui tratti liberi troppo lunghi: non è un calcolo. Per carichi e campate valgono le tabelle del costruttore.</p>
       </>
     )
   }
@@ -727,11 +803,12 @@ function CampiStruttura({ v, cambia, scegliArticolo }: { v: Voce; cambia: (v: Vo
     return (
       <>
         {sezione}
-        <ElencoPezzi v={v} cambia={cambia} aggiungi={() => scegliArticolo('pezzo')} titolo="Pezzi verticali" aiuto="Se non ne scegli, la torre usa i pezzi diritti dell’americana che regge." curvi={false} />
-        <RigaArticolo etichetta="Base" articolo={v.base} scegli={() => scegliArticolo('base')} togli={() => cambia({ ...v, base: null })} />
+        <ElencoPezzi v={v} cambia={cambia} aggiungi={() => scegliArticolo('pezzo')} titolo="Pezzi verticali" aiuto="I pezzi d’americana con cui si monta la torre (3 m, 2 m…). Se non ne scegli, quelle che reggono una struttura usano i pezzi diritti della sua americana." curvi={false} />
+        <RigaArticolo etichetta="Base (croce o peso)" articolo={v.base} scegli={() => scegliArticolo('base')} togli={() => cambia({ ...v, base: null })} />
         <RigaArticolo etichetta="Sleeve block (regge l’americana)" articolo={v.sleeve} scegli={() => scegliArticolo('sleeve')} togli={() => cambia({ ...v, sleeve: null })} />
         <RigaArticolo etichetta="Top section" articolo={v.top} scegli={() => scegliArticolo('top')} togli={() => cambia({ ...v, top: null })} />
-        <p className="text-[12px] text-testo-tenue">La torre arriva 50 cm sopra la quota della struttura: i pezzi verticali si contano da lì.</p>
+        <Accessori v={v} cambia={cambia} aggiungi={() => scegliArticolo('accessorio')} titolo="Articoli in più per ogni torre" aiuto="Pesi, controventi, piedini…: si contano per ogni torre." unita="Per torre" />
+        <p className="text-nota text-testo-tenue">Sotto una struttura la torre si compone da sola fino a circa 50 cm sopra l’americana; i pezzi si cambiano dalla scheda della struttura. Sleeve block e top section si contano solo lì, non sulle torri in piedi da sole.</p>
       </>
     )
   }
@@ -747,7 +824,7 @@ function CampiStruttura({ v, cambia, scegliArticolo }: { v: Voce; cambia: (v: Vo
           <CampoNumero etichetta="Ingombro largo" unita="m" valore={v.larghezza} min={0.2} max={10} cambia={(n) => cambia({ ...v, larghezza: n })} />
           <CampoNumero etichetta="Ingombro profondo" unita="m" valore={v.profondita} min={0.2} max={10} cambia={(n) => cambia({ ...v, profondita: n })} />
         </div>
-        <p className="text-[12px] text-testo-tenue">Con le altezze l’app avvisa se la struttura è fuori dal campo della torre (0 = non indicata).</p>
+        <p className="text-nota text-testo-tenue">Con le altezze l’app avvisa se la struttura è fuori dal campo della torre (0 = non indicata).</p>
       </>
     )
   }
@@ -757,18 +834,26 @@ function CampiStruttura({ v, cambia, scegliArticolo }: { v: Voce; cambia: (v: Vo
       <div className="grid grid-cols-2 gap-2">
         <CampoNumero etichetta="Portata" unita="kg" cifre={0} valore={v.portata} min={0} max={5000} cambia={(n) => cambia({ ...v, portata: Math.round(n) })} />
       </div>
+      <Accessori v={v} cambia={cambia} aggiungi={() => scegliArticolo('accessorio')} titolo="Accessori per ogni motore" aiuto="Fasce, grilli, cavi di sicurezza…: si contano per ogni punto." unita="Per punto" />
+    </>
+  )
+}
+
+/** Articoli in più che vanno con ogni motore o con ogni torre */
+function Accessori({ v, cambia, aggiungi, titolo, aiuto, unita }: { v: Voce; cambia: (v: Voce) => void; aggiungi: () => void; titolo: string; aiuto: string; unita: string }) {
+  return (
       <div className="rounded-xl bg-superficie-2 p-3">
-        <p className="text-[12px] font-medium text-testo-tenue">Accessori per ogni motore</p>
-        {v.accessori.length === 0 && <p className="mt-1 text-[14px] text-testo-tenue">Fasce, grilli, cavi di sicurezza…: si contano per ogni punto.</p>}
+        <p className="text-nota font-medium text-testo-tenue">{titolo}</p>
+        {v.accessori.length === 0 && <p className="mt-1 text-[14px] text-testo-tenue">{aiuto}</p>}
         <ul className="mt-1 divide-y divide-bordo">
           {v.accessori.map((a, i) => (
             <li key={a.articolo.id} className="flex items-end gap-2 py-2">
               <div className="min-w-0 flex-1 pb-2">
                 <p className="truncate text-[14px] font-medium">{a.articolo.nome}</p>
-                <p className="text-[12px] text-testo-tenue">{a.articolo.codice}</p>
+                <p className="text-nota text-testo-tenue">{a.articolo.codice}</p>
               </div>
               <div className="w-24 shrink-0">
-                <CampoNumero etichetta="Per punto" unita="pz" cifre={0} valore={a.quantita} min={1} max={50} cambia={(n) => cambia({ ...v, accessori: v.accessori.map((x, j) => (j === i ? { ...x, quantita: Math.round(n) } : x)) })} />
+                <CampoNumero etichetta={unita} unita="pz" cifre={0} valore={a.quantita} min={1} max={50} cambia={(n) => cambia({ ...v, accessori: v.accessori.map((x, j) => (j === i ? { ...x, quantita: Math.round(n) } : x)) })} />
               </div>
               <button type="button" onClick={() => cambia({ ...v, accessori: v.accessori.filter((_, j) => j !== i) })} aria-label={`Togli ${a.articolo.nome}`} className="mb-0.5 flex size-10 shrink-0 items-center justify-center rounded-full text-testo-tenue active:bg-testo/10">
                 <X className="size-4" />
@@ -777,12 +862,11 @@ function CampiStruttura({ v, cambia, scegliArticolo }: { v: Voce; cambia: (v: Vo
           ))}
         </ul>
         <div className="mt-2">
-          <Azione icona={<Plus className="size-4" />} onClick={() => scegliArticolo('accessorio')}>
-            Aggiungi accessorio
+          <Azione icona={<Plus className="size-4" />} onClick={aggiungi}>
+            Aggiungi articolo
           </Azione>
         </div>
       </div>
-    </>
   )
 }
 
@@ -806,7 +890,7 @@ function SceltaArticolo({ famiglia, titolo, indietro, scegli }: { famiglia: Fami
   }, [inventario.data, differita, tutto, filtro])
 
   return (
-    <div className="px-4 pt-1 pb-4">
+    <div className="px-4 pt-3 pb-4">
       <Titolo indietro={indietro}>{titolo}</Titolo>
       <CampoRicerca valore={ricerca} cambia={setRicerca} segnaposto="Cerca nel magazzino…" etichetta="Cerca articolo" />
       {famiglia !== 'altro' && !ricerca && (
@@ -835,9 +919,9 @@ function SceltaArticolo({ famiglia, titolo, indietro, scegli }: { famiglia: Fami
               <button type="button" onClick={() => scegli(a, inventario.data ?? [])} className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left active:bg-testo/10">
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{a.nome}</span>
-                  <span className="block truncate text-[12px] text-testo-tenue">{[descrizioneArticolo(a), a.codice_interno].filter(Boolean).join(' · ')}</span>
+                  <span className="block truncate text-nota text-testo-tenue">{[descrizioneArticolo(a), a.codice_interno].filter(Boolean).join(' · ')}</span>
                 </span>
-                <span className="shrink-0 text-[12px] text-testo-tenue tabular-nums">{conteggio(a).totale} in magazzino</span>
+                <span className="shrink-0 text-nota text-testo-tenue tabular-nums">{conteggio(a).totale} in magazzino</span>
               </button>
             </li>
           ))}
@@ -856,7 +940,7 @@ function Legenda({ doc, modificabile, modifica, crea, rinumera }: { doc: Documen
   const perVoce = new Map(conti.map((c) => [c.voce.id, c]))
   const ordinate = vociOrdinate(doc.voci)
   return (
-    <div className="px-4 pt-1 pb-4">
+    <div className="px-4 pt-3 pb-4">
       <Titolo>Legenda</Titolo>
       {ordinate.length === 0 ? (
         <p className="text-[14px] text-testo-tenue">Ancora nessun materiale. Passa ad «Allestimento» e scegli Strutture, Luci, Audio, Video o Altro: ogni tipo che crei compare qui con la sua sigla e il suo colore.</p>
@@ -876,7 +960,7 @@ function Legenda({ doc, modificabile, modifica, crea, rinumera }: { doc: Documen
                       <Sigla voce={v} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium">{v.nome}</span>
-                        <span className={`block truncate text-[12px] ${c?.senzaArticolo ? 'text-fuori' : 'text-testo-tenue'}`}>
+                        <span className={`block truncate text-nota ${c?.senzaArticolo ? 'text-fuori' : 'text-testo-tenue'}`}>
                           {descrizioneVoce(v)}
                         </span>
                       </span>
@@ -949,6 +1033,10 @@ function ListaMateriale({ doc, lavoro, modificabile, modifica }: { doc: Document
     return { r, presenti, finale, aggiungere: finale - presenti, d, liv: livelloDisponibilita(Math.max(0, finale - (sub.get(r.articolo.id) ?? 0)), d) }
   })
   const daAggiungere = calcolate.filter((c) => c.aggiungere > 0)
+  // quello che non c'è nelle date del lavoro, tolti i sub-noleggi già fatti per lui
+  const daSubnoleggiare = calcolate
+    .filter((c) => c.liv === 'rosso' && c.d)
+    .map((c) => ({ articolo_id: c.r.articolo.id, quantita: c.finale - (sub.get(c.r.articolo.id) ?? 0) - Math.max(0, c.d!.liberi) }))
   const modificabileLavoro = !!lavoro && materialeModificabile(lavoro.stato)
 
   function carica() {
@@ -971,7 +1059,7 @@ function ListaMateriale({ doc, lavoro, modificabile, modifica }: { doc: Document
   }
 
   return (
-    <div className="px-4 pt-1 pb-4">
+    <div className="px-4 pt-3 pb-4">
       <Titolo>Materiale dell’allestimento</Titolo>
       <p className="mb-3 text-[14px] text-testo-tenue">Calcolato da quello che c’è sulla pianta (anche le strutture nascoste): apparecchi, moduli del ledwall, pezzi delle americane con cubi e angoli, torri, motori e accessori.</p>
 
@@ -988,7 +1076,7 @@ function ListaMateriale({ doc, lavoro, modificabile, modifica }: { doc: Document
                   {c.voce.nome} · {quantitaVoce(c.voce, c.quantita)}
                 </span>
                 {modificabile && (
-                  <button type="button" onClick={() => modifica(c.voce)} className="shrink-0 font-semibold text-primario">
+                  <button type="button" onClick={() => modifica(c.voce)} className="flex min-h-10 shrink-0 items-center rounded-full px-3 font-semibold text-primario hover:bg-primario/10 active:bg-primario/15">
                     Scegli
                   </button>
                 )}
@@ -1006,20 +1094,21 @@ function ListaMateriale({ doc, lavoro, modificabile, modifica }: { doc: Document
             <li key={r.articolo.id} className={`flex items-center gap-3 px-3 py-2.5 ${liv === 'rosso' ? 'bg-guasto/8' : liv === 'arancione' ? 'bg-fuori/8' : ''}`}>
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{r.articolo.nome}</p>
-                <p className="truncate text-[12px] text-testo-tenue">
+                <p className="truncate text-nota text-testo-tenue">
                   {r.articolo.codice} · {r.voci.join(', ')}
                 </p>
                 {pronto && (
-                  <p className={`text-[12px] ${liv === 'rosso' ? 'font-semibold text-guasto' : liv === 'arancione' ? 'font-semibold text-fuori' : 'text-testo-tenue'}`}>
+                  <p className={`text-nota ${liv === 'rosso' ? 'font-semibold text-guasto' : liv === 'arancione' ? 'font-semibold text-fuori' : 'text-testo-tenue'}`}>
                     Nel lavoro: {presenti}
                     {finale > r.quantita ? ` (${finale - r.quantita} in più della pianta)` : ''}
-                    {d ? ` · liberi nelle date ${Math.max(0, d.liberi)} su ${d.posseduti}` : ''}
+                    {d ? ` · liberi nelle date ${Math.max(0, d.liberi)} su ${d.posseduti} che hai` : ''}
+                    {d && liv === 'rosso' ? ` · ne mancano ${finale - (sub.get(r.articolo.id) ?? 0) - Math.max(0, d.liberi)}` : ''}
                   </p>
                 )}
               </div>
               <div className="shrink-0 text-right">
                 <p className="text-lg font-bold tabular-nums">{r.quantita}</p>
-                {pronto && (aggiungere > 0 ? <p className="text-[12px] font-semibold text-primario">+{aggiungere}</p> : <Check className="ml-auto size-4 text-disponibile" aria-label="Già nel lavoro" />)}
+                {pronto && (aggiungere > 0 ? <p className="text-nota font-semibold text-primario">+{aggiungere}</p> : <Check className="ml-auto size-4 text-disponibile" aria-label="Già nel lavoro" />)}
               </div>
             </li>
           ))}
@@ -1037,9 +1126,10 @@ function ListaMateriale({ doc, lavoro, modificabile, modifica }: { doc: Document
               <Pulsante pieno icona={<ClipboardList className="size-5" />} caricamento={salva.isPending} disabled={!online || daAggiungere.length === 0} onClick={carica}>
                 {!online ? 'Serve la rete' : daAggiungere.length ? `Carica nel lavoro (${daAggiungere.length} ${daAggiungere.length === 1 ? 'articolo' : 'articoli'})` : 'Il lavoro ha già tutto'}
               </Pulsante>
-              <p className="mt-2 text-[12px] text-testo-tenue">Aggiunge solo quello che manca: le quantità già nel lavoro non vengono mai ridotte.</p>
+              <p className="mt-2 text-nota text-testo-tenue">Aggiunge solo quello che manca: le quantità già nel lavoro non vengono mai ridotte.</p>
             </>
           )}
+          {pronto && <Subnoleggia lavoro={lavoro} mancano={daSubnoleggiare} className="mt-2 w-full justify-center" />}
           {lavoro && (
             <Pulsante variante="fantasma" pieno className="mt-2" onClick={() => naviga(`/lavori/${lavoro.id}/materiale`)}>
               Apri il materiale del lavoro

@@ -6,13 +6,15 @@ import { formatData } from '../../lib/format'
 import { pulitore } from '../preventivi/pdf'
 import { contaVoci, materiale, quantitaVoce, vociOrdinate, type ContoVoce } from './allestimento'
 import { Disegno } from './Disegno'
-import { riquadroDocumento, type Documento, type Riquadro, type Voce } from './modello'
+import { puntiElemento, riquadro, riquadroDocumento, type Documento, type Riquadro, type Voce } from './modello'
 import { SimboloNormale } from './Simboli'
 
 /**
  * File della planimetria (PDF e PNG), creati sul telefono.
- * Il disegno diventa un'immagine nitida (circa 200 punti per pollice in
- * stampa); nel PDF va a una scala tonda (1:50, 1:100, 1:200…) con la
+ * Il disegno diventa un'immagine nitida: nel PDF almeno 150 pixel per metro
+ * (in tessere, così si può ingrandire anche una pianta di 50 × 40 m) e
+ * pagine di dettaglio della zona dell'allestimento. Va a una scala tonda
+ * (1:50, 1:100, 1:200…) con la
  * scala grafica, solo se la scala è stata verificata.
  * Con l'allestimento: legenda accanto al disegno e, nel PDF, le pagine
  * con il materiale che serve dal magazzino.
@@ -30,8 +32,6 @@ export type DatiStampa = {
 }
 
 export type Formato = 'A4' | 'A3'
-
-const LATO_MAX_PX = 4000
 
 function margini(r: Riquadro): Riquadro {
   const m = Math.max(0.8, Math.max(r.maxX - r.minX, r.maxY - r.minY) * 0.04)
@@ -75,43 +75,66 @@ function markup(el: ReactElement): string {
   }
 }
 
-/** Disegno (con l'immagine di riferimento sotto) su una tela di pixel */
-async function rasterizza(d: DatiStampa, b: Riquadro, pxPerM: number, ui: number): Promise<{ canvas: HTMLCanvasElement; conSfondo: boolean }> {
-  const L = b.maxX - b.minX
-  const H = b.maxY - b.minY
+/** Testo SVG di tutto il disegno nel riquadro b, largo W × H pixel */
+function svgDisegno(d: DatiStampa, b: Riquadro, W: number, H: number, pxPerM: number, ui: number): string {
+  return markup(
+    <svg xmlns="http://www.w3.org/2000/svg" width={W} height={H} viewBox={`${b.minX} ${b.minY} ${b.maxX - b.minX} ${b.maxY - b.minY}`}>
+      <Disegno doc={d.doc} pxPerM={pxPerM} ui={ui} misure={d.misure} allestimento={d.allestimento} />
+    </svg>,
+  )
+}
+
+/**
+ * Un pezzo (tessera) del disegno su una tela: i pixel da (px, py), larghezza
+ * w × h, alla densità pxPerM. Lo stesso SVG per tutte le tessere: cambia solo
+ * la finestra. Così il disegno può avere molti più pixel di quanti ne regge
+ * una tela sola (sul telefono ~16 milioni).
+ */
+async function tessera(svg: string, b: Riquadro, pxPerM: number, sfondo: Sfondo | null, px: number, py: number, w: number, h: number): Promise<HTMLCanvasElement> {
   const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, Math.round(L * pxPerM))
-  canvas.height = Math.max(1, Math.round(H * pxPerM))
+  canvas.width = Math.max(1, w)
+  canvas.height = Math.max(1, h)
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Il dispositivo non riesce a creare il file')
   ctx.fillStyle = '#ffffff'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
-
-  let conSfondo = false
-  const s = d.doc.sfondo
-  if (s && s.visibile && d.sfondoUrl) {
-    const img = await caricaSfondo(d.sfondoUrl)
-    if (img) {
-      ctx.globalAlpha = s.opacita
-      ctx.drawImage(img, (s.x - b.minX) * pxPerM, (s.y - b.minY) * pxPerM, s.larghezzaPx * s.metriPerPixel * pxPerM, s.altezzaPx * s.metriPerPixel * pxPerM)
-      ctx.globalAlpha = 1
-      img.close()
-      conSfondo = true
-    }
+  if (sfondo) {
+    const s = sfondo.s
+    ctx.globalAlpha = s.opacita
+    ctx.drawImage(sfondo.img, (s.x - b.minX) * pxPerM - px, (s.y - b.minY) * pxPerM - py, s.larghezzaPx * s.metriPerPixel * pxPerM, s.altezzaPx * s.metriPerPixel * pxPerM)
+    ctx.globalAlpha = 1
   }
-
-  const svg = markup(
-    <svg xmlns="http://www.w3.org/2000/svg" width={canvas.width} height={canvas.height} viewBox={`${b.minX} ${b.minY} ${L} ${H}`}>
-      <Disegno doc={d.doc} pxPerM={pxPerM} ui={ui} misure={d.misure} allestimento={d.allestimento} />
-    </svg>,
-  )
-  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
+  const finestra = `${b.minX + px / pxPerM} ${b.minY + py / pxPerM} ${w / pxPerM} ${h / pxPerM}`
+  const testo = svg.replace(/^<svg[^>]*>/, `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${finestra}">`)
+  const url = URL.createObjectURL(new Blob([testo], { type: 'image/svg+xml' }))
   try {
     ctx.drawImage(await caricaImmagine(url), 0, 0, canvas.width, canvas.height)
   } finally {
     URL.revokeObjectURL(url)
   }
-  return { canvas, conSfondo }
+  return canvas
+}
+
+type Sfondo = { img: ImageBitmap; s: NonNullable<Documento['sfondo']> }
+
+async function sfondoDa(d: DatiStampa): Promise<Sfondo | null> {
+  const s = d.doc.sfondo
+  if (!s || !s.visibile || !d.sfondoUrl) return null
+  const img = await caricaSfondo(d.sfondoUrl)
+  return img ? { img, s } : null
+}
+
+/** Disegno (con l'immagine di riferimento sotto) su una tela di pixel */
+async function rasterizza(d: DatiStampa, b: Riquadro, pxPerM: number, ui: number): Promise<{ canvas: HTMLCanvasElement; conSfondo: boolean }> {
+  const W = Math.max(1, Math.round((b.maxX - b.minX) * pxPerM))
+  const H = Math.max(1, Math.round((b.maxY - b.minY) * pxPerM))
+  const sfondo = await sfondoDa(d)
+  try {
+    const canvas = await tessera(svgDisegno(d, b, W, H, pxPerM, ui), b, pxPerM, sfondo, 0, 0, W, H)
+    return { canvas, conSfondo: !!sfondo }
+  } finally {
+    sfondo?.img.close()
+  }
 }
 
 /** Lunghezza tonda della scala grafica: tra min e max (in metri) */
@@ -167,8 +190,9 @@ export async function creaPng(d: DatiStampa): Promise<Blob> {
   const b = riquadroStampa(d)
   const L = b.maxX - b.minX
   const H = b.maxY - b.minY
-  let pxPerM = 3000 / Math.max(L, H)
-  if (L * H * pxPerM * pxPerM > 12e6) pxPerM = Math.sqrt(12e6 / (L * H))
+  // più pixel che si può su una tela sola (sul telefono il limite è ~16 milioni,
+  // con la legenda e il cartiglio): per ingrandire molto è meglio il PDF
+  const pxPerM = Math.min(400, Math.sqrt(12e6 / (L * H)))
   const ui = (Math.max(L, H) * pxPerM) / 1200
   const { canvas: disegno } = await rasterizza(d, b, pxPerM, ui)
   const legenda = righeLegenda(d)
@@ -271,74 +295,137 @@ export async function creaPng(d: DatiStampa): Promise<Blob> {
 const PAGINE: Record<Formato, [number, number]> = { A4: [841.89, 595.28], A3: [1190.55, 841.89] }
 const SCALE = [1, 2, 5, 10, 20, 25, 50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750, 1000, 1250, 1500, 2000, 2500, 3000, 4000, 5000, 7500, 10000, 15000, 20000, 25000, 50000]
 const PT_PER_MM = 72 / 25.4
+/**
+ * Pixel per metro del disegno nel PDF: almeno 150 (un pixel ≈ 7 mm), anche
+ * quando sulla carta la pianta è piccola (1:250…): ingrandendo il PDF le
+ * sigle e i simboli restano leggibili. Il disegno va in tessere da 4000 px,
+ * al massimo 48 milioni di pixel per pagina.
+ */
+const PX_PER_M_PDF = 150
+const PX_PAGINA = 48e6
+const TESSERA = 4000
+/** Le pagine di dettaglio non vanno oltre 1:100 (se serve, più pagine) */
+const SCALA_DETTAGLIO = 100
+const MARGINE = 28
+const CARTIGLIO = 60
+
+type Impaginazione = { formato: Formato; lp: number; hp: number; areaL: number; areaH: number; legenda: number }
+
+/** Pagina orientata come il disegno, con lo spazio per il disegno (e la legenda) */
+function impagina(formato: Formato, L: number, H: number, legenda: number): Impaginazione {
+  const [lato1, lato2] = PAGINE[formato]
+  const [lp, hp] = L >= H ? [lato1, lato2] : [lato2, lato1]
+  return { formato, lp, hp, areaL: lp - 2 * MARGINE - (legenda ? legenda + 12 : 0), areaH: hp - 2 * MARGINE - CARTIGLIO - 8, legenda }
+}
+
+/** Il denominatore di scala più piccolo con cui L × H metri stanno nell'area */
+const scalaMinima = (L: number, H: number, p: Impaginazione) => Math.max((L * 1000 * PT_PER_MM) / p.areaL, (H * 1000 * PT_PER_MM) / p.areaH)
+const scalaTonda = (n: number) => SCALE.find((s) => s >= n - 1e-6) ?? Math.ceil(n)
 
 export async function creaPdfPlanimetria(d: DatiStampa, formato: Formato): Promise<Uint8Array> {
   const b = riquadroStampa(d)
   const L = b.maxX - b.minX
   const H = b.maxY - b.minY
-  // orientamento secondo la forma del disegno
-  const [lato1, lato2] = PAGINE[formato]
-  const [lp, hp] = L >= H ? [lato1, lato2] : [lato2, lato1]
-  const M = 28
-  const CARTIGLIO = 60
   const legenda = righeLegenda(d)
-  const LEGENDA = legenda.length ? (formato === 'A4' ? 170 : 220) : 0
-  const areaL = lp - 2 * M - (LEGENDA ? LEGENDA + 12 : 0)
-  const areaH = hp - 2 * M - CARTIGLIO - 8
-
+  const pag = impagina(formato, L, H, legenda.length ? (formato === 'A4' ? 170 : 220) : 0)
   // scala: 1 m sulla carta = 1000/N mm
-  const nMin = Math.max((L * 1000 * PT_PER_MM) / areaL, (H * 1000 * PT_PER_MM) / areaH)
-  const verificata = d.doc.scalaVerificata
-  const N = verificata ? (SCALE.find((s) => s >= nMin) ?? Math.ceil(nMin)) : nMin
-  const ptPerM = (1000 / N) * PT_PER_MM
-  const larghezzaPt = L * ptPerM
-  const altezzaPt = H * ptPerM
-
-  let pxPerPt = 200 / 72
-  if (Math.max(larghezzaPt, altezzaPt) * pxPerPt > LATO_MAX_PX) pxPerPt = LATO_MAX_PX / Math.max(larghezzaPt, altezzaPt)
-  const pxPerM = ptPerM * pxPerPt
-  const { canvas, conSfondo } = await rasterizza(d, b, pxPerM, 0.75 * pxPerPt)
+  const nMin = scalaMinima(L, H, pag)
+  const N = d.doc.scalaVerificata ? scalaTonda(nMin) : nMin
 
   const pdf = await PDFDocument.create()
   pdf.setTitle(d.nome)
   pdf.setCreator('Magazzino Service')
   const normale = await pdf.embedFont(StandardFonts.Helvetica)
   const grassetto = await pdf.embedFont(StandardFonts.HelveticaBold)
-  const t = pulitore(normale)
-  const pagina = pdf.addPage([lp, hp])
+  const c: Caratteri = { normale, grassetto, t: pulitore(normale) }
 
-  const tipo = conSfondo ? 'image/jpeg' : 'image/png'
-  const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, tipo, 0.9))
-  if (!blob) throw new Error('Il dispositivo non riesce a creare il PDF')
-  const byte = new Uint8Array(await blob.arrayBuffer())
-  const img = conSfondo ? await pdf.embedJpg(byte) : await pdf.embedPng(byte)
-  const x = M + (areaL - larghezzaPt) / 2
-  const yAlto = hp - M - (areaH - altezzaPt) / 2
-  pagina.drawImage(img, { x, y: yAlto - altezzaPt, width: larghezzaPt, height: altezzaPt })
+  const sfondo = await sfondoDa(d)
+  try {
+    const dett = dettagli(d, formato, N)
+    const vista = await paginaDisegno(pdf, d, b, N, pag, sfondo, c, d.nome)
+    if (dett.riquadri.length) cornici(vista, b, dett.riquadri, c)
+    if (legenda.length) {
+      const x0 = pag.lp - MARGINE - pag.legenda
+      const yC = MARGINE + CARTIGLIO
+      vista.pagina.drawLine({ start: { x: x0 - 6, y: pag.hp - MARGINE }, end: { x: x0 - 6, y: yC + 8 }, thickness: 0.6, color: rgb(0.8, 0.82, 0.85) })
+      await disegnaLegenda(pdf, vista.pagina, legenda, { x: x0, yAlto: pag.hp - MARGINE, yBasso: yC + 8, larghezza: pag.legenda, ...c })
+    }
+    for (const [i, r] of dett.riquadri.entries()) {
+      const pd = impagina(formato, r.maxX - r.minX, r.maxY - r.minY, 0)
+      await paginaDisegno(pdf, d, r, dett.N, pd, sfondo, c, `${d.nome} · Dettaglio ${i + 1} di ${dett.riquadri.length}`)
+    }
+    if (legenda.length) await pagineMateriale(pdf, d, formato, c)
+  } finally {
+    sfondo?.img.close()
+  }
 
-  // cartiglio
+  const pagine = pdf.getPageCount()
+  pdf.getPages().forEach((p, i) => {
+    if (i === 0) return
+    const testo = `Pagina ${i + 1} di ${pagine}`
+    p.drawText(testo, { x: p.getWidth() - 40 - normale.widthOfTextAtSize(testo, 7.5), y: 20, size: 7.5, font: normale, color: rgb(0.38, 0.42, 0.48) })
+  })
+  return pdf.save()
+}
+
+type Vista = { pagina: PDFPage; x: number; yAlto: number; ptPerM: number }
+
+/** Una pagina col disegno del riquadro b alla scala 1:N, e il cartiglio */
+async function paginaDisegno(pdf: PDFDocument, d: DatiStampa, b: Riquadro, N: number, pag: Impaginazione, sfondo: Sfondo | null, c: Caratteri, titolo: string): Promise<Vista> {
+  const L = b.maxX - b.minX
+  const H = b.maxY - b.minY
+  const ptPerM = (1000 / N) * PT_PER_MM
+  const pagina = pdf.addPage([pag.lp, pag.hp])
+  const x = MARGINE + (pag.areaL - L * ptPerM) / 2
+  const yAlto = pag.hp - MARGINE - (pag.areaH - H * ptPerM) / 2
+
+  // densità: quella della stampa a 200 dpi, ma almeno PX_PER_M_PDF (per ingrandire)
+  let pxPerM = Math.max((ptPerM * 200) / 72, PX_PER_M_PDF)
+  if (L * H * pxPerM * pxPerM > PX_PAGINA) pxPerM = Math.sqrt(PX_PAGINA / (L * H))
+  const pxPerPt = pxPerM / ptPerM
+  const W = Math.max(1, Math.round(L * pxPerM))
+  const Hpx = Math.max(1, Math.round(H * pxPerM))
+  const svg = svgDisegno(d, b, W, Hpx, pxPerM, 0.75 * pxPerPt)
+  for (let py = 0; py < Hpx; py += TESSERA) {
+    for (let px = 0; px < W; px += TESSERA) {
+      // un pixel in più che si sovrappone alla tessera accanto: niente righe bianche tra i pezzi
+      const w = Math.min(TESSERA + 1, W - px)
+      const h = Math.min(TESSERA + 1, Hpx - py)
+      const tela = await tessera(svg, b, pxPerM, sfondo, px, py, w, h)
+      const blob = await new Promise<Blob | null>((ok) => tela.toBlob(ok, 'image/jpeg', 0.92))
+      // la tela si libera subito (sul telefono la memoria per le tele è poca)
+      tela.width = 0
+      tela.height = 0
+      if (!blob) throw new Error('Il dispositivo non riesce a creare il PDF')
+      const byte = new Uint8Array(await blob.arrayBuffer())
+      // JPEG: pdf-lib lo mette così com'è (un PNG lo decodifica in JavaScript, lento sul telefono)
+      const img = await pdf.embedJpg(byte)
+      pagina.drawImage(img, { x: x + px / pxPerPt, y: yAlto - (py + h) / pxPerPt, width: w / pxPerPt, height: h / pxPerPt })
+    }
+  }
+  cartiglio(pagina, d, pag, N, ptPerM, c, titolo)
+  return { pagina, x, yAlto, ptPerM }
+}
+
+function cartiglio(pagina: PDFPage, d: DatiStampa, pag: Impaginazione, N: number, ptPerM: number, c: Caratteri, titolo: string) {
   const NERO = rgb(0.07, 0.09, 0.13)
   const GRIGIO = rgb(0.38, 0.42, 0.48)
-  const yC = M + CARTIGLIO
-  pagina.drawLine({ start: { x: M, y: yC }, end: { x: lp - M, y: yC }, thickness: 0.6, color: rgb(0.8, 0.82, 0.85) })
+  const { lp } = pag
+  const yC = MARGINE + CARTIGLIO
+  pagina.drawLine({ start: { x: MARGINE, y: yC }, end: { x: lp - MARGINE, y: yC }, thickness: 0.6, color: rgb(0.8, 0.82, 0.85) })
   const [riga1, riga2] = righeLavoro(d)
-  const taglia = (s: string, font: typeof normale, dim: number, max: number) => {
-    let r = t(s)
-    while (r.length > 1 && font.widthOfTextAtSize(r, dim) > max) r = r.slice(0, -2) + '…'
-    return t(r)
-  }
   const maxTesto = lp * 0.55
-  pagina.drawText(taglia(d.nome, grassetto, 14, maxTesto), { x: M, y: yC - 20, size: 14, font: grassetto, color: NERO })
-  if (riga1) pagina.drawText(taglia(riga1, normale, 9.5, maxTesto), { x: M, y: yC - 35, size: 9.5, font: normale, color: NERO })
-  if (riga2) pagina.drawText(taglia(riga2, normale, 9, maxTesto), { x: M, y: yC - 48, size: 9, font: normale, color: GRIGIO })
+  pagina.drawText(taglia(c, titolo, c.grassetto, 14, maxTesto), { x: MARGINE, y: yC - 20, size: 14, font: c.grassetto, color: NERO })
+  if (riga1) pagina.drawText(taglia(c, riga1, c.normale, 9.5, maxTesto), { x: MARGINE, y: yC - 35, size: 9.5, font: c.normale, color: NERO })
+  if (riga2) pagina.drawText(taglia(c, riga2, c.normale, 9, maxTesto), { x: MARGINE, y: yC - 48, size: 9, font: c.normale, color: GRIGIO })
 
-  const destra = lp - M
-  const scriviDestra = (s: string, y: number, dim: number, font = normale, colore = NERO) => {
-    const testo = t(s)
+  const destra = lp - MARGINE
+  const scriviDestra = (s: string, y: number, dim: number, font = c.normale, colore = NERO) => {
+    const testo = c.t(s)
     pagina.drawText(testo, { x: destra - font.widthOfTextAtSize(testo, dim), y, size: dim, font, color: colore })
   }
-  if (verificata) {
-    scriviDestra(`Scala 1:${numero(N)} (stampa ${formato} al 100%)`, yC - 18, 10, grassetto)
+  if (d.doc.scalaVerificata) {
+    scriviDestra(`Scala 1:${numero(N)} (stampa ${pag.formato} al 100%)`, yC - 18, 10, c.grassetto)
     const lm = lunghezzaScala(40 / ptPerM, 160 / ptPerM)
     const lpt = lm * ptPerM
     const yb = yC - 38
@@ -346,22 +433,76 @@ export async function creaPdfPlanimetria(d: DatiStampa, formato: Formato): Promi
       pagina.drawRectangle({ x: destra - lpt + (lpt / 4) * i, y: yb, width: lpt / 4, height: 5, color: i % 2 ? rgb(1, 1, 1) : NERO })
     }
     pagina.drawRectangle({ x: destra - lpt, y: yb, width: lpt, height: 5, borderColor: NERO, borderWidth: 0.6 })
-    pagina.drawText('0', { x: destra - lpt, y: yb - 9, size: 7.5, font: normale, color: NERO })
+    pagina.drawText('0', { x: destra - lpt, y: yb - 9, size: 7.5, font: c.normale, color: NERO })
     scriviDestra(`${numero(lm)} m`, yb - 9, 7.5)
   } else {
-    scriviDestra('Scala non verificata: misure indicative', yC - 18, 10, grassetto, rgb(0.7, 0.33, 0.04))
-    scriviDestra('Imposta la scala con una misura nota per avere le misure reali', yC - 31, 8, normale, GRIGIO)
+    scriviDestra('Scala non verificata: misure indicative', yC - 18, 10, c.grassetto, rgb(0.7, 0.33, 0.04))
+    scriviDestra('Imposta la scala con una misura nota per avere le misure reali', yC - 31, 8, c.normale, GRIGIO)
   }
-  scriviDestra(`Creata il ${oggi()}`, M + 2, 7.5, normale, GRIGIO)
+  scriviDestra(`Creata il ${oggi()}`, MARGINE + 2, 7.5, c.normale, GRIGIO)
+}
 
-  if (legenda.length) {
-    const x0 = lp - M - LEGENDA
-    pagina.drawLine({ start: { x: x0 - 6, y: hp - M }, end: { x: x0 - 6, y: yC + 8 }, thickness: 0.6, color: rgb(0.8, 0.82, 0.85) })
-    await disegnaLegenda(pdf, pagina, legenda, { x: x0, yAlto: hp - M, yBasso: yC + 8, larghezza: LEGENDA, normale, grassetto, t })
-    await pagineMateriale(pdf, d, formato, { normale, grassetto, t })
+/**
+ * Pagine di dettaglio: quando la pianta intera è grande (es. 50 × 40 m a
+ * 1:250) la zona dell'allestimento (palco, americane, apparecchi; senza
+ * allestimento tutto il disegno) si ristampa più grande, fino a 1:100. Se a
+ * 1:100 non sta in una pagina si divide in più pagine, solo dove c'è qualcosa.
+ * Nessuna pagina se la pianta intera è già abbastanza grande.
+ */
+function dettagli(d: DatiStampa, formato: Formato, N: number): { N: number; riquadri: Riquadro[] } {
+  const nessuno = { N, riquadri: [] }
+  const doc = d.allestimento ? d.doc : senzaAllestimento(d.doc)
+  const allestimento = doc.elementi.filter((e) => e.livello === 'allestimento')
+  const contenuto = allestimento.length ? allestimento : doc.elementi
+  const r0 = riquadro(contenuto.flatMap(puntiElemento))
+  if (!r0) return nessuno
+  const m = 1 // un metro attorno
+  const rc = { minX: r0.minX - m, minY: r0.minY - m, maxX: r0.maxX + m, maxY: r0.maxY + m }
+  const Lc = rc.maxX - rc.minX
+  const Hc = rc.maxY - rc.minY
+  const pag = impagina(formato, Lc, Hc, 0)
+  const nIntera = scalaTonda(scalaMinima(Lc, Hc, pag))
+  const Nd = Math.min(nIntera, SCALA_DETTAGLIO)
+  // la pianta intera è già (quasi) a quella scala: i dettagli non aggiungono niente
+  if (Nd > N / 1.6) return nessuno
+  if (nIntera <= SCALA_DETTAGLIO) return { N: Nd, riquadri: [rc] }
+
+  const ptPerM = (1000 / Nd) * PT_PER_MM
+  const tl = pag.areaL / ptPerM
+  const th = pag.areaH / ptPerM
+  const nx = Math.ceil(Lc / tl - 1e-6)
+  const ny = Math.ceil(Hc / th - 1e-6)
+  const x0 = (rc.minX + rc.maxX) / 2 - (nx * tl) / 2
+  const y0 = (rc.minY + rc.maxY) / 2 - (ny * th) / 2
+  const scatole = contenuto.map((e) => riquadro(puntiElemento(e))).filter((s): s is Riquadro => !!s)
+  const riquadri: Riquadro[] = []
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) {
+      const r = { minX: x0 + i * tl, minY: y0 + j * th, maxX: x0 + (i + 1) * tl, maxY: y0 + (j + 1) * th }
+      if (scatole.some((s) => s.minX <= r.maxX && s.maxX >= r.minX && s.minY <= r.maxY && s.maxY >= r.minY)) riquadri.push(r)
+    }
   }
+  return { N: Nd, riquadri }
+}
 
-  return pdf.save()
+/** Sulla pianta intera: dove sta ogni pagina di dettaglio, col suo numero */
+function cornici(v: Vista, b: Riquadro, riquadri: Riquadro[], c: Caratteri) {
+  const BLU = rgb(0.15, 0.39, 0.92)
+  riquadri.forEach((r, i) => {
+    const x0 = Math.max(r.minX, b.minX)
+    const x1 = Math.min(r.maxX, b.maxX)
+    const y0 = Math.max(r.minY, b.minY)
+    const y1 = Math.min(r.maxY, b.maxY)
+    if (x1 <= x0 || y1 <= y0) return
+    const X = v.x + (x0 - b.minX) * v.ptPerM
+    const alto = v.yAlto - (y0 - b.minY) * v.ptPerM
+    const h = (y1 - y0) * v.ptPerM
+    v.pagina.drawRectangle({ x: X, y: alto - h, width: (x1 - x0) * v.ptPerM, height: h, borderColor: BLU, borderWidth: 0.8, borderDashArray: [4, 3] })
+    const n = String(i + 1)
+    const ln = c.grassetto.widthOfTextAtSize(n, 8) + 6
+    v.pagina.drawRectangle({ x: X, y: alto - 12, width: ln, height: 12, color: BLU })
+    v.pagina.drawText(n, { x: X + 3, y: alto - 9, size: 8, font: c.grassetto, color: rgb(1, 1, 1) })
+  })
 }
 
 const colore = (hex: string) => {
@@ -491,12 +632,6 @@ async function pagineMateriale(pdf: PDFDocument, d: DatiStampa, formato: Formato
       y -= 15
     }
   }
-  const pagine = pdf.getPageCount()
-  pdf.getPages().forEach((p, i) => {
-    if (i === 0) return
-    const testo = `Pagina ${i + 1} di ${pagine}`
-    p.drawText(testo, { x: p.getWidth() - 40 - c.normale.widthOfTextAtSize(testo, 7.5), y: 20, size: 7.5, font: c.normale, color: GRIGIO })
-  })
 }
 
 export function nomeFile(d: DatiStampa, estensione: 'pdf' | 'png'): string {

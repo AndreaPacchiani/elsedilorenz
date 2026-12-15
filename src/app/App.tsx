@@ -41,7 +41,7 @@ export function App() {
         closeButton
         gap={10}
         offset="calc(env(safe-area-inset-top) + 12px)"
-        toastOptions={{ className: 'toast-ios' }}
+        toastOptions={{ className: 'toast-ios', closeButtonAriaLabel: 'Chiudi avviso' }}
       />
     </>
   )

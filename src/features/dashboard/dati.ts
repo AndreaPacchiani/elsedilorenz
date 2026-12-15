@@ -6,7 +6,7 @@ import type { Lavoro, Preventivo } from '../../types/database'
 import { CAMPI_PREVENTIVO, useElencoLavori } from '../lavori/dati'
 import { useManutenzioniAperte } from '../manutenzione/dati'
 import { calcolaTotali, normalizzaPreventivo } from '../preventivi/calcolo'
-import { inRitardo as subInRitardo, subAttivo, useSubnoleggi } from '../subnoleggi/dati'
+import { inRitardo as subInRitardo, useSubnoleggi } from '../subnoleggi/dati'
 import { useMancanti, type Mancante } from '../uscite/dati'
 
 /**
@@ -212,7 +212,7 @@ export function useSituazione() {
   // Riparazioni e sub-noleggi
   const aperte = riparazioni.data ?? []
   const inRiparazione = aperte.filter((m) => m.stato === 'in_riparazione').length
-  const subInCorso = (subnoleggi.data ?? []).filter((s) => subAttivo(s.stato))
+  const subInCorso = (subnoleggi.data ?? []).filter((s) => s.stato === 'prenotato' || s.stato === 'ritirato')
   const subRitardo = subInCorso.filter((s) => subInRitardo(s, ora)).length
 
   // Grafico: lavori in corso giorno per giorno (confermati e fuori / opzioni)

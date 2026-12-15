@@ -7,7 +7,8 @@ import { CampoRicerca } from '../../components/ui/CampoRicerca'
 import { Chips } from '../../components/ui/Chips'
 import { Pulsante } from '../../components/ui/Pulsante'
 import { StatoVuoto } from '../../components/ui/StatoVuoto'
-import { formatEuro } from '../../lib/format'
+import { contati, formatEuro } from '../../lib/format'
+import { conMouse } from '../../lib/mouse'
 import { useOnline } from '../../lib/online'
 import { useConfermaUscita } from '../../lib/useConfermaUscita'
 import { messaggioErrore } from '../inventario/azioni'
@@ -182,7 +183,7 @@ function Editor({ lavoro, inventario }: { lavoro: LavoroCompleto; inventario: Ar
         <StatoVuoto
           icona={<SearchX />}
           titolo={filtro === SCELTI && !ricerca ? 'Ancora niente' : 'Nessun risultato'}
-          testo={filtro === SCELTI && !ricerca ? 'Tocca “Tutto” o cerca un articolo e premi +.' : undefined}
+          testo={filtro === SCELTI && !ricerca ? conMouse('Tocca “Tutto” o cerca un articolo e premi +.') : undefined}
         />
       ) : (
         <div className="p-4 pb-36">
@@ -201,7 +202,7 @@ function Editor({ lavoro, inventario }: { lavoro: LavoroCompleto; inventario: Ar
                       <p className="flex items-center gap-1.5">
                         <span className="truncate font-medium">{a.nome}</span>
                         {liv === 'rosso' && forzati.has(a.id) && (
-                          <span className="shrink-0 rounded-md bg-guasto/15 px-1.5 py-0.5 text-[11px] font-semibold text-guasto">forzato</span>
+                          <span className="shrink-0 rounded-md bg-guasto/15 px-1.5 py-0.5 text-mini font-semibold text-guasto">forzato</span>
                         )}
                       </p>
                       <p className="truncate text-sm text-testo-tenue">{descrizioneArticolo(a) || a.codice_interno}</p>
@@ -209,10 +210,11 @@ function Editor({ lavoro, inventario }: { lavoro: LavoroCompleto; inventario: Ar
                         {d ? (
                           <>
                             <span className={coloreLiv ? `font-semibold ${coloreLiv}` : ''}>
+                              {liv === 'rosso' && `Ne mancano ${Math.max(0, q - (subnoleggiati.get(a.id) ?? 0)) - Math.max(0, d.liberi)} · `}
                               {Math.max(0, d.liberi)} liberi nelle date
                             </span>
                             {d.liberi_con_opzioni < d.liberi && ` (${Math.max(0, d.liberi_con_opzioni)} con le opzioni)`}
-                            {` su ${d.posseduti}`}
+                            {` su ${d.posseduti} che hai`}
                             {d.subnoleggiati > 0 && ` · +${d.subnoleggiati} da sub-noleggi`}
                             {(subnoleggiati.get(a.id) ?? 0) > 0 && ` · ${subnoleggiati.get(a.id)} sub-noleggiati per questo lavoro`}
                           </>
@@ -229,7 +231,9 @@ function Editor({ lavoro, inventario }: { lavoro: LavoroCompleto; inventario: Ar
                   {richiesta?.id === a.id && d && (
                     <div className="mx-3 mb-3 rounded-xl border border-guasto/40 bg-guasto/10 p-3 text-sm" role="alert">
                       <p>
-                        Nelle date ne restano liberi <b>{Math.max(0, d.liberi)}</b> su {d.posseduti}. Ne vuoi comunque <b>{richiesta.q}</b>?
+                        Nelle date ne hai liberi solo <b>{Math.max(0, d.liberi)}</b> (su {d.posseduti} che hai) e ne vuoi <b>{richiesta.q}</b>
+                        {(subnoleggiati.get(a.id) ?? 0) > 0 && ` (${subnoleggiati.get(a.id)} già sub-noleggiati)`}: ne mancano{' '}
+                        <b>{Math.max(0, richiesta.q - (subnoleggiati.get(a.id) ?? 0)) - Math.max(0, d.liberi)}</b>. Li aggiungi comunque?
                       </p>
                       <p className="mt-1 text-testo-tenue">Il lavoro resterà segnato in rosso: servirà un sub-noleggio o liberare un altro lavoro.</p>
                       <div className="mt-2 flex gap-2">
@@ -254,7 +258,7 @@ function Editor({ lavoro, inventario }: { lavoro: LavoroCompleto; inventario: Ar
         <div className="vetro pointer-events-auto mx-auto flex max-w-3xl items-center gap-3 rounded-[1.75rem] py-2.5 pl-5 pr-2.5">
           <div className="min-w-0 flex-1 text-sm">
             <p className="font-semibold">
-              {nArticoli} articoli · {nPezzi} pezzi
+              {contati(nArticoli, 'articolo', 'articoli')} · {contati(nPezzi, 'pezzo', 'pezzi')}
             </p>
             <p className="text-testo-tenue">
               {nRossi > 0 ? (

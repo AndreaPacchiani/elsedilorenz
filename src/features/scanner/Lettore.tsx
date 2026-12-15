@@ -1,3 +1,4 @@
+import { colMouse } from '../../lib/mouse'
 import { CameraOff, Flashlight, FlashlightOff, LoaderCircle, Search, ShieldAlert } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Pulsante } from '../../components/ui/Pulsante'
@@ -20,7 +21,9 @@ function AvvisoCamera({ stato, riprova }: { stato: StatoCamera; riprova: () => v
     negata: {
       titolo: 'Permesso fotocamera negato',
       testo:
-        'Consenti l\'uso della fotocamera nelle impostazioni del browser (su iPhone: Impostazioni → Safari → Fotocamera), poi riprova.',
+        colMouse
+        ? 'Puoi scrivere il codice. Per usare la fotocamera: clicca il lucchetto accanto all\'indirizzo della pagina, consenti la fotocamera e poi premi Riprova.'
+        : 'Consenti l\'uso della fotocamera nelle impostazioni del browser (su iPhone: Impostazioni → Safari → Fotocamera), poi riprova.',
     },
     assente: { titolo: 'Nessuna fotocamera trovata', testo: 'Puoi scrivere il codice.' },
     errore: { titolo: 'La fotocamera non è partita', testo: 'Forse è usata da un\'altra app. Chiudila e riprova.' },
@@ -226,7 +229,9 @@ export function CampoCodice({
         enterKeyHint="go"
         className="h-13 min-w-0 flex-1 rounded-xl border border-transparent bg-superficie-2 px-4 font-mono text-testo outline-none placeholder:font-sans placeholder:text-testo-tenue/70 focus:border-primario focus:ring-2 focus:ring-primario/30"
       />
-      <Pulsante type="submit" aria-label="Invia codice" caricamento={occupato} disabled={!codice.trim()} icona={<Search className="size-5" />} />
+      <Pulsante type="submit" aria-label="Invia codice" caricamento={occupato} disabled={!codice.trim()} icona={<Search className="size-5" />}>
+        <span className="hidden lg:inline">Cerca</span>
+      </Pulsante>
     </form>
   )
 }

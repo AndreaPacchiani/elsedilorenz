@@ -1,3 +1,4 @@
+import { X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Draggable, gsap, useGSAP } from '../../lib/animazioni'
@@ -14,6 +15,7 @@ type Props = {
 /**
  * Foglio che sale dal basso, come su iOS: sfondo scurito, maniglia in alto,
  * si chiude toccando fuori, con Esc o trascinandolo verso il basso.
+ * Sugli schermi grandi sta al centro e ha il pulsante «Chiudi».
  */
 export function Foglio({ etichetta, chiudi, children }: Props) {
   const fondo = useRef<HTMLDivElement>(null)
@@ -76,7 +78,7 @@ export function Foglio({ etichetta, chiudi, children }: Props) {
   const esci = () => setDaChiudere(true)
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center">
+    <div className="fixed inset-0 z-50 flex items-end justify-center lg:items-center lg:p-6">
       <div ref={fondo} className="absolute inset-0 bg-black/45" onClick={esci} aria-hidden />
       <div
         ref={pannello}
@@ -84,14 +86,20 @@ export function Foglio({ etichetta, chiudi, children }: Props) {
         aria-modal="true"
         aria-label={etichetta}
         tabIndex={-1}
-        className="pb-safe relative max-h-[92dvh] w-full max-w-3xl overflow-y-auto rounded-t-[2rem] bg-superficie shadow-[0_-10px_40px_-10px_var(--c-ombra)] outline-none"
+        className="pb-safe relative max-h-[92dvh] w-full max-w-3xl overflow-y-auto rounded-t-[2rem] bg-superficie lg:max-h-full lg:max-w-2xl lg:rounded-[2rem] shadow-[0_-10px_40px_-10px_var(--c-ombra)] outline-none"
       >
         <div
           ref={maniglia}
-          className="sticky top-0 z-10 flex h-6 cursor-grab touch-none items-center justify-center bg-superficie active:cursor-grabbing"
+          className="sticky top-0 z-10 flex h-6 cursor-grab touch-none items-center justify-center bg-superficie active:cursor-grabbing lg:hidden"
           aria-hidden
         >
           <span className="h-1.5 w-10 rounded-full bg-testo-tenue/35" />
+        </div>
+        {/* col mouse: un pulsante vero, trascinare il foglio non è naturale */}
+        <div className="sticky top-0 z-10 hidden justify-end bg-superficie px-3 pt-3 lg:flex">
+          <button type="button" onClick={esci} className="flex min-h-10 items-center gap-1.5 rounded-full bg-testo/[0.08] px-4 text-[15px] font-semibold">
+            <X className="size-5" /> Chiudi
+          </button>
         </div>
         {typeof children === 'function' ? children(esci) : children}
       </div>

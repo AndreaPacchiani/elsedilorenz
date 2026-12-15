@@ -169,7 +169,7 @@ export function Accesso() {
         <p data-entra className="mt-8 text-center text-[13px] text-testo-tenue">
           Non hai un account? Gli accessi li crea il responsabile.
         </p>
-        <p data-entra className="mt-3 text-center font-mono text-[11px] text-testo-tenue/70">
+        <p data-entra className="mt-3 text-center font-mono text-mini text-testo-tenue/70">
           Server: {hostSupabase} · v{__VERSIONE_APP__}
         </p>
       </div>

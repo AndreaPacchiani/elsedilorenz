@@ -7,7 +7,7 @@ import { Pulsante } from '../../components/ui/Pulsante'
 import { Scheda } from '../../components/ui/Scheda'
 import { StatoVuoto } from '../../components/ui/StatoVuoto'
 import { giorniNoleggio } from '../../lib/date'
-import { formatData, formatDataOra, formatEuro, formatNumero } from '../../lib/format'
+import { contati, formatData, formatDataOra, formatEuro, formatNumero } from '../../lib/format'
 import { useOnline } from '../../lib/online'
 import { PASSAGGI_LAVORO, STATI_LAVORO, STATI_PREVENTIVO, type StatoLavoro } from '../../lib/stati'
 import { messaggioErrore } from '../inventario/azioni'
@@ -70,15 +70,21 @@ function CambioStato({ lavoro, rossi, secondario = false }: { lavoro: LavoroComp
   )
 }
 
-/** "Liberi 4 su 12: mancano 2 · serve anche a #123 Matrimonio Rossi" */
+/**
+ * «Ne mancano 5 · ne servono 9, liberi nelle date solo 4 (ne hai 4 in tutto)»
+ * · serve anche a #123 Matrimonio Rossi
+ */
 function MotivoConflitto({ conflitto: c, forzata }: { conflitto: Conflitto; forzata: boolean }) {
   const rosso = c.livello === 'rosso'
   const liberi = Math.max(0, rosso ? c.disponibilita.liberi : c.disponibilita.liberi_con_opzioni)
+  const posseduti = c.disponibilita.posseduti
+  const servono = c.subnoleggiati > 0 ? `ne servono ancora ${c.servono} (${c.riga.quantita} meno ${c.subnoleggiati} sub-noleggiati)` : `ne servono ${c.servono}`
+  const hai =
+    posseduti === 0 ? 'in magazzino non ne hai' : liberi === posseduti ? `ne hai ${posseduti} in tutto` : `liberi nelle date ${liberi === 0 ? 'nessuno' : `solo ${liberi}`} dei ${posseduti} che hai`
   return (
     <span className={`mt-0.5 block text-sm ${rosso ? 'text-guasto' : 'text-fuori'}`}>
-      <span className="font-semibold">
-        {rosso ? `Liberi ${liberi} su ${c.disponibilita.posseduti}: ne mancano ${c.mancano}` : `Con le opzioni ne restano ${liberi}`}
-      </span>
+      <span className="font-semibold">{rosso ? `Ne mancano ${c.mancano}` : `Basta solo se salta un’opzione`}</span>
+      {rosso ? ` · ${servono}, ${hai}` : ` · ${servono}, contando le opzioni ne restano ${liberi}`}
       {forzata && rosso && ' · forzato'}
       {c.altri.length > 0 && <span className="block">{rosso ? 'Serve anche a' : 'Opzioni'}: {elencoLavori(c.altri)}</span>}
     </span>
@@ -100,13 +106,13 @@ function Materiale({ lavoro, conflitti, avanzamento, admin }: { lavoro: LavoroCo
   const listinoGiorno = lavoro.righe.reduce((n, r) => n + r.quantita * Number(r.articolo.prezzo_giorno_eur ?? 0), 0)
 
   const azione = modificabile && lavoro.righe.length > 0 && (
-    <Link to={`/lavori/${lavoro.id}/materiale`} className="flex items-center gap-1 text-sm font-semibold text-primario">
+    <Link to={`/lavori/${lavoro.id}/materiale`} className="-my-2 flex min-h-10 items-center gap-1 rounded-full px-2 text-sm font-semibold text-primario">
       <Pencil className="size-4" /> Modifica
     </Link>
   )
 
   return (
-    <Scheda titolo={`Materiale${pezzi ? ` · ${pezzi} pezzi` : ''}`} azione={azione}>
+    <Scheda titolo={`Materiale${pezzi ? ` · ${contati(pezzi, 'pezzo', 'pezzi')}` : ''}`} azione={azione}>
       {lavoro.parziale ? (
         <div className="space-y-2" role="status" aria-label="Caricamento">
           {[0, 1, 2].map((i) => (

@@ -99,6 +99,21 @@
   --radius-3xl: 1.75rem;
 }
 
+/* Scritte piccole: --text-nota per le note, --text-mini per assi e barre */
+@theme {
+  --text-nota: 12px;
+  --text-mini: 10.5px;
+}
+/* Sugli schermi grandi si guarda da più lontano: niente sotto i 13px */
+@media (min-width: 1024px) {
+  :root {
+    --text-xs: 0.875rem;
+    --text-sm: 0.9375rem;
+    --text-nota: 14px;
+    --text-mini: 13px;
+  }
+}
+
 /* Margini di sicurezza per notch, isola dinamica e barra Home dell'iPhone */
 @utility pt-safe {
   padding-top: env(safe-area-inset-top);
@@ -122,7 +137,7 @@
 @utility titolo-gruppo {
   margin-bottom: 0.5rem;
   padding-inline: 1rem;
-  font-size: 0.8125rem;
+  font-size: max(0.8125rem, var(--text-nota));
   line-height: 1.1rem;
   font-weight: 500;
   text-transform: uppercase;
@@ -182,6 +197,20 @@
   a:active,
   button:active {
     transition-duration: 0s;
+  }
+
+  /* Col mouse: la manina e un velo chiaro dicono cosa si può premere */
+  button:not(:disabled),
+  select:not(:disabled),
+  summary,
+  label:has(input[type="checkbox"], input[type="radio"], input[type="file"]) {
+    cursor: pointer;
+  }
+  @media (hover: hover) {
+    button:not(:disabled):hover,
+    a[class]:hover {
+      background-image: linear-gradient(rgb(140 140 150 / 0.16), rgb(140 140 150 / 0.16));
+    }
   }
 
   :focus-visible {
@@ -276,6 +305,22 @@
   background: var(--c-superficie);
   border-color: var(--c-bordo);
   color: var(--c-testo-tenue);
+}
+
+/* Al computer gli avvisi stanno sotto la barra in alto: sopra coprivano Annulla ed Esporta */
+@media (min-width: 1024px) {
+  :root:has([data-menu-pc]) {
+    --centro-avvisi: calc(50% + 8rem);
+  }
+  [data-sonner-toaster][data-y-position="top"] {
+    top: var(--alto-avvisi, 4.5rem) !important;
+    /* al centro della parte libera: col menu fisso a sinistra, o del disegno quando c'è un pannello aperto */
+    left: var(--centro-avvisi, 50%) !important;
+  }
+  [data-sonner-toaster] [data-sonner-toast].toast-ios [data-close-button] {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
 }
 
 /* Liste raggruppate di iOS: separatori sottili che partono dal testo, non dal bordo.

@@ -7,9 +7,11 @@
 --    - «Sala ricevimento (prova)»: sala 24 × 14 m con palco, pilastri,
 --      porte, finestre, due uscite di sicurezza, regia, area catering;
 --      con l'ALLESTIMENTO: «Ring palco» 9,29 × 4,29 m in asse a 5 m su 4
---      torri ground support (cubi agli angoli, base, sleeve block), con
+--      torri ground support da 3 + 3 m (cubi agli angoli, base, sleeve
+--      block), con
 --      teste mobili wash/spot/beam e blinder appesi; «Americana pista»
---      dritta di 8 m a 4,5 m su 2 motori, con 4 PAR appesi; PAR a terra,
+--      dritta di 8 m a 4,5 m su 2 motori, con 4 PAR appesi; due torri da
+--      3 m in piedi da sole ai lati dell'ingresso; PAR a terra,
 --      line array e sub ai lati, monitor sul palco, mixer e console luci
 --      in regia, ledwall 6 × 3,5 m. I tipi della legenda sono collegati
 --      agli articoli del magazzino di prova (se ci sono); il ledwall no,
@@ -22,8 +24,7 @@
 --  COME SI USA
 --  Supabase → SQL Editor → "New query" → incolla TUTTO il file → "Run".
 --  Prima devono essere stati eseguiti:
---    - le migrazioni fino a 0013_planimetrie_allestimento.sql (il disegno
---      è della versione 3, con le strutture: non serve una migrazione nuova)
+--    - le migrazioni fino a 0014_planimetrie_torri.sql
 --    - supabase/dati_prova/magazzino_prova.sql e lavori_prova.sql
 --
 --  PER TOGLIERLE: supabase/dati_prova/rimuovi_planimetrie_prova.sql
@@ -61,7 +62,7 @@ create or replace function pg_temp.testo(p_x numeric, p_y numeric, p_altezza num
   select pg_temp.base('testo', p_testo) || jsonb_build_object('x', p_x, 'y', p_y, 'altezza', p_altezza, 'rotazione', 0)
 $$;
 create or replace function pg_temp.documento(p_elementi jsonb, p_voci jsonb default '[]') returns jsonb language sql as $$
-  select jsonb_build_object('versione', 3, 'elementi', p_elementi, 'voci', p_voci, 'sfondo', null, 'scalaVerificata', true)
+  select jsonb_build_object('versione', 5, 'elementi', p_elementi, 'voci', p_voci, 'sfondo', null, 'scalaVerificata', true)
 $$;
 -- Allestimento: articolo del magazzino (null se non c'è), tipo della legenda, apparecchio
 create or replace function pg_temp.art(p_modello text) returns jsonb language sql as $$
@@ -120,6 +121,9 @@ begin
   end if;
   if not exists (select 1 from pg_constraint where conname = 'planimetrie_voci') then
     raise exception 'Manca l''allestimento delle planimetrie: esegui prima la migrazione 0013_planimetrie_allestimento.sql';
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'planimetrie_torri') then
+    raise exception 'Mancano le torri a pezzi delle planimetrie: esegui prima la migrazione 0014_planimetrie_torri.sql';
   end if;
   if not exists (select 1 from public.lavori where note = 'Lavoro di prova') then
     raise exception 'Carica prima i lavori di prova (lavori_prova.sql)';
@@ -200,7 +204,12 @@ begin
     -- ring sopra il palco: 9,29 × 4,29 m in asse (tra i cubi lati di 9 m e 4 m: 3 × 3 m e 3 + 1 m), a 5 m,
     -- su 4 torri ground support agli angoli (sostegno sul nodo d'inizio di ogni lato)
     pg_temp.struttura(v_t1, 'Ring palco', 5, pg_temp.rett(7.355, 0.455, 16.645, 4.745), true,
-      jsonb_build_array(pg_temp.sostegno(v_t2, 1, 0, 0), pg_temp.sostegno(v_t2, 2, 1, 0), pg_temp.sostegno(v_t2, 3, 2, 0), pg_temp.sostegno(v_t2, 4, 3, 0))),
+      jsonb_build_array(pg_temp.sostegno(v_t2, 1, 0, 0), pg_temp.sostegno(v_t2, 2, 1, 0), pg_temp.sostegno(v_t2, 3, 2, 0), pg_temp.sostegno(v_t2, 4, 3, 0)))
+      -- le torri si montano con due pezzi da 3 m (più base e sleeve block)
+      || jsonb_build_object('torri', jsonb_build_object(v_t2 ->> 'id', jsonb_build_array(3, 3))),
+    -- due torri in piedi da sole ai lati dell'ingresso: un pezzo da 3 m e la base
+    pg_temp.app(v_t2, 5, 10.5, 13, 0, 0, 1, null, 3) || jsonb_build_object('pezzi', jsonb_build_array(3)),
+    pg_temp.app(v_t2, 6, 13.5, 13, 0, 0, 1, null, 3) || jsonb_build_object('pezzi', jsonb_build_array(3)),
     -- lato davanti del ring: wash e blinder verso il pubblico
     pg_temp.appeso(v_l1, 1, 8.25, 4.745, 5), pg_temp.appeso(v_l1, 2, 9.75, 4.745, 5), pg_temp.appeso(v_l1, 3, 11.25, 4.745, 5),
     pg_temp.appeso(v_l1, 4, 12.75, 4.745, 5), pg_temp.appeso(v_l1, 5, 14.25, 4.745, 5), pg_temp.appeso(v_l1, 6, 15.75, 4.745, 5),

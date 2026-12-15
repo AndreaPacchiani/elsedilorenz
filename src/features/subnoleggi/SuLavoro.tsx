@@ -20,7 +20,7 @@ export function SubnoleggiLavoro({ lavoro }: { lavoro: LavoroCompleto }) {
   const costo = attivi.reduce((t, s) => t + Number(s.costo_eur ?? 0), 0)
 
   const azione = aperto(lavoro) && (
-    <Link to={linkSubnoleggia(lavoro.id)} className="flex items-center gap-1 text-sm font-semibold text-primario">
+    <Link to={linkSubnoleggia(lavoro.id)} className="-my-2 flex min-h-10 items-center gap-1 rounded-full px-2 text-sm font-semibold text-primario">
       <Truck className="size-4" /> Sub-noleggia
     </Link>
   )
@@ -57,7 +57,7 @@ export function SubnoleggiFornitore({ fornitoreId }: { fornitoreId: string }) {
     <section>
       <div className="mb-2 flex items-center justify-between px-1">
         <h2 className="titolo-gruppo mb-0! px-0!">Sub-noleggi · {suoi.length}</h2>
-        <Link to={`/subnoleggi/nuovo?fornitore=${fornitoreId}`} className="flex items-center gap-1 text-sm font-semibold text-primario">
+        <Link to={`/subnoleggi/nuovo?fornitore=${fornitoreId}`} className="-my-2 flex min-h-10 items-center gap-1 rounded-full px-2 text-sm font-semibold text-primario">
           <Plus className="size-4" /> Nuovo
         </Link>
       </div>

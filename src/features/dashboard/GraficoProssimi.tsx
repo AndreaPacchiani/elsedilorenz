@@ -73,7 +73,7 @@ export function GraficoProssimi({ giorni }: { giorni: GiornoGrafico[] }) {
 
       <div className="flex gap-2">
         {/* asse Y */}
-        <div className="relative h-36 w-5 shrink-0 text-right text-[11px] text-testo-tenue tabular-nums" aria-hidden>
+        <div className="relative h-36 w-5 shrink-0 text-right text-mini text-testo-tenue tabular-nums" aria-hidden>
           {tacche.map((t, i) => (
             <span key={i} className="absolute right-0 -translate-y-1/2" style={{ top: `${(i / (tacche.length - 1)) * 100}%` }}>
               {t}
@@ -126,7 +126,7 @@ export function GraficoProssimi({ giorni }: { giorni: GiornoGrafico[] }) {
             )}
           </div>
           {/* asse X: iniziale del giorno e numero; oggi in evidenza */}
-          <div className="mt-1.5 flex text-center text-[11px] leading-tight text-testo-tenue" aria-hidden>
+          <div className="mt-1.5 flex text-center text-mini leading-tight text-testo-tenue" aria-hidden>
             {giorni.map((g, i) => (
               <span key={g.chiave} className={`flex-1 ${i === scelta ? 'font-semibold text-testo' : ''}`}>
                 <span className="block uppercase">{fmtSettimana.format(g.giorno)}</span>

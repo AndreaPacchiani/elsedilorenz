@@ -51,7 +51,7 @@ function RigaEvento({ e, ora }: { e: Evento; ora: number }) {
       {azione && (
         <Link
           to={azione.a}
-          className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-testo/[0.08] px-3 text-[13px] font-semibold text-primario"
+          className="flex h-10 shrink-0 items-center gap-1 rounded-full bg-testo/[0.08] px-4 text-sm font-semibold text-primario"
           data-tocco
         >
           {azione.icona}

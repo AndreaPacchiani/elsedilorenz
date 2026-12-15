@@ -40,7 +40,7 @@ export function CampoNumero({
   }
   return (
     <label className="block min-w-0">
-      <span className="mb-1 ml-1 block text-[12px] font-medium text-testo-tenue">{etichetta}</span>
+      <span className="mb-1 ml-1 block text-nota font-medium text-testo-tenue">{etichetta}</span>
       <span className="flex h-11 items-center rounded-xl bg-superficie-2 pr-3 focus-within:ring-4 focus-within:ring-primario/15">
         <input
           inputMode="decimal"
@@ -71,7 +71,7 @@ export function CampoTesto({ etichetta, valore, cambia, segnaposto, max = 80 }: 
   const [testo, setTesto] = useState<string | null>(null)
   return (
     <label className="block min-w-0">
-      <span className="mb-1 ml-1 block text-[12px] font-medium text-testo-tenue">{etichetta}</span>
+      <span className="mb-1 ml-1 block text-nota font-medium text-testo-tenue">{etichetta}</span>
       <input
         value={testo ?? valore}
         maxLength={max}

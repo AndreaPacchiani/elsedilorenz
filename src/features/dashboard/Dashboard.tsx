@@ -138,7 +138,7 @@ function SquadraEMezzi({ ora }: { ora: number }) {
   return (
     <section>
       <h2 className="titolo-gruppo">Squadra e mezzi</h2>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Riquadro
           a="/calendario"
           icona={<UsersRound />}
@@ -244,7 +244,7 @@ export function Dashboard() {
         {/* Un riquadro per ogni cosa da tenere d'occhio */}
         <section>
           <h2 className="titolo-gruppo">Situazione</h2>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Riquadro
               a="/situazione/ritardi"
               icona={<Timer />}

@@ -4,7 +4,7 @@ import {
   ArrowRight,
   ArrowUp,
   BrickWall,
-  ClipboardList,
+  Check,
   Copy,
   Crosshair,
   DoorOpen,
@@ -17,7 +17,6 @@ import {
   ImagePlus,
   Layers,
   Lightbulb,
-  ListOrdered,
   MonitorPlay,
   Move,
   MousePointer2,
@@ -31,6 +30,7 @@ import {
   Speaker,
   SquareDashed,
   Trash2,
+  TriangleAlert,
   Type,
   X,
 } from 'lucide-react'
@@ -38,12 +38,14 @@ import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { Chips } from '../../components/ui/Chips'
-import { Foglio } from '../../components/ui/Foglio'
+import { PannelloLaterale } from './Laterale'
+import { useDentroLaterale } from './contestoLaterale'
 import { Pulsante } from '../../components/ui/Pulsante'
+import { conMouse } from '../../lib/mouse'
 import { useOnline } from '../../lib/online'
 import { messaggioErrore } from '../inventario/azioni'
 import type { LavoroCompleto } from '../lavori/dati'
-import { FORME, eForma, moduli, testoMisureModello, type MappaLati } from './allestimento'
+import { FORME, adattaTorre, appendibile, avvisiTorre, eForma, moduli, testoTorre, torreSola, testoMisureModello, type MappaLati, type PuntoStruttura } from './allestimento'
 import { useDuplicaPlanimetria, useEliminaPlanimetria, type Planimetria } from './dati'
 import { Esportazione } from './Esportazione'
 import {
@@ -80,6 +82,7 @@ import {
 } from './modello'
 import { Azione, CampoNumero, CampoTesto } from './Campi'
 import { SceltaImmagine } from './SceltaImmagine'
+import { PezziTorre } from './PezziTorre'
 import { ProprietaStruttura, type AzioniStruttura } from './ProprietaStruttura'
 import { IconaVoce } from './Simboli'
 
@@ -98,6 +101,8 @@ export type Strumento =
   | { tipo: 'apparecchio'; voce: string }
   /** struttura da «Nuova struttura» (centrata in 0,0): si tocca dove metterla */
   | { tipo: 'modello'; struttura: Struttura }
+  /** traverso sulla struttura: primo punto toccato, poi il secondo */
+  | { tipo: 'traverso'; struttura: string; primo: (PuntoStruttura & { punto: Punto }) | null }
 
 // ---------------------------------------------------------------------
 // Barra degli strumenti
@@ -105,11 +110,11 @@ export type Strumento =
 
 function CatalogoOggetti({ scegli, chiudi }: { scegli: (t: TipoOggetto) => void; chiudi: () => void }) {
   return (
-    <Foglio etichetta="Oggetti dell'ambiente" chiudi={chiudi}>
+    <PannelloLaterale chiave="oggetti" etichetta="Oggetti" icona={DoorOpen} chiudi={chiudi} modale>
       {(esci) => (
-        <div className="px-4 pt-1 pb-4">
-          <h2 className="mb-3 text-xl font-bold">Elementi dell’ambiente</h2>
-          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <div className="px-4 pt-3">
+          <p className="mb-3 text-[14px] text-testo-tenue">{conMouse('Scegli cosa mettere, poi tocca la pianta dove va.')}</p>
+          <ul className="grid grid-cols-2 gap-2 @md:grid-cols-3 @2xl:grid-cols-4">
             {(Object.keys(OGGETTI) as TipoOggetto[]).map((t) => (
               <li key={t}>
                 <button
@@ -121,7 +126,7 @@ function CatalogoOggetti({ scegli, chiudi }: { scegli: (t: TipoOggetto) => void;
                   className="flex h-full min-h-20 w-full flex-col items-start rounded-2xl bg-superficie-2 p-3 text-left active:bg-testo/15"
                 >
                   <span className="font-semibold">{OGGETTI[t].nome}</span>
-                  <span className="mt-0.5 text-[12px] leading-snug text-testo-tenue">
+                  <span className="mt-0.5 text-nota leading-snug text-testo-tenue">
                     {formatta(OGGETTI[t].larghezza)} × {formatta(OGGETTI[t].profondita)} m{OGGETTI[t].aiuto ? ` · ${OGGETTI[t].aiuto}` : ''}
                   </span>
                 </button>
@@ -130,7 +135,7 @@ function CatalogoOggetti({ scegli, chiudi }: { scegli: (t: TipoOggetto) => void;
           </ul>
         </div>
       )}
-    </Foglio>
+    </PannelloLaterale>
   )
 }
 
@@ -141,7 +146,7 @@ type PropsBarra = {
   /** famiglia del tipo che si sta mettendo (per evidenziare il pulsante) */
   famigliaAttiva: Famiglia | null
   apriTipi: (f: Famiglia) => void
-  apriPannello: (v: 'legenda' | 'materiale' | 'strutture') => void
+  apriPannello: (v: 'strutture') => void
 }
 
 export function BarraStrumenti({ strumento, cambia, livello, famigliaAttiva, apriTipi, apriPannello }: PropsBarra) {
@@ -175,8 +180,6 @@ export function BarraStrumenti({ strumento, cambia, livello, famigliaAttiva, apr
           fam('audio', 'Audio', <Speaker className="size-5" />),
           fam('video', 'Video', <MonitorPlay className="size-5" />),
           fam('altro', 'Altro', <Package className="size-5" />),
-          { chiave: 'legenda', nome: 'Legenda', icona: <ListOrdered className="size-5" />, attivo: false, azione: () => apriPannello('legenda') },
-          { chiave: 'materiale', nome: 'Materiale', icona: <ClipboardList className="size-5" />, attivo: false, azione: () => apriPannello('materiale') },
         ]
   return (
     <nav className="pb-safe z-20 border-t border-bordo bg-superficie/95 backdrop-blur-lg" aria-label="Strumenti di disegno">
@@ -192,8 +195,12 @@ export function BarraStrumenti({ strumento, cambia, livello, famigliaAttiva, apr
               ref={(b) => {
                 if (attivo) b?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
               }}
-              onClick={v.azione}
-              className={`flex min-w-[3.15rem] flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[11px] font-semibold ${attivo ? 'bg-primario-pieno text-su-primario' : 'text-testo-tenue active:bg-superficie-2'}`}
+              onClick={() => {
+                // un altro strumento: il catalogo aperto prima non serve più
+                setCatalogo(false)
+                v.azione()
+              }}
+              className={`flex min-w-[3.15rem] flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-mini font-semibold lg:text-[15px] ${attivo ? 'bg-primario-pieno text-su-primario' : 'text-testo/80 active:bg-superficie-2'}`}
             >
               {v.icona}
               {v.nome}
@@ -242,7 +249,7 @@ type PropsDisegno = {
 /** Struttura che si sta disegnando: quota e sostegno da mettere su ogni angolo (id del tipo) */
 export type OpzioniStruttura = { quota: number; sostegno: string | null }
 
-const AIUTI: Record<Strumento['tipo'], string> = {
+const TESTI: Record<Strumento['tipo'], string> = {
   seleziona: '',
   parete: 'Tocca i punti del muro, oppure scrivi la lunghezza e scegli la direzione. Due dita per spostare il foglio.',
   stanza: 'Tocca un angolo e poi quello opposto, oppure scrivi le misure.',
@@ -255,8 +262,14 @@ const AIUTI: Record<Strumento['tipo'], string> = {
   struttura: 'Tocca gli angoli della struttura (tocca il primo per chiuderla ad anello), oppure scrivi la lunghezza e scegli la direzione.',
   sostegno: 'tocca la struttura dove va; vicino a un angolo si aggancia lì. Si numerano da soli.',
   apparecchio: '',
+  traverso: 'Tocca dove parte il traverso, su un lato della struttura (vicino a un angolo si aggancia lì).',
   modello: 'Tocca la pianta dove va il centro della struttura (si aggancia alla griglia). Poi la puoi trascinare.',
 }
+
+/** le stesse istruzioni, con le parole del mouse al computer */
+const AIUTI = Object.fromEntries(Object.entries(TESTI).map(([k, t]) => [k, conMouse(t)])) as typeof TESTI
+
+const AIUTO_TORRE = conMouse('tocca un’americana per reggerla, oppure un punto libero per una torre in piedi da sola. Si numerano da sole.')
 
 export function BarraDisegno(p: PropsDisegno) {
   const { strumento: s } = p
@@ -278,7 +291,24 @@ export function BarraDisegno(p: PropsDisegno) {
 
   let corpo: ReactNode = <p className="text-[13px] text-testo-tenue">{AIUTI[s.tipo]}</p>
 
-  if (s.tipo === 'modello') {
+  if (s.tipo === 'traverso') {
+    const st = p.doc.elementi.find((e) => e.id === s.struttura)
+    corpo = (
+      <>
+        <p className="text-[14px] font-semibold">Traverso su {st?.tipo === 'struttura' ? st.nome : 'la struttura'}</p>
+        <p className="text-[13px] text-testo-tenue">
+          {s.primo ? `Ora ${conMouse('tocca')} dove arriva, su un altro lato: vicino alla squadra si raddrizza da solo. Dove tocca un lato nasce un cubo a T.` : AIUTI.traverso}
+        </p>
+        {s.primo && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <Azione icona={<X className="size-4" />} onClick={p.annullaPunto}>
+              Ricomincia
+            </Azione>
+          </div>
+        )}
+      </>
+    )
+  } else if (s.tipo === 'modello') {
     const m = s.struttura.modello
     const voce = p.doc.voci.find((v) => v.id === s.struttura.voce) ?? null
     corpo = (
@@ -324,7 +354,7 @@ export function BarraDisegno(p: PropsDisegno) {
             </div>
             {tipiSostegno.length > 0 && (
               <div className="min-w-0 flex-1">
-                <p className="mb-1 ml-1 text-[12px] font-medium text-testo-tenue">Su ogni angolo</p>
+                <p className="mb-1 ml-1 text-nota font-medium text-testo-tenue">Su ogni angolo</p>
                 <Chips
                   etichetta="Sostegno su ogni angolo"
                   opzioni={[{ valore: '', etichetta: 'Niente' }, ...tipiSostegno.map((v) => ({ valore: v.id, etichetta: `${v.sigla} ${v.nome}` }))]}
@@ -336,12 +366,12 @@ export function BarraDisegno(p: PropsDisegno) {
           </div>
         )}
         <div className="mt-2 flex items-center gap-1.5">
-          <span className="flex h-11 w-28 shrink-0 items-center rounded-xl bg-superficie-2 pr-2">
+          <span className="flex h-11 w-36 shrink-0 items-center rounded-xl bg-superficie-2 pr-2">
             <input
               inputMode="decimal"
               value={lunghezza}
               onChange={(e) => setLunghezza(e.target.value)}
-              placeholder="Lungh."
+              placeholder="Lunghezza"
               aria-label="Lunghezza del tratto in metri"
               className="h-full w-full min-w-0 bg-transparent px-3 text-[16px] tabular-nums outline-none"
             />
@@ -402,9 +432,9 @@ export function BarraDisegno(p: PropsDisegno) {
             } else toast.error('Scrivi larghezza e lunghezza in metri')
           }}
         >
-          <input inputMode="decimal" value={stanza.l} onChange={(e) => setStanza({ ...stanza, l: e.target.value })} placeholder="Largh. m" aria-label="Larghezza in metri" className="h-11 w-24 min-w-0 rounded-xl bg-superficie-2 px-3 text-[16px] outline-none" />
+          <input inputMode="decimal" value={stanza.l} onChange={(e) => setStanza({ ...stanza, l: e.target.value })} placeholder="Largo (m)" aria-label="Larghezza in metri" className="h-11 w-28 min-w-0 rounded-xl bg-superficie-2 px-3 text-[16px] outline-none" />
           <span className="text-testo-tenue">×</span>
-          <input inputMode="decimal" value={stanza.h} onChange={(e) => setStanza({ ...stanza, h: e.target.value })} placeholder="Lungh. m" aria-label="Lunghezza in metri" className="h-11 w-24 min-w-0 rounded-xl bg-superficie-2 px-3 text-[16px] outline-none" />
+          <input inputMode="decimal" value={stanza.h} onChange={(e) => setStanza({ ...stanza, h: e.target.value })} placeholder="Lungo (m)" aria-label="Lunghezza in metri" className="h-11 w-28 min-w-0 rounded-xl bg-superficie-2 px-3 text-[16px] outline-none" />
           <Pulsante type="submit" className="min-h-11 px-4">
             Crea
           </Pulsante>
@@ -415,7 +445,7 @@ export function BarraDisegno(p: PropsDisegno) {
     corpo = (
       <div className="flex items-center gap-2">
         <p className="min-w-0 flex-1 text-[13px] text-testo-tenue">
-          Tocca dove mettere: <b className="text-testo">{OGGETTI[s.oggetto].nome}</b>
+          {conMouse('Tocca dove mettere')}: <b className="text-testo">{OGGETTI[s.oggetto].nome}</b>
           {APERTURE.has(s.oggetto) ? '. Vicino a un muro si aggancia da sola.' : '.'}
         </p>
         <Azione icona={<DoorOpen className="size-4" />} onClick={() => setCatalogo(true)}>
@@ -432,7 +462,7 @@ export function BarraDisegno(p: PropsDisegno) {
           <b className="text-testo">
             {p.voce.sigla} {p.voce.nome}
           </b>
-          : {AIUTI.sostegno}
+          : {p.voce.simbolo === 'torre' ? AIUTO_TORRE : AIUTI.sostegno}
         </p>
         <Azione icona={<Fence className="size-4" />} onClick={p.cambiaTipo}>
           Cambia
@@ -444,7 +474,7 @@ export function BarraDisegno(p: PropsDisegno) {
       <div className="flex items-center gap-2">
         <IconaVoce voce={p.voce} dim={30} />
         <p className="min-w-0 flex-1 text-[13px] text-testo-tenue">
-          Tocca dove mettere: <b className="text-testo">{p.voce.sigla} {p.voce.nome}</b>
+          {conMouse('Tocca dove mettere')}: <b className="text-testo">{p.voce.sigla} {p.voce.nome}</b>
           {SIMBOLI[p.voce.simbolo].superficie ? '.' : '. Vicino a una struttura si appende.'}
           {p.messi > 0 ? ` Sulla pianta: ${p.messi}.` : ''}
         </p>
@@ -520,8 +550,8 @@ export function BarraDisegno(p: PropsDisegno) {
     <div className="z-20 border-t border-bordo bg-superficie px-3 pt-2 pb-2">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">{corpo}</div>
-        <button type="button" onClick={p.fine} className="h-9 shrink-0 rounded-full px-3 text-[15px] font-semibold text-primario active:bg-superficie-2">
-          Fine
+        <button type="button" onClick={p.fine} className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-primario-pieno px-4 text-[15px] font-semibold text-su-primario active:bg-primario-forte">
+          <Check className="size-4" strokeWidth={3} /> Fine
         </button>
       </div>
     </div>
@@ -545,18 +575,20 @@ type PropsProprieta = {
   chiudi: () => void
   setVertice: (i: number | null) => void
   suStruttura: (a: Apparecchio) => Apparecchio
+  /** l'apparecchio appeso portato a terra (o sul palco) sotto di sé; null se non è appeso */
+  aTerra: (a: Apparecchio) => { app: Apparecchio; testo: string } | null
   modificaVoce: (id: string) => void
   /** apparecchio selezionato da passare a un altro tipo */
   cambiaTipo: (a: Apparecchio) => void
   /** azioni per le strutture (con i loro apparecchi appesi) */
-  struttura: Pick<AzioniStruttura, 'applica' | 'mettiSostegno' | 'apriTipi' | 'cambiaTipo' | 'lavoro'> & { trasforma: (prima: Struttura, dopo: Struttura, mappa?: MappaLati) => void }
+  struttura: Pick<AzioniStruttura, 'applica' | 'mettiSostegno' | 'apriTipi' | 'cambiaTipo' | 'lavoro' | 'traverso'> & { trasforma: (prima: Struttura, dopo: Struttura, mappa?: MappaLati) => void }
 }
 
 const fmtQ = (n: number) => new Intl.NumberFormat('it-IT', { maximumFractionDigits: 2 }).format(n)
 
 function riassunto(el: Elemento, v: boolean, voce: Voce | null): string {
-
   if (el.tipo === 'apparecchio') {
+    if (voce?.simbolo === 'torre') return `Torre da sola alta ${fmtQ(el.alto)} m · ${testoTorre(torreSola(el, voce), voce) || 'pezzi da scegliere'}`
     const art = voce?.articolo ? voce.articolo.nome : 'articolo da scegliere'
     return `Altezza da terra ${fmtQ(el.quota)} m · ${art}`
   }
@@ -588,10 +620,14 @@ export function Proprieta(props: PropsProprieta) {
   return <ProprietaElemento {...props} />
 }
 
-function ProprietaElemento({ el, doc, vertice, verificata, modificabile, cambia, suMuro, duplica, elimina, chiudi, setVertice, suStruttura, modificaVoce, cambiaTipo }: PropsProprieta) {
+function ProprietaElemento({ el, doc, vertice, verificata, modificabile, cambia, suMuro, duplica, elimina, chiudi, setVertice, suStruttura, aTerra, modificaVoce, cambiaTipo }: PropsProprieta) {
+  const dentro = useDentroLaterale()
   const v = verificata
   const campi: ReactNode[] = []
   const voce = el.tipo === 'apparecchio' ? trovaVoce(doc, el.voce) : null
+  // torre in piedi da sola: si monta a pezzi come quelle delle strutture
+  const torre = el.tipo === 'apparecchio' && voce?.simbolo === 'torre' ? torreSola(el, voce) : null
+  const avvisi = torre && voce ? avvisiTorre(torre, voce, null, false) : []
 
   if (modificabile) {
     if (el.tipo === 'testo') {
@@ -603,7 +639,7 @@ function ProprietaElemento({ el, doc, vertice, verificata, modificabile, cambia,
         <CampoTesto
           key="e"
           etichetta={el.tipo === 'quota' ? 'Testo al posto della misura' : 'Nome o nota sul disegno'}
-          segnaposto={el.tipo === 'quota' ? metri(distanza(el.a, el.b), v) : el.tipo === 'apparecchio' ? 'Es. posizione, canale DMX…' : nomeElemento(el)}
+          segnaposto={el.tipo === 'quota' ? metri(distanza(el.a, el.b), v) : el.tipo === 'apparecchio' ? 'Es. canale 12' : nomeElemento(el)}
           valore={el.etichetta}
           cambia={(t) => cambia({ ...el, etichetta: t })}
         />,
@@ -630,7 +666,7 @@ function ProprietaElemento({ el, doc, vertice, verificata, modificabile, cambia,
       } else if (voce && SIMBOLI[voce.simbolo].superficie) {
         campi.push(<CampoNumero key="l" etichetta="Larghezza" unita="m" valore={el.larghezza} min={0.1} max={100} cambia={(n) => cambia({ ...el, larghezza: n })} />)
         campi.push(<CampoNumero key="a" etichetta="Altezza" unita="m" valore={el.alto} min={0.1} max={100} cambia={(n) => cambia({ ...el, alto: n })} />)
-      } else {
+      } else if (voce?.simbolo !== 'torre') {
         campi.push(<CampoNumero key="k" etichetta={voce?.simbolo === 'line-array' ? 'Casse nel cluster' : 'Quantità'} unita="pz" cifre={0} valore={el.quantita} min={1} max={999} cambia={(n) => cambia({ ...el, quantita: Math.round(n) })} />)
       }
       campi.push(<CampoNumero key="r" etichetta="Rotazione" unita="°" cifre={1} valore={el.rotazione} min={-360} max={360} cambia={(n) => cambia({ ...el, rotazione: n })} />)
@@ -686,7 +722,14 @@ function ProprietaElemento({ el, doc, vertice, verificata, modificabile, cambia,
           Ruota 90°
         </Azione>,
       )
-      if (voce && !SIMBOLI[voce.simbolo].superficie) {
+      const giu = aTerra(el)
+      if (giu) {
+        azioni.push(
+          <Azione key="t" icona={<ArrowDown className="size-4" />} onClick={() => cambia(giu.app)}>
+            {giu.testo}
+          </Azione>,
+        )
+      } else if (voce && (appendibile(voce) || SIMBOLI[voce.simbolo].superficie)) {
         azioni.push(
           <Azione
             key="a"
@@ -705,7 +748,7 @@ function ProprietaElemento({ el, doc, vertice, verificata, modificabile, cambia,
     if (voce) {
       azioni.push(
         <Azione key="tipo" icona={<Pencil className="size-4" />} onClick={() => modificaVoce(voce.id)}>
-          Tipo {voce.sigla}
+          Modifica tipo {voce.sigla}
         </Azione>,
       )
       if (el.tipo === 'apparecchio') {
@@ -775,7 +818,7 @@ function ProprietaElemento({ el, doc, vertice, verificata, modificabile, cambia,
   }
 
   return (
-    <section className="z-20 max-h-[42dvh] overflow-y-auto border-t border-bordo bg-superficie px-3 pt-2 pb-3" aria-label="Elemento selezionato">
+    <section className={dentro ? 'px-4 pt-3 pb-3' : 'z-20 max-h-[42dvh] overflow-y-auto border-t border-bordo bg-superficie px-3 pt-2 pb-3'} aria-label="Elemento selezionato">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-1.5 truncate font-semibold">
@@ -789,13 +832,31 @@ function ProprietaElemento({ el, doc, vertice, verificata, modificabile, cambia,
 
           {!modificabile && el.note && <p className="mt-1 text-sm">{el.note}</p>}
         </div>
-        <button type="button" onClick={chiudi} aria-label="Chiudi" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-testo/[0.08] text-testo-tenue">
-          <X className="size-4" />
-        </button>
+        {!dentro && (
+          <button type="button" onClick={chiudi} aria-label="Chiudi" className="flex size-9 shrink-0 items-center justify-center rounded-full bg-testo/[0.08] text-testo-tenue">
+            <X className="size-4" />
+          </button>
+        )}
       </div>
-      {campi.length > 0 && <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">{campi}</div>}
-      {ePoligonale(el) && modificabile && vertice === null && <p className="mt-2 text-[12px] text-testo-tenue">Tocca un punto per scriverne il lato o toglierlo; trascina il «+» per aggiungerne uno.</p>}
-      {azioni.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{azioni}</div>}
+      {avvisi.length > 0 && (
+        <div className="mt-2 rounded-xl bg-fuori/12 px-3 py-2 text-[13px]">
+          <p className="flex items-center gap-1.5 font-semibold text-fuori">
+            <TriangleAlert className="size-4 shrink-0" /> Da verificare
+          </p>
+          {avvisi.map((a) => (
+            <p key={a}>{a}</p>
+          ))}
+        </div>
+      )}
+      {torre && voce && el.tipo === 'apparecchio' && (
+        <>
+          <PezziTorre torre={voce} t={torre} titolo="Com’è fatta" modificabile={modificabile} cambia={(p) => p && cambia(adattaTorre({ ...el, pezzi: p }, voce))} />
+          <p className="mt-1.5 text-nota text-testo-tenue">Altezza, pesi e controventi di una torre in piedi da sola vanno verificati con le tabelle del costruttore: qui si contano solo i pezzi.</p>
+        </>
+      )}
+      {campi.length > 0 && <div className="mt-3 grid grid-cols-2 gap-2 @md:grid-cols-3 @2xl:grid-cols-4">{campi}</div>}
+      {ePoligonale(el) && modificabile && vertice === null && <p className="mt-2 text-nota text-testo-tenue">{conMouse('Tocca un punto per scriverne il lato o toglierlo; trascina il «+» per aggiungerne uno.')}</p>}
+      {azioni.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5">{azioni}</div>}
     </section>
   )
 }
@@ -805,6 +866,8 @@ function ProprietaElemento({ el, doc, vertice, verificata, modificabile, cambia,
 // ---------------------------------------------------------------------
 
 type PropsMenu = {
+  /** da dove si apre («Esporta» va dritto lì) */
+  inizio: 'menu' | 'esporta'
   chiudi: () => void
   p: Planimetria
   lavoro: LavoroCompleto | null
@@ -824,7 +887,6 @@ type PropsMenu = {
   cambiaSfondo: (immagine: Blob | null, nuovoDoc: Documento) => Promise<void>
   imposta: () => void
   allinea: () => void
-  apriPannello: (v: 'legenda' | 'materiale' | 'strutture') => void
   mostraAllestimento: boolean
   setMostraAllestimento: (b: boolean) => void
 }
@@ -855,7 +917,7 @@ function Interruttore({ acceso }: { acceso: boolean }) {
 export function MenuEditor(m: PropsMenu) {
   const naviga = useNavigate()
   const online = useOnline()
-  const [vista, setVista] = useState<'menu' | 'esporta' | 'sfondo' | 'nome'>('menu')
+  const [vista, setVista] = useState<'menu' | 'esporta' | 'sfondo' | 'nome'>(m.inizio)
   const [nome, setNome] = useState(m.nome)
   const [occupato, setOccupato] = useState(false)
   const elimina = useEliminaPlanimetria()
@@ -878,7 +940,7 @@ export function MenuEditor(m: PropsMenu) {
   }
 
   return (
-    <Foglio etichetta="Planimetria" chiudi={m.chiudi}>
+    <PannelloLaterale chiave="planimetria" etichetta="Planimetria" chiudi={m.chiudi} modale>
       {(esci) => {
         if (vista === 'esporta') {
           return <Esportazione nome={m.nome} doc={m.doc} lavoro={m.lavoro} sfondoUrl={m.sfondoUrl} misure={m.misure} indietro={() => setVista('menu')} />
@@ -924,7 +986,7 @@ export function MenuEditor(m: PropsMenu) {
         }
         return (
           <div className="pb-3">
-            <div className="px-4 pt-1">
+            <div className="px-4 pt-3">
               <h2 className="truncate text-xl font-bold">{m.nome}</h2>
               <p className="text-[13px] text-testo-tenue">
                 {ORIGINI[m.p.origine]} · {m.doc.scalaVerificata ? 'scala verificata' : 'scala non verificata'}
@@ -934,7 +996,7 @@ export function MenuEditor(m: PropsMenu) {
               <Riga icona={<Download className="size-5" />} titolo="Esporta PDF o immagine" testo="Da stampare o mandare a cliente, tecnici, location" onClick={() => setVista('esporta')} />
               <Riga
                 icona={<Expand className="size-5" />}
-                titolo="Adatta alla vista"
+                titolo="Vedi tutto il disegno"
                 onClick={() => {
                   m.adatta()
                   esci()
@@ -944,34 +1006,6 @@ export function MenuEditor(m: PropsMenu) {
               {m.doc.voci.length > 0 && (
                 <>
                   <Riga icona={<Layers className="size-5" />} titolo="Mostra l’allestimento" testo="Strutture, luci, audio, video" onClick={() => m.setMostraAllestimento(!m.mostraAllestimento)} destra={<Interruttore acceso={m.mostraAllestimento} />} />
-                  {m.doc.elementi.some((e) => e.tipo === 'struttura') && (
-                    <Riga
-                      icona={<Fence className="size-5" />}
-                      titolo="Strutture"
-                      testo="Ring e americane: misure, quota, torri e motori"
-                      onClick={() => {
-                        m.apriPannello('strutture')
-                        esci()
-                      }}
-                    />
-                  )}
-                  <Riga
-                    icona={<ListOrdered className="size-5" />}
-                    titolo="Legenda"
-                    onClick={() => {
-                      m.apriPannello('legenda')
-                      esci()
-                    }}
-                  />
-                  <Riga
-                    icona={<ClipboardList className="size-5" />}
-                    titolo="Materiale dell’allestimento"
-                    testo={m.modificabile ? 'Cosa serve dal magazzino e «Carica nel lavoro»' : 'Cosa serve dal magazzino'}
-                    onClick={() => {
-                      m.apriPannello('materiale')
-                      esci()
-                    }}
-                  />
                 </>
               )}
               {m.modificabile && <Riga icona={<MousePointer2 className="size-5" />} titolo="Aggancio alla griglia" testo="Spento: punti liberi, rotazione di grado in grado" onClick={() => m.setGriglia(!m.griglia)} destra={<Interruttore acceso={m.griglia} />} />}
@@ -1088,6 +1122,6 @@ export function MenuEditor(m: PropsMenu) {
           </div>
         )
       }}
-    </Foglio>
+    </PannelloLaterale>
   )
 }

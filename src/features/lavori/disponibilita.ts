@@ -124,7 +124,8 @@ export function useConflittiLavoro(l: LavoroCompleto | null | undefined) {
         subnoleggiati,
         livello: liv,
         disponibilita: d,
-        mancano: servono - (liv === 'rosso' ? d.liberi : d.liberi_con_opzioni),
+        // i liberi possono essere sotto zero (altri lavori prendono più di quanto c'è): non ne mancano più di quanti ne servono
+        mancano: servono - Math.max(0, liv === 'rosso' ? d.liberi : d.liberi_con_opzioni),
         altri: (impegni.data ?? []).filter(
           (i) => i.articolo_id === riga.articolo_id && (liv === 'rosso' ? i.stato !== 'opzione' : i.stato === 'opzione'),
         ),

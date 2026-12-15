@@ -24,6 +24,7 @@ import {
   type Documento,
   type Famiglia,
   type Lato,
+  type Oggetto,
   type Pezzo,
   type Punto,
   type Simbolo,
@@ -153,6 +154,14 @@ export function vociOrdinate(voci: Voce[]): Voce[] {
 /** Aggiorna un tipo e porta le misure nuove sugli apparecchi già messi */
 export function cambiaVoce(doc: Documento, nuova: Voce): Documento {
   const vecchia = trovaVoce(doc, nuova.id)
+  if (nuova.simbolo === 'torre') {
+    // le torri in piedi da sole prendono sezione e pezzi nuovi, e restano alte uguale (o il meno possibile di più)
+    return {
+      ...doc,
+      voci: doc.voci.map((v) => (v.id === nuova.id ? nuova : v)),
+      elementi: doc.elementi.map((e) => (e.tipo === 'apparecchio' && e.voce === nuova.id ? adattaTorre(e, nuova) : e)),
+    }
+  }
   const superficie = SIMBOLI[nuova.simbolo].superficie
   const misure = vecchia && (vecchia.larghezza !== nuova.larghezza || vecchia.profondita !== nuova.profondita || vecchia.alto !== nuova.alto || vecchia.simbolo !== nuova.simbolo)
   return {
@@ -163,7 +172,7 @@ export function cambiaVoce(doc: Documento, nuova: Voce): Documento {
           if (e.tipo !== 'apparecchio' || e.voce !== nuova.id) return e
           // ledwall e schermo tengono la loro superficie; cambia solo la profondità
           if (superficie) return { ...e, profondita: nuova.profondita }
-          return { ...e, larghezza: nuova.larghezza, profondita: nuova.profondita, alto: nuova.alto }
+          return { ...senzaPezzi(e), larghezza: nuova.larghezza, profondita: nuova.profondita, alto: nuova.alto }
         })
       : doc.elementi,
   }
@@ -207,7 +216,7 @@ export function prossimoNumero(doc: Documento, voce: string): number {
 }
 
 export function nuovoApparecchio(voce: Voce, p: Punto, numero: number, quota: number): Apparecchio {
-  return {
+  const a: Apparecchio = {
     id: nuovoId(),
     livello: 'allestimento',
     etichetta: '',
@@ -224,6 +233,14 @@ export function nuovoApparecchio(voce: Voce, p: Punto, numero: number, quota: nu
     quota,
     quantita: voce.simbolo === 'line-array' ? 4 : 1,
   }
+  return voce.simbolo === 'torre' ? adattaTorre({ ...a, alto: ALTEZZA_TORRE, pezzi: [] }, voce) : a
+}
+
+/** L'apparecchio senza i pezzi della torre (quando passa a un tipo che non è una torre) */
+function senzaPezzi(a: Apparecchio): Apparecchio {
+  if (!a.pezzi) return a
+  const { pezzi: _via, ...resto } = a
+  return resto
 }
 
 /** Lati di una spezzata (con quello di chiusura): per i muri */
@@ -258,11 +275,15 @@ export function quotaIniziale(doc: Documento, voce: Voce, p: Punto): number {
 export function cambiaTipo(doc: Documento, app: Apparecchio, voce: Voce): Apparecchio {
   if (app.voce === voce.id) return app
   const vecchia = trovaVoce(doc, app.voce)
+  if (voce.simbolo === 'torre') {
+    const torre = { ...app, voce: voce.id, numero: prossimoNumero(doc, voce.id), quantita: 1 }
+    return adattaTorre(vecchia?.simbolo === 'torre' ? torre : { ...torre, alto: ALTEZZA_TORRE, pezzi: [] }, voce)
+  }
   const appeso = doc.elementi.find((e): e is Struttura => e.tipo === 'struttura' && appesiA(doc, e).some((x) => x.id === app.id))
   const tipo = nuovoApparecchio(voce, app, prossimoNumero(doc, voce.id), app.quota)
   const ledwall = voce.simbolo === 'ledwall' && vecchia?.simbolo === 'ledwall'
   const n: Apparecchio = {
-    ...app,
+    ...senzaPezzi(app),
     voce: voce.id,
     numero: tipo.numero,
     larghezza: ledwall ? app.larghezza : tipo.larghezza,
@@ -295,7 +316,8 @@ export function quantitaVoce(v: Pick<Voce, 'simbolo'>, q: number): string {
 /** Rinumera ogni tipo da sinistra a destra e dall'alto in basso */
 export function rinumera(doc: Documento): Documento {
   const perVoce = new Map<string, Apparecchio[]>()
-  for (const e of doc.elementi) if (e.tipo === 'apparecchio') perVoce.set(e.voce, [...(perVoce.get(e.voce) ?? []), e])
+  // le torri tengono il loro numero: lo condividono con quelle che reggono le strutture
+  for (const e of doc.elementi) if (e.tipo === 'apparecchio' && !e.pezzi) perVoce.set(e.voce, [...(perVoce.get(e.voce) ?? []), e])
   const numeri = new Map<string, number>()
   for (const lista of perVoce.values()) {
     // a righe di 1 m: prima quelli più in alto, poi da sinistra
@@ -311,6 +333,10 @@ export function rinumera(doc: Documento): Documento {
 
 /** Quanto la torre in americana supera la quota dell'americana (per la top section): indicativo */
 export const SOPRA_QUOTA = 0.5
+/** Quanto in più può sporgere la torre per montarla con meno pezzi */
+const OLTRE_TORRE = 1
+/** Altezza di una torre messa da sola (si cambia aggiungendo e togliendo pezzi) */
+export const ALTEZZA_TORRE = 6
 /** Sbalzo massimo oltre l'ultimo sostegno (indicativo) */
 export const SBALZO_MAX = 1
 
@@ -426,12 +452,15 @@ function suNodo(s: Pick<Struttura, 'lati'>, nodo: number): { lato: number; t: nu
 
 export type Vicina = { punto: Punto; struttura: Struttura; lato: number; t: number; angolo: number }
 
-/** Struttura sotto il dito (entro 24 px, almeno 30 cm): punto sul suo asse. Le nascoste non contano */
-export function strutturaVicina(doc: Documento, p: Punto, k: number, escludi?: string): Vicina | null {
+/**
+ * Struttura sotto il dito (entro 24 px, almeno 30 cm): punto sul suo asse. Le nascoste non contano.
+ * px e minimo cambiano la tolleranza; solo = solo quella struttura.
+ */
+export function strutturaVicina(doc: Documento, p: Punto, k: number, escludi?: string, px = 24, minimo = 0.3, solo?: string): Vicina | null {
   let best: Vicina | null = null
-  let dMin = Math.max(0.3, 24 / k)
+  let dMin = Math.max(minimo, px / k)
   for (const e of doc.elementi) {
-    if (e.tipo !== 'struttura' || e.id === escludi || e.nascosta) continue
+    if (e.tipo !== 'struttura' || e.id === escludi || e.nascosta || (solo && e.id !== solo)) continue
     for (const l of latiStruttura(e)) {
       const pr = proiezioneLato(p, l.a, l.b, l.curva)
       if (pr.d < dMin) {
@@ -459,6 +488,8 @@ export function suStruttura(app: Apparecchio, doc: Documento, k: number): Appare
 type Attacco = { lato: number; t: number; rot: number }
 
 function attacco(s: Struttura, app: Apparecchio): Attacco | null {
+  // una torre in piedi da sola sta a terra, anche se finisce sotto un'americana
+  if (app.pezzi) return null
   if (Math.abs(app.quota - quotaAppeso(s, app)) > 0.02) return null
   let best: Attacco | null = null
   let dMin = 0.02
@@ -475,6 +506,148 @@ function attacco(s: Struttura, app: Apparecchio): Attacco | null {
 /** Gli apparecchi appesi a una struttura (sul suo asse, alla sua quota): si spostano con lei */
 export function appesiA(doc: Documento, s: Struttura): Apparecchio[] {
   return doc.elementi.filter((e): e is Apparecchio => e.tipo === 'apparecchio' && !!attacco(s, e))
+}
+
+/** La struttura a cui è appeso l'apparecchio (null se sta a terra o sul palco) */
+export function strutturaDi(doc: Documento, app: Apparecchio): Struttura | null {
+  return doc.elementi.find((e): e is Struttura => e.tipo === 'struttura' && !!attacco(e, app)) ?? null
+}
+
+/**
+ * Cosa si appende a un'americana: luci, casse, line array, proiettori e
+ * televisori. Monitor da palco, sub, banchi, regia, quadri, seguipersona e
+ * macchine del fumo stanno sempre a terra; ledwall e schermi si appendono
+ * dal pannello (sono grandi: trascinandoli non si agganciano da soli).
+ */
+export const APPENDIBILI: ReadonlySet<Simbolo> = new Set<Simbolo>([
+  'testa-spot',
+  'testa-wash',
+  'testa-beam',
+  'par',
+  'barra-led',
+  'blinder',
+  'strobo',
+  'sagomatore',
+  'line-array',
+  'cassa',
+  'proiettore',
+  'monitor-video',
+])
+export const appendibile = (voce: Pick<Voce, 'simbolo'> | null | undefined) => !!voce && APPENDIBILI.has(voce.simbolo)
+
+/**
+ * Dove finisce un apparecchio messo in p:
+ * - su una struttura: appeso sul suo asse, nel punto più vicino a p, sotto l'americana;
+ * - senza struttura: sul piano sotto p (palco o pavimento), alla stessa altezza
+ *   sopra il piano che aveva prima (uno stativo resta uno stativo); se era
+ *   appeso, all'altezza solita del suo tipo.
+ */
+export function posaApparecchio(doc: Documento, app: Apparecchio, p: Punto, su: Struttura | null): Apparecchio {
+  const tondo = (n: number) => Math.round(n * 100) / 100
+  if (su) {
+    let best: { punto: Punto; d: number } | null = null
+    for (const l of latiStruttura(su)) {
+      const pr = proiezioneLato(p, l.a, l.b, l.curva)
+      if (!best || pr.d < best.d) best = pr
+    }
+    const q = best?.punto ?? p
+    return { ...app, x: tondo(q.x), y: tondo(q.y), quota: quotaAppeso(su, app) }
+  }
+  const voce = trovaVoce(doc, app.voce)
+  const sopra = strutturaDi(doc, app) ? (voce ? SIMBOLI[voce.simbolo].quota : 0) : Math.max(0, app.quota - pianoSotto(doc, app))
+  return { ...app, x: tondo(p.x), y: tondo(p.y), quota: tondo(pianoSotto(doc, p) + sopra) }
+}
+
+/** Le strutture entro la tolleranza del dito (24 px, almeno 20 cm) da p, con la loro distanza in metri */
+export function struttureVicine(doc: Documento, p: Punto, k: number): Map<string, number> {
+  const max = Math.max(0.2, 24 / k)
+  const vicine = new Map<string, number>()
+  for (const e of doc.elementi) {
+    if (e.tipo !== 'struttura' || e.nascosta) continue
+    const d = Math.min(...latiStruttura(e).map((l) => proiezioneLato(p, l.a, l.b, l.curva).d))
+    if (d < max) vicine.set(e.id, d)
+  }
+  return vicine
+}
+
+/**
+ * Le strutture che erano già sopra l'apparecchio quando lo si è preso
+ * (id → distanza di partenza) si «armano», cioè tornano buone per appenderlo,
+ * quando il dito se ne allontana o ci si avvicina davvero (8 px). Cambia «ignora».
+ */
+export function armaStrutture(doc: Documento, ignora: Map<string, number>, p: Punto, k: number) {
+  if (!ignora.size) return
+  const vicine = struttureVicine(doc, p, k)
+  for (const [id, d0] of [...ignora]) {
+    const d = vicine.get(id)
+    if (d === undefined || d < d0 - 8 / k) ignora.delete(id)
+  }
+}
+
+/**
+ * La struttura su cui si appende un apparecchio trascinato in p (pianta, k =
+ * pixel per metro): solo per le cose che si appendono. Quella a cui è già
+ * appeso tiene di più (si scorre lungo l'americana senza staccarsi).
+ * «ignora»: strutture che erano già sopra l'apparecchio quando lo si è preso;
+ * non lo prendono finché il dito non se ne allontana (si può far scivolare un
+ * faro a terra sotto un'americana senza appenderlo).
+ */
+export function strutturaPerAppendere(doc: Documento, app: Apparecchio, p: Punto, k: number, ignora?: ReadonlyMap<string, number>): Vicina | null {
+  if (!appendibile(trovaVoce(doc, app.voce))) return null
+  const sua = strutturaDi(doc, app)
+  const sua2 = sua && strutturaVicina(doc, p, k, undefined, 40, 0.3, sua.id)
+  if (sua2) return sua2
+  if (!ignora?.size) return strutturaVicina(doc, p, k, undefined, 24, 0.2)
+  return strutturaVicina({ ...doc, elementi: doc.elementi.filter((e) => !ignora.has(e.id)) }, p, k, undefined, 24, 0.2)
+}
+
+/** Apparecchio trascinato in p sulla pianta: appeso alla struttura vicina (che si illumina) o sul piano sotto */
+export function trascinaApparecchio(doc: Documento, app: Apparecchio, p: Punto, k: number, ignora?: ReadonlyMap<string, number>): { app: Apparecchio; su: Struttura | null } {
+  const v = strutturaPerAppendere(doc, app, p, k, ignora)
+  return { app: posaApparecchio(doc, app, v ? v.punto : p, v?.struttura ?? null), su: v?.struttura ?? null }
+}
+
+/** Cosa succede lasciando l'apparecchio lì (per l'avviso mentre si trascina) */
+export function testoPosa(doc: Documento, app: Apparecchio, su: Struttura | null): string {
+  if (su) return `Si appende a ${su.nome || 'la struttura'}`
+  return pianoSotto(doc, app) > 0 ? 'Va sul palco' : 'Va a terra'
+}
+
+/** Gli apparecchi appoggiati sopra il palco (non quelli appesi alle strutture sopra di lui) */
+export function sopraPalco(doc: Documento, palco: Oggetto): Apparecchio[] {
+  if (palco.tipo !== 'palco') return []
+  const appesi = new Set<string>()
+  for (const s of doc.elementi) if (s.tipo === 'struttura') for (const a of appesiA(doc, s)) appesi.add(a.id)
+  return doc.elementi.filter((e): e is Apparecchio => {
+    if (e.tipo !== 'apparecchio' || appesi.has(e.id) || e.quota < palco.altezza - 0.02) return false
+    const loc = ruota(e, palco, -palco.rotazione)
+    return Math.abs(loc.x - palco.x) <= palco.larghezza / 2 + 1e-6 && Math.abs(loc.y - palco.y) <= palco.profondita / 2 + 1e-6
+  })
+}
+
+/**
+ * Il palco «prima» diventa «dopo» (spostato, ruotato, più alto o più basso;
+ * null = tolto): chi ci sta sopra lo segue, nello stesso punto del palco e
+ * alla stessa altezza sopra il piano. Gli altri oggetti cambiano e basta.
+ */
+export function trasformaOggetto(doc: Documento, prima: Oggetto, dopo: Oggetto | null): Documento {
+  const elementi = dopo ? doc.elementi.map((e) => (e.id === prima.id ? dopo : e)) : doc.elementi.filter((e) => e.id !== prima.id)
+  const sopra = sopraPalco(doc, prima)
+  if (!sopra.length) return { ...doc, elementi }
+  const nuovo: Documento = { ...doc, elementi }
+  const mossi = new Map<string, Apparecchio>()
+  for (const a of sopra) {
+    let p: Punto = a
+    let rotazione = a.rotazione
+    if (dopo) {
+      const loc = ruota(a, prima, -prima.rotazione)
+      p = ruota({ x: loc.x - prima.x + dopo.x, y: loc.y - prima.y + dopo.y }, dopo, dopo.rotazione)
+      rotazione = angoloNormale(Math.round((a.rotazione + dopo.rotazione - prima.rotazione) * 100) / 100)
+    }
+    const quota = Math.round((pianoSotto(nuovo, p) + Math.max(0, a.quota - prima.altezza)) * 100) / 100
+    mossi.set(a.id, { ...a, x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000, rotazione, quota })
+  }
+  return { ...nuovo, elementi: elementi.map((e) => mossi.get(e.id) ?? e) }
 }
 
 /** Dove finisce un punto (lato, t) dopo che i lati sono cambiati (null = non c'è più) */
@@ -559,26 +732,108 @@ function conSostegni(s: Struttura, lati: Lato[], nodi: Punto[], mappa: MappaLati
 
 /** Aggiunge un nodo a metà del lato i (che diventa due lati) */
 export function spezzaLato(s: Struttura, i: number): { struttura: Struttura; mappa: MappaLati } {
+  const r = spezzaLatoIn(s, i, 0.5)
+  return { struttura: r.struttura, mappa: r.mappa }
+}
+
+/**
+ * Aggiunge un nodo sul lato i a t (0…1): il lato diventa due (il primo resta
+ * al posto i, il secondo va in fondo). Un lato curvo resta un arco con lo
+ * stesso raggio. Si toglie la composizione salvata (i pezzi si rifanno).
+ */
+export function spezzaLatoIn(s: Struttura, i: number, t: number): { struttura: Struttura; mappa: MappaLati; nodo: number } {
   const l = s.lati[i]
   const a = s.nodi[l.a]
   const b = s.nodi[l.b]
-  const m = puntoLato(a, b, l.curva, 0.5)
-  // metà arco: stesso raggio, metà ampiezza
-  let curva = 0
+  const m = puntoLato(a, b, l.curva, t)
+  let c1 = 0
+  let c2 = 0
   if (l.curva !== 0) {
+    // freccia di un arco di quella lunghezza, dallo stesso raggio
+    const r = raggioLato(a, b, l.curva)
     const L = lunghezzaLato(a, b, l.curva)
-    const c = distanza(a, b)
-    // freccia di un arco di lunghezza L/2: dal raggio
-    const r = (c * c) / 8 / Math.abs(l.curva) + Math.abs(l.curva) / 2
-    const ampiezza = L / 2 / r
-    curva = Math.sign(l.curva) * r * (1 - Math.cos(ampiezza / 2))
+    const freccia = (len: number) => Math.sign(l.curva) * r * (1 - Math.cos(len / r / 2))
+    c1 = freccia(t * L)
+    c2 = freccia((1 - t) * L)
   }
   const nuovo = s.nodi.length
   const n = s.lati.length
-  const lati: Lato[] = s.lati.map((x, k) => (k === i ? { a: l.a, b: nuovo, curva } : x))
-  lati.push({ a: nuovo, b: l.b, curva })
-  const mappa: MappaLati = (lato, t) => (lato !== i ? { lato, t } : t < 0.5 ? { lato: i, t: t * 2 } : { lato: n, t: t * 2 - 1 })
-  return { struttura: conSostegni(s, lati, [...s.nodi, m], mappa), mappa }
+  const lati: Lato[] = s.lati.map((x, k) => (k === i ? { a: l.a, b: nuovo, curva: c1 } : x))
+  lati.push({ a: nuovo, b: l.b, curva: c2 })
+  const mappa: MappaLati = (lato, u) => (lato !== i ? { lato, t: u } : u < t ? { lato: i, t: u / t } : { lato: n, t: (u - t) / (1 - t) })
+  return { struttura: conSostegni(s, lati, [...s.nodi, m], mappa), mappa, nodo: nuovo }
+}
+
+/** Punto di una struttura: sul lato «lato» a t (0 e 1 = sui nodi) */
+export type PuntoStruttura = { lato: number; t: number }
+
+/** Lati su cui sta un punto: quelli che toccano il nodo, o il suo lato */
+function latiDelPunto(s: Pick<Struttura, 'lati'>, p: PuntoStruttura): number[] {
+  const n = nodoSostegno(s, p)
+  return n === null ? [p.lato] : s.lati.flatMap((l, k) => (l.a === n || l.b === n ? [k] : []))
+}
+
+/**
+ * Traverso tra due punti della stessa struttura (anche a metà lato): dove
+ * tocca un lato nasce un nodo, che diventa un cubo a T (3 vie). Così si fanno
+ * ring con traverso, H e T. Null se i due punti stanno sullo stesso lato, sono
+ * già collegati o troppo vicini. «mappa» porta sostegni e appesi sui lati nuovi.
+ */
+export function aggiungiTraverso(s: Struttura, da: PuntoStruttura, a: PuntoStruttura): { struttura: Struttura; mappa: MappaLati } | null {
+  if (!s.lati[da.lato] || !s.lati[a.lato]) return null
+  const comuni = latiDelPunto(s, da).filter((k) => latiDelPunto(s, a).includes(k))
+  if (comuni.length) return null
+  let st = s
+  let mappa: MappaLati = (lato, t) => ({ lato, t })
+  const fissa = (p: PuntoStruttura): number => {
+    const n = nodoSostegno(st, p)
+    if (n !== null) return n
+    const r = spezzaLatoIn(st, p.lato, p.t)
+    const prima = mappa
+    mappa = (lato, t) => {
+      const x = prima(lato, t)
+      return x && r.mappa(x.lato, x.t)
+    }
+    st = r.struttura
+    return r.nodo
+  }
+  const n1 = fissa(da)
+  const a2 = mappa(a.lato, a.t)
+  if (!a2) return null
+  const n2 = fissa(a2)
+  if (n1 === n2 || distanza(st.nodi[n1], st.nodi[n2]) < 0.3) return null
+  if (st.lati.some((l) => (l.a === n1 && l.b === n2) || (l.a === n2 && l.b === n1))) return null
+  return { struttura: { ...st, lati: [...st.lati, { a: n1, b: n2, curva: 0 }], modello: null }, mappa }
+}
+
+/**
+ * Punto della struttura sotto il dito (k = pixel per metro): sul nodo se è
+ * entro 14 px, altrimenti sul lato ai 5 cm. Con «da» (il primo punto di un
+ * traverso) si raddrizza: se il punto a squadra sul lato è entro 30 px, va lì.
+ * Null se il dito è lontano dalla struttura (oltre 30 px, almeno 40 cm).
+ */
+export function puntoSuStruttura(s: Struttura, p: Punto, k: number, da?: Punto): (PuntoStruttura & { punto: Punto }) | null {
+  let best: { lato: number; t: number; d: number } | null = null
+  for (const l of latiStruttura(s)) {
+    const pr = proiezioneLato(p, l.a, l.b, l.curva)
+    if (!best || pr.d < best.d) best = { lato: l.i, t: pr.t, d: pr.d }
+  }
+  if (!best || best.d > Math.max(0.4, 30 / k)) return null
+  const l = latiStruttura(s)[best.lato]
+  const L = Math.max(l.lunghezza, 1e-6)
+  const nodo = [l.a, l.b].findIndex((n) => distanza(n, p) < 14 / k)
+  let t = nodo === 0 ? 0 : nodo === 1 ? 1 : best.t
+  let squadra = false
+  if (nodo < 0 && da) {
+    const piede = proiezioneLato(da, l.a, l.b, l.curva)
+    if (distanza(piede.punto, p) < 30 / k) {
+      t = piede.t
+      squadra = true
+    }
+  }
+  // ai 5 cm lungo il lato (non a squadra: lì conta stare dritti)
+  if (!squadra && t > 0 && t < 1) t = Math.min(1, Math.max(0, (Math.round((t * L) / PASSO) * PASSO) / L))
+  return { lato: best.lato, t, punto: puntoLato(l.a, l.b, l.curva, t) }
 }
 
 /**
@@ -812,11 +1067,6 @@ export function testoComposizione(l: number, pezzi: Pezzo[]): string {
   return parti.join(' + ') + extra
 }
 
-/** «3 × 3 m + 1 × 2 m» da quanti pezzi per lunghezza */
-function testoConta(conta: number[], pezzi: Pezzo[]): string {
-  return conta.flatMap((n, i) => (n ? [`${n} × ${fmt.format(pezzi[i].lunghezza)} m`] : [])).join(' + ')
-}
-
 /**
  * Pezzi salvati nel lato (dal modello) contati per lunghezza: null se non
  * tornano più con il lato (cambiato a mano) o se il tipo non li ha.
@@ -871,6 +1121,163 @@ export function giunti(s: Struttura, voce: Voce | null, voci: Voce[]): TipoGiunt
 
 export type RigaStruttura = { articolo: ArticoloRif; quantita: number; sigla: string }
 
+/** Pezzi contati per lunghezza → in fila, dal più lungo */
+const inFila = (conta: number[], pezzi: Pezzo[]): Pezzo[] =>
+  conta.flatMap((n, i) => new Array<Pezzo>(n).fill(pezzi[i])).sort((a, b) => b.lunghezza - a.lunghezza)
+
+/**
+ * Tratto d'americana tra due giunti (o tra un giunto e una torre): «da» sono i
+ * metri dal nodo a del lato, «lungo» quanto deve coprire, «pezzi» quelli che ci
+ * vanno, in fila (vuoto = il tipo non ha pezzi adatti).
+ */
+export type Tratto = { da: number; lungo: number; pezzi: Pezzo[]; esatto: boolean }
+export type TrattiLato = { tratti: Tratto[]; /** torri a metà lato: lì va un cubo */ cubi: number; raggio: number; corto: boolean }
+
+/**
+ * Come si monta ogni lato, pezzo per pezzo: da qui si contano i pezzi del
+ * magazzino e si disegna la vista 3D, così si vede quello che si porta.
+ */
+export function trattiStruttura(s: Struttura, voci: Voce[]): TrattiLato[] {
+  const voce = voci.find((v) => v.id === s.voce) ?? null
+  const sezione = voce?.larghezza ?? 0.29
+  const g = giunti(s, voce, voci)
+  const ingombro = (n: number) => ingombroGiunto(g[n], voce)
+  return latiStruttura(s).map((l) => {
+    const lato = s.lati[l.i]
+    const tagli = s.sostegni
+      .filter((x) => x.lato === l.i && x.t > 1e-3 && x.t < 1 - 1e-3 && voci.find((v) => v.id === x.voce)?.simbolo === 'torre')
+      .map((x) => x.t)
+      .sort((a, b) => a - b)
+    const punti = [0, ...tagli, 1]
+    const raggio = lato.curva !== 0 ? distanza(l.a, l.b) ** 2 / 8 / Math.abs(lato.curva) + Math.abs(lato.curva) / 2 : 0
+    const disponibili = voce ? pezziPer(voce, raggio) : []
+    const tratti: Tratto[] = []
+    let corto = false
+    for (let k = 0; k < punti.length - 1; k++) {
+      const prima = k === 0 ? ingombro(lato.a) : sezione / 2
+      const dopo = k === punti.length - 2 ? ingombro(lato.b) : sezione / 2
+      const L = (punti[k + 1] - punti[k]) * l.lunghezza - prima - dopo
+      if (L < -0.01) corto = true
+      if (L < PASSO / 2) continue
+      const t = { da: punti[k] * l.lunghezza + prima, lungo: L }
+      // i pezzi scelti dal modello, se tornano ancora con il lato; altrimenti si compone
+      const scelti = punti.length === 2 && disponibili.length ? pezziScelti(lato.pezzi, L, disponibili) : null
+      if (scelti) {
+        const fila = lato.pezzi!.map((x) => disponibili.find((p) => Math.abs(p.lunghezza - x) < 0.005)!)
+        tratti.push({ ...t, pezzi: fila, esatto: true })
+        continue
+      }
+      const c = componi(L, disponibili.map((p) => p.lunghezza))
+      tratti.push({ ...t, pezzi: c ? inFila(c.conta, disponibili) : [], esatto: !!c && Math.abs(c.totale - L) <= PASSO / 2 })
+    }
+    return { tratti, cubi: tagli.length, raggio, corto }
+  })
+}
+
+// ---------------------------------------------------------------------
+// Torri in americana: si montano a pezzi come le americane
+// ---------------------------------------------------------------------
+
+/** Una torre montata: i pezzi dal basso e quanto è alta davvero (senza pezzi: l'altezza chiesta) */
+export type Torre = {
+  pezzi: Pezzo[]
+  alta: number
+  /** pezzi scelti a mano (false = composta da sola) */
+  scelta: boolean
+  /** il tipo non ha pezzi suoi: sono quelli dell'americana che regge */
+  prestati: boolean
+}
+
+/**
+ * I pezzi di una torre: quelli scelti, finché ci sono nel tipo e arrivano
+ * almeno a «minima»; altrimenti il minor numero di pezzi che fa «altezza», i
+ * più lunghi in basso. «oltre» = quanto può essere più alta pur di usare meno
+ * pezzi (sotto un'americana a 5 m si monta 3 + 3, non 3 + 2 + 0,5).
+ */
+export function componiTorre(torre: Voce, r: { minima: number; altezza: number; oltre?: number; scelti?: number[] }, americana: Voce | null = null): Torre {
+  const suoi = pezziPer(torre, 0)
+  const prestati = !suoi.length && !!americana && pezziPer(americana, 0).length > 0
+  const disponibili = prestati ? pezziPer(americana!, 0) : suoi
+  const somma = (p: Pezzo[]) => Math.round(p.reduce((t, x) => t + x.lunghezza, 0) * 1000) / 1000
+  if (r.scelti?.length) {
+    const pezzi = r.scelti.flatMap((x) => disponibili.find((p) => Math.abs(p.lunghezza - x) < 0.005) ?? [])
+    if (pezzi.length === r.scelti.length && somma(pezzi) >= r.minima - 0.005) return { pezzi, alta: somma(pezzi), scelta: true, prestati }
+  }
+  const len = disponibili.map((p) => p.lunghezza)
+  const quanti = (c: Composizione) => c.conta.reduce((n, x) => n + x, 0)
+  let c = componi(r.altezza, len)
+  for (let h = r.altezza + PASSO; c && h <= r.altezza + (r.oltre ?? 0) + 1e-6; h += PASSO) {
+    const d = componi(h, len)
+    if (d && d.totale <= r.altezza + (r.oltre ?? 0) + 1e-6 && quanti(d) < quanti(c)) c = d
+  }
+  const pezzi = c ? inFila(c.conta, disponibili) : []
+  return { pezzi, alta: pezzi.length ? somma(pezzi) : r.altezza, scelta: false, prestati }
+}
+
+/** Le torri di quel tipo nella struttura (sono tutte uguali): arrivano poco sopra la sua altezza */
+export function torreStruttura(s: Pick<Struttura, 'quota' | 'torri'>, torre: Voce, americana: Voce | null): Torre {
+  return componiTorre(torre, { minima: s.quota, altezza: s.quota + SOPRA_QUOTA, oltre: OLTRE_TORRE, scelti: s.torri?.[torre.id] }, americana)
+}
+
+/** Una torre in piedi da sola */
+export function torreSola(app: Pick<Apparecchio, 'alto' | 'pezzi'>, torre: Voce): Torre {
+  return componiTorre(torre, { minima: 0, altezza: app.alto, scelti: app.pezzi })
+}
+
+/** La torre da sola con i pezzi e la sezione del suo tipo (alto = somma dei pezzi) */
+export function adattaTorre(app: Apparecchio, torre: Voce): Apparecchio {
+  const t = torreSola(app, torre)
+  return { ...app, larghezza: torre.larghezza, profondita: torre.larghezza, alto: t.alta, pezzi: t.pezzi.map((p) => p.lunghezza) }
+}
+
+/** Torre in piedi da sola in p, sul palco o a terra: con gli stessi pezzi dell'ultima messa dello stesso tipo */
+export function nuovaTorre(doc: Documento, torre: Voce, p: Punto): Apparecchio {
+  const t = nuovoApparecchio(torre, p, prossimoNumero(doc, torre.id), quotaIniziale(doc, torre, p))
+  const ultima = doc.elementi.findLast((e): e is Apparecchio => e.tipo === 'apparecchio' && e.voce === torre.id)
+  return ultima?.pezzi?.length ? adattaTorre({ ...t, alto: ultima.alto, pezzi: ultima.pezzi }, torre) : t
+}
+
+/** La struttura con altri pezzi per le torri di quel tipo (null = si ricompongono da sole) */
+export function conTorri(s: Struttura, torre: string, pezzi: number[] | null): Struttura {
+  const { [torre]: _via, ...altre } = s.torri ?? {}
+  const torri = pezzi?.length ? { ...altre, [torre]: pezzi } : altre
+  const { torri: _prima, ...resto } = s
+  return Object.keys(torri).length ? { ...resto, torri } : resto
+}
+
+/** Articoli di UNA torre: pezzi, base e articoli in più; sleeve e top solo se regge una struttura */
+export function righeTorre(t: Torre, torre: Voce, regge: boolean): { articolo: ArticoloRif; quantita: number }[] {
+  const righe = new Map<string, { articolo: ArticoloRif; quantita: number }>()
+  const aggiungi = (a: ArticoloRif | null, n: number) => {
+    if (a) righe.set(a.id, { articolo: a, quantita: (righe.get(a.id)?.quantita ?? 0) + n })
+  }
+  for (const p of t.pezzi) aggiungi(p.articolo, 1)
+  aggiungi(torre.base, 1)
+  if (regge) {
+    aggiungi(torre.sleeve, 1)
+    aggiungi(torre.top, 1)
+  }
+  for (const a of torre.accessori) aggiungi(a.articolo, a.quantita)
+  return [...righe.values()]
+}
+
+/** «3 m + 3 m + base» */
+export function testoTorre(t: Pick<Torre, 'pezzi'>, torre: Pick<Voce, 'base'>): string {
+  return [...t.pezzi.map((p) => m(p.lunghezza)), torre.base ? 'base' : ''].filter(Boolean).join(' + ')
+}
+
+/** Cosa manca a una torre per essere contata tutta */
+export function avvisiTorre(t: Torre, torre: Voce, americana: Voce | null, regge: boolean): string[] {
+  const avvisi: string[] = []
+  if (!t.pezzi.length) avvisi.push(`${torre.sigla}: scegli i pezzi verticali nel tipo per contarli`)
+  if (t.prestati && americana && Math.abs(americana.larghezza - torre.larghezza) > 0.005) {
+    avvisi.push(`${torre.sigla}: conta i pezzi di ${americana.sigla}, che ha un’altra sezione (${Math.round(americana.larghezza * 100)} cm invece di ${Math.round(torre.larghezza * 100)})`)
+  }
+  if (!torre.base) avvisi.push(`${torre.sigla}: base (croce o peso) da scegliere, nel materiale non c’è`)
+  if (regge && !torre.sleeve) avvisi.push(`${torre.sigla}: sleeve block da scegliere, nel materiale non c’è`)
+  return avvisi
+}
+
 export type DettaglioStruttura = {
   /** metri d'americana (somma dei lati) */
   lunghezza: number
@@ -881,7 +1288,7 @@ export type DettaglioStruttura = {
   cubi: number
   angoli: number
   /** sostegni per tipo */
-  sostegni: { voce: Voce; numeri: number[] }[]
+  sostegni: { voce: Voce; numeri: number[]; /** torri in americana: come è fatta ognuna */ torre: Torre | null }[]
   /** composizione di ogni lato («3 × 3 m + 1 × 1 m») */
   perLato: string[]
   /** un tratto non torna preciso con i pezzi che ci sono */
@@ -900,7 +1307,6 @@ const NOMI_SOSTEGNI: Record<string, [string, string]> = {
 /** Pezzi, giunti, sostegni e avvisi di una struttura */
 export function dettaglioStruttura(s: Struttura, voci: Voce[]): DettaglioStruttura {
   const voce = voci.find((v) => v.id === s.voce) ?? null
-  const sezione = voce?.larghezza ?? 0.29
   const righe = new Map<string, RigaStruttura>()
   const aggiungi = (art: ArticoloRif | null | undefined, n: number, sigla: string) => {
     if (!art || n <= 0) return
@@ -920,75 +1326,50 @@ export function dettaglioStruttura(s: Struttura, voci: Voce[]): DettaglioStruttu
     aggiungi(voce.cubo, cubi, sigla)
     aggiungi(voce.angolo, angoli, sigla)
   }
-  const ingombro = (n: number) => ingombroGiunto(g[n], voce)
   const tipoDi = (id: string) => voci.find((v) => v.id === id) ?? null
 
   // lati: spezzati dalle torri in americana a metà lato (lì va un cubo)
   const perLato: string[] = []
   let cubiInLinea = 0
   const latiM = latiStruttura(s)
-  for (const l of latiM) {
-    const lato = s.lati[l.i]
-    const tagli = s.sostegni
-      .filter((x) => x.lato === l.i && x.t > 1e-3 && x.t < 1 - 1e-3 && tipoDi(x.voce)?.simbolo === 'torre')
-      .map((x) => x.t)
-      .sort((a, b) => a - b)
-    cubiInLinea += tagli.length
-    const punti = [0, ...tagli, 1]
-    const raggio = lato.curva !== 0 ? (distanza(l.a, l.b) ** 2 / 8 / Math.abs(lato.curva) + Math.abs(lato.curva) / 2) : 0
-    const disponibili = voce ? pezziPer(voce, raggio) : []
+  trattiStruttura(s, voci).forEach((l, i) => {
+    cubiInLinea += l.cubi
+    if (l.corto) avvisi.push(`Lato di ${m(latiM[i].lunghezza)}: troppo corto per i giunti`)
     const testi: string[] = []
-    for (let k = 0; k < punti.length - 1; k++) {
-      const meno = (k === 0 ? ingombro(lato.a) : sezione / 2) + (k === punti.length - 2 ? ingombro(lato.b) : sezione / 2)
-      const L = (punti[k + 1] - punti[k]) * l.lunghezza - meno
-      if (L < -0.01) {
-        avvisi.push(`Lato di ${m(l.lunghezza)}: troppo corto per i giunti`)
+    for (const t of voce ? l.tratti : []) {
+      if (!t.esatto) approssimata = true
+      if (!t.pezzi.length) {
+        if (l.raggio > 0) avvisi.push(`Nessun pezzo curvo di raggio ${m(l.raggio)} nel tipo ${sigla}`)
         continue
       }
-      if (L < PASSO / 2) continue
-      if (!voce) continue
-      if (!disponibili.length) {
-        approssimata = true
-        if (raggio > 0) avvisi.push(`Nessun pezzo curvo di raggio ${m(raggio)} nel tipo ${sigla}`)
-        continue
+      const conta = new Map<number, number>()
+      for (const p of t.pezzi) {
+        aggiungi(p.articolo, 1, sigla)
+        conta.set(p.lunghezza, (conta.get(p.lunghezza) ?? 0) + 1)
       }
-      // i pezzi scelti dal modello, se tornano ancora con il lato
-      const scelti = punti.length === 2 ? pezziScelti(lato.pezzi, L, disponibili) : null
-      if (scelti) {
-        scelti.forEach((n, i) => aggiungi(disponibili[i].articolo, n, sigla))
-        testi.push(testoConta(scelti, disponibili))
-        continue
-      }
-      const c = componi(L, disponibili.map((p) => p.lunghezza))
-      if (!c) continue
-      if (Math.abs(c.totale - L) > PASSO / 2) approssimata = true
-      c.conta.forEach((n, i) => aggiungi(disponibili[i].articolo, n, sigla))
-      testi.push(testoComposizione(L, disponibili))
+      const totale = t.pezzi.reduce((n, p) => n + p.lunghezza, 0)
+      testi.push([...conta].map(([x, n]) => `${n} × ${fmt.format(x)} m`).join(' + ') + (t.esatto ? '' : ` (${fmt.format(totale)} m)`))
     }
     perLato.push(testi.join(' | '))
-  }
+  })
   if (voce && cubiInLinea) aggiungi(voce.cubo ?? voce.angolo, cubiInLinea, sigla)
   if (voce && !voce.pezzi.length) avvisi.push(`Scegli i pezzi del magazzino nel tipo ${sigla} per contarli`)
 
   // sostegni
-  const perTipo = new Map<string, { voce: Voce; numeri: number[] }>()
+  const perTipo = new Map<string, { voce: Voce; numeri: number[]; torre: Torre | null }>()
   for (const x of s.sostegni) {
     const t = tipoDi(x.voce)
     if (!t) continue
-    const r = perTipo.get(t.id) ?? { voce: t, numeri: [] }
+    const r = perTipo.get(t.id) ?? { voce: t, numeri: [], torre: t.simbolo === 'torre' ? torreStruttura(s, t, voce) : null }
     r.numeri.push(x.numero)
     perTipo.set(t.id, r)
   }
-  for (const { voce: t, numeri } of perTipo.values()) {
+  for (const { voce: t, numeri, torre } of perTipo.values()) {
     const n = numeri.length
-    if (t.simbolo === 'torre') {
-      // pezzi verticali (quelli della torre o, se non ci sono, quelli dell'americana) fino a poco sopra la quota
-      const verticali = pezziPer(t.pezzi.length ? t : (voce ?? t), 0)
-      const c = componi(s.quota + SOPRA_QUOTA, verticali.map((p) => p.lunghezza))
-      if (c) c.conta.forEach((k, i) => aggiungi(verticali[i].articolo, k * n, t.sigla))
-      aggiungi(t.base, n, t.sigla)
-      aggiungi(t.sleeve, n, t.sigla)
-      aggiungi(t.top, n, t.sigla)
+    if (torre) {
+      // ogni torre è fatta dei suoi pezzi più la base (e sleeve block e top section)
+      for (const x of righeTorre(torre, t, true)) aggiungi(x.articolo, x.quantita * n, t.sigla)
+      avvisi.push(...avvisiTorre(torre, t, voce, true))
     } else {
       aggiungi(t.articolo, n, t.sigla)
       for (const a of t.accessori) aggiungi(a.articolo, a.quantita * n, t.sigla)
@@ -1006,9 +1387,9 @@ export function dettaglioStruttura(s: Struttura, voci: Voce[]): DettaglioStruttu
   const parti = [m(lunghezza)]
   if (cubi + cubiInLinea) parti.push(`${cubi + cubiInLinea} ${cubi + cubiInLinea === 1 ? 'cubo' : 'cubi'}`)
   if (angoli) parti.push(`${angoli} ${angoli === 1 ? 'angolo' : 'angoli'}`)
-  for (const { voce: t, numeri } of sostegni) {
+  for (const { voce: t, numeri, torre } of sostegni) {
     const [uno, tanti] = NOMI_SOSTEGNI[t.simbolo] ?? ['sostegno', 'sostegni']
-    parti.push(`${numeri.length} ${numeri.length === 1 ? uno : tanti} ${t.sigla}`)
+    parti.push(`${numeri.length} ${numeri.length === 1 ? uno : tanti} ${t.sigla}${torre?.pezzi.length ? ` da ${m(torre.alta)}` : ''}`)
   }
   return {
     lunghezza,
@@ -1088,7 +1469,7 @@ export function avvisiCampate(s: Struttura, voce: Voce | null, voci: Voce[]): st
 // Strutture dai modelli: si scrivono le misure, i pezzi li sceglie l'app
 // ---------------------------------------------------------------------
 
-export type FormaStruttura = 'dritta' | 'ring' | 'portale' | 'ground4' | 'ground6'
+export type FormaStruttura = 'dritta' | 'ring' | 'ring-traverso' | 'portale' | 'ground4' | 'ground6'
 
 type InfoForma = {
   nome: string
@@ -1109,15 +1490,16 @@ type InfoForma = {
 
 export const FORME: Record<FormaStruttura, InfoForma> = {
   ring: { nome: 'Ring', aiuto: 'Rettangolo chiuso appeso ai motori', rettangolo: true, sostegni: ['motore', 'elevatrice'], senza: true, soloNodi: false, radice: 'Ring', rapide: [[6, 4], [8, 6], [10, 6], [10, 8], [12, 8], [15, 8]] },
+  'ring-traverso': { nome: 'Ring con traverso', aiuto: 'Ring con uno o più traversi: dove il traverso tocca il lato va un cubo a T', rettangolo: true, sostegni: ['motore', 'elevatrice'], senza: true, soloNodi: false, radice: 'Ring', rapide: [[10, 6], [10, 8], [12, 8], [15, 8], [15, 10]] },
   dritta: { nome: 'Dritta', aiuto: 'Un tratto appeso ai motori o su due torri elevatrici', rettangolo: false, sostegni: ['motore', 'elevatrice'], senza: true, soloNodi: false, radice: 'Americana', rapide: [[4, 0], [6, 0], [8, 0], [10, 0], [12, 0]] },
   portale: { nome: 'Portale', aiuto: 'Due torri ground support e un traverso', rettangolo: false, sostegni: ['torre'], senza: false, soloNodi: true, radice: 'Portale', rapide: [[4, 0], [6, 0], [8, 0], [10, 0]] },
   ground4: { nome: 'Ground 4 torri', aiuto: 'Ring su 4 torri, una per angolo', rettangolo: true, sostegni: ['torre'], senza: false, soloNodi: true, radice: 'Ground support', rapide: [[6, 4], [8, 6], [10, 6], [10, 8]] },
   ground6: { nome: 'Ground 6 torri', aiuto: 'Ring su 6 torri: anche a metà dei lati lunghi', rettangolo: true, sostegni: ['torre'], senza: false, soloNodi: true, radice: 'Ground support', rapide: [[10, 8], [12, 8], [15, 8], [15, 10]] },
 }
 
-export const ORDINE_FORME: FormaStruttura[] = ['ring', 'dritta', 'portale', 'ground4', 'ground6']
+export const ORDINE_FORME: FormaStruttura[] = ['ring', 'ring-traverso', 'dritta', 'portale', 'ground4', 'ground6']
 
-export const eForma = (x: string): x is FormaStruttura => x in FORME
+export const eForma = (x: string): x is FormaStruttura => Object.hasOwn(FORME, x)
 
 /**
  * Pezzi per fare ESATTAMENTE una lunghezza (passi di 5 cm) con al massimo
@@ -1210,64 +1592,115 @@ function componiLati(lunghezze: number[], dritti: Pezzo[], resto: Map<string, nu
   return { pezzi: risultato, bastano }
 }
 
-/** Lati della forma (nodi in senso orario dall'angolo in alto a sinistra) */
-function latiForma(forma: FormaStruttura): [number, number][] {
-  if (forma === 'dritta' || forma === 'portale') return [[0, 1]]
-  if (forma === 'ground6') return [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0]]
-  return [[0, 1], [1, 2], [2, 3], [3, 0]]
-}
-
-/** Metri d'americana di ogni lato; ground 6: il lato lungo diviso in due dove va la torre di mezzo */
-function misureLati(forma: FormaStruttura, L: number, P: number, len: number[]): number[] | null {
-  if (forma === 'dritta' || forma === 'portale') return [L]
-  if (forma === 'ring' || forma === 'ground4') return [L, P, L, P]
-  // la torre di mezzo il più vicino possibile al centro, con pochi pezzi
-  let best: { h: number; costo: number } | null = null
+/**
+ * Divide «totale» metri d'americana in n tratti che si fanno esatti con i
+ * pezzi, il più uguali possibile e con pochi pezzi (entro 1,5 m dalla parte
+ * uguale): dove vanno la torre di mezzo di un ground 6 o i traversi.
+ */
+function dividi(totale: number, n: number, len: number[]): number[] | null {
+  if (n <= 1) return [totale]
+  const liberi = len.map(() => null)
+  const base = totale / n
+  let best: { parti: number[]; costo: number } | null = null
   for (let d = 0; d <= 1.5 + 1e-9; d += 0.5) {
-    for (const h of d ? [L / 2 - d, L / 2 + d] : [L / 2]) {
-      const h1 = Math.round(h / PASSO) * PASSO
-      const h2 = L - h1
-      if (h1 < 1 || h2 < 1) continue
-      const c1 = componiLimitato(h1, len, len.map(() => null))
-      const c2 = componiLimitato(h2, len, len.map(() => null))
-      if (!c1 || !c2) continue
-      const costo = c1.reduce((t, x) => t + x, 0) + c2.reduce((t, x) => t + x, 0) + 2 * d
-      if (!best || costo < best.costo - 1e-9) best = { h: h1, costo }
+    for (const q0 of d ? [base - d, base + d] : [base]) {
+      const q = Math.round(q0 / PASSO) * PASSO
+      const ultimo = Math.round((totale - q * (n - 1)) / PASSO) * PASSO
+      if (q < 0.5 || ultimo < 0.5) continue
+      const parti = [...new Array<number>(n - 1).fill(q), ultimo]
+      let costo = 2 * d
+      let ok = true
+      for (const x of parti) {
+        const c = componiLimitato(x, len, liberi)
+        if (!c) ok = false
+        else costo += c.reduce((t, k) => t + k, 0)
+      }
+      if (ok && (!best || costo < best.costo - 1e-9)) best = { parti, costo }
     }
   }
-  if (!best) return null
-  const h2 = Math.round((L - best.h) / PASSO) * PASSO
-  return [best.h, h2, P, h2, best.h, P]
+  return best?.parti ?? null
 }
 
-/** Nodi della forma con i lati lunghi sull'asse (metri d'americana più quello che prendono i giunti) */
-function nodiForma(forma: FormaStruttura, lunghe: number[], ing: number[]): Punto[] {
-  const asse = (i: number, a: number, b: number) => lunghe[i] + ing[a] + ing[b]
-  if (forma === 'dritta' || forma === 'portale') {
-    const W = asse(0, 0, 1)
-    return [{ x: -W / 2, y: 0 }, { x: W / 2, y: 0 }]
+/**
+ * Forma di una struttura: lati (coppie di nodi) e dove stanno i nodi dato
+ * quanto prende il giunto su ognuno (ing). I metri d'americana di ogni lato
+ * vengono poi dalla geometria: distanza dei nodi meno i giunti.
+ */
+type Schema = { coppie: [number, number][]; nodi: (ing: number[]) => Punto[] }
+
+function schema(r: Pick<RichiestaStruttura, 'forma' | 'traversi' | 'inCorto'>, L: number, P: number, len: number[]): Schema | null {
+  const f = r.forma
+  if (f === 'dritta' || f === 'portale') {
+    return { coppie: [[0, 1]], nodi: (ing) => [{ x: -(L + ing[0] + ing[1]) / 2, y: 0 }, { x: (L + ing[0] + ing[1]) / 2, y: 0 }] }
   }
-  if (forma === 'ground6') {
-    const a0 = asse(0, 0, 1)
-    const W = a0 + asse(1, 1, 2)
-    const D = asse(2, 2, 3)
-    return [
-      { x: -W / 2, y: -D / 2 },
-      { x: -W / 2 + a0, y: -D / 2 },
-      { x: W / 2, y: -D / 2 },
-      { x: W / 2, y: D / 2 },
-      { x: -W / 2 + a0, y: D / 2 },
-      { x: -W / 2, y: D / 2 },
-    ]
+  if (f === 'ring' || f === 'ground4') {
+    return {
+      coppie: [[0, 1], [1, 2], [2, 3], [3, 0]],
+      nodi: (ing) => {
+        const W = L + ing[0] + ing[1]
+        const D = P + ing[1] + ing[2]
+        return [{ x: -W / 2, y: -D / 2 }, { x: W / 2, y: -D / 2 }, { x: W / 2, y: D / 2 }, { x: -W / 2, y: D / 2 }]
+      },
+    }
   }
-  const W = asse(0, 0, 1)
-  const D = asse(1, 1, 2)
-  return [
-    { x: -W / 2, y: -D / 2 },
-    { x: W / 2, y: -D / 2 },
-    { x: W / 2, y: D / 2 },
-    { x: -W / 2, y: D / 2 },
-  ]
+  if (f === 'ground6') {
+    // la torre di mezzo il più vicino possibile al centro, con pochi pezzi
+    const parti = dividi(L, 2, len)
+    if (!parti) return null
+    const [h1, h2] = parti
+    return {
+      coppie: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0]],
+      nodi: (ing) => {
+        const a0 = h1 + ing[0] + ing[1]
+        const W = a0 + h2 + ing[1] + ing[2]
+        const D = P + ing[2] + ing[3]
+        return [
+          { x: -W / 2, y: -D / 2 },
+          { x: -W / 2 + a0, y: -D / 2 },
+          { x: W / 2, y: -D / 2 },
+          { x: W / 2, y: D / 2 },
+          { x: -W / 2 + a0, y: D / 2 },
+          { x: -W / 2, y: D / 2 },
+        ]
+      },
+    }
+  }
+  // ring con traverso: i traversi uniscono i due lati che dividono (cubo a T a ogni incrocio).
+  // Si costruisce con i traversi in orizzontale (paralleli a «lungo»), che divide «diviso»;
+  // in corto si gira di 90°, così il lato lungo resta in orizzontale
+  const n = Math.min(5, Math.max(1, Math.round(r.traversi ?? 1)))
+  const corto = !!r.inCorto
+  const lungo = corto ? P : L
+  const parti = dividi(corto ? L : P, n + 1, len)
+  if (!parti) return null
+  const R = (k: number) => 3 + k // nodi sul lato destro, k = 1…n
+  const S = (k: number) => 3 + n + k // nodi sul lato sinistro
+  const destra = [1, ...Array.from({ length: n }, (_, k) => R(k + 1)), 2]
+  const sinistra = [0, ...Array.from({ length: n }, (_, k) => S(k + 1)), 3]
+  const coppie: [number, number][] = [[0, 1]]
+  for (let j = 0; j < destra.length - 1; j++) coppie.push([destra[j], destra[j + 1]])
+  coppie.push([2, 3])
+  for (let j = sinistra.length - 1; j > 0; j--) coppie.push([sinistra[j], sinistra[j - 1]])
+  for (let k = 1; k <= n; k++) coppie.push([S(k), R(k)])
+  return {
+    coppie,
+    nodi: (ing) => {
+      const W = lungo + ing[0] + ing[1]
+      const y = [0]
+      for (let j = 0; j < destra.length - 1; j++) y.push(y[j] + parti[j] + ing[destra[j]] + ing[destra[j + 1]])
+      const D = y[y.length - 1]
+      const nodi: Punto[] = new Array(3 + 2 * n + 1)
+      nodi[0] = { x: -W / 2, y: -D / 2 }
+      nodi[1] = { x: W / 2, y: -D / 2 }
+      nodi[2] = { x: W / 2, y: D / 2 }
+      nodi[3] = { x: -W / 2, y: D / 2 }
+      for (let k = 1; k <= n; k++) {
+        nodi[R(k)] = { x: W / 2, y: -D / 2 + y[k] }
+        nodi[S(k)] = { x: -W / 2, y: -D / 2 + y[k] }
+      }
+      return corto ? nodi.map((p) => ({ x: -p.y, y: p.x })) : nodi
+    },
+  }
 }
 
 /**
@@ -1295,10 +1728,15 @@ export type RichiestaStruttura = {
   profondita: number
   quota: number
   americana: Voce
+  /** ring con traverso: quanti traversi (1…5) e se uniscono i lati lunghi (in corto) invece dei corti */
+  traversi?: number
+  inCorto?: boolean
   /** tipo dei sostegni da proporre (null = senza) */
   sostegno: Voce | null
   /** sostegni già messi da tenere (ricomponendo una struttura): al posto di quelli proposti */
   sostegni?: Sostegno[]
+  /** pezzi scelti per le torri già messe */
+  torri?: Record<string, number[]>
   /** i tipi della legenda (anche quello del sostegno, se è nuovo) */
   voci: Voce[]
   scorte: Scorte
@@ -1337,27 +1775,25 @@ function costruisci(r: RichiestaStruttura, L: number, P: number): PropostaStrutt
   if (!dritti.length) return null
   const voci = r.sostegno && !r.voci.some((v) => v.id === r.sostegno!.id) ? [...r.voci, r.sostegno] : r.voci
   const info = FORME[r.forma]
-  const lunghe = misureLati(r.forma, L, P, dritti.map((p) => p.lunghezza))
-  if (!lunghe) return null
+  const len = dritti.map((p) => p.lunghezza)
+  const sch = schema(r, L, P, len)
+  if (!sch) return null
 
   // prima le torri (prendono i pezzi verticali dallo stesso magazzino), poi i lati
   const resto = r.scorte ? new Map(r.scorte) : null
-  const coppie = latiForma(r.forma)
+  const coppie = sch.coppie
   const nNodi = Math.max(...coppie.flat()) + 1
   const torre = r.sostegno?.simbolo === 'torre' ? r.sostegno : null
   if (torre && resto) {
-    const verticali = pezziPer(torre.pezzi.length ? torre : voce, 0)
-    const c = componi(r.quota + SOPRA_QUOTA, verticali.map((p) => p.lunghezza))
     const torri = r.sostegni ? r.sostegni.filter((x) => x.voce === torre.id).length : nNodi
-    c?.conta.forEach((n, i) => {
-      const id = verticali[i].articolo.id
-      if (n && resto.has(id)) resto.set(id, resto.get(id)! - n * torri)
-    })
+    for (const p of torreStruttura(r, torre, voce).pezzi) {
+      const id = p.articolo.id
+      if (resto.has(id)) resto.set(id, resto.get(id)! - torri)
+    }
   }
-  const composti = componiLati(lunghe, dritti, resto)
-  if (!composti) return null
-
   // giunti: dipendono dalla forma e dalle torri, non dalle misure
+  const misure: Record<string, number> = { larghezza: L, profondita: P }
+  if (r.forma === 'ring-traverso') Object.assign(misure, { traversi: Math.min(5, Math.max(1, Math.round(r.traversi ?? 1))), inCorto: r.inCorto ? 1 : 0 })
   const base: Struttura = {
     id: nuovoId(),
     livello: 'allestimento',
@@ -1367,16 +1803,28 @@ function costruisci(r: RichiestaStruttura, L: number, P: number): PropostaStrutt
     voce: voce.id,
     nome: '',
     quota: r.quota,
-    nodi: nodiForma(r.forma, lunghe, new Array(nNodi).fill(0)),
-    lati: coppie.map(([a, b], i) => ({ a, b, curva: 0, pezzi: composti.pezzi[i] })),
+    nodi: sch.nodi(new Array(nNodi).fill(0)),
+    lati: coppie.map(([a, b]) => ({ a, b, curva: 0 })),
     sostegni: [],
-    modello: { forma: r.forma, misure: { larghezza: L, profondita: P }, centro: { x: 0, y: 0 }, rotazione: 0 },
+    ...(r.torri ? { torri: r.torri } : {}),
+    modello: { forma: r.forma, misure, centro: { x: 0, y: 0 }, rotazione: 0 },
     bloccata: false,
     nascosta: false,
   }
   if (torre) base.sostegni = base.nodi.map((_, i) => ({ id: nuovoId(), voce: torre.id, numero: 0, ...suNodo(base, i)! }))
   const ing = giunti(base, voce, voci).map((g) => ingombroGiunto(g, voce))
-  const s: Struttura = { ...base, nodi: nodiForma(r.forma, lunghe, ing) }
+  const nodi = sch.nodi(ing)
+  // metri d'americana di ogni lato: distanza dei nodi meno i giunti. Un traverso tra
+  // giunti diversi (angoli a 2 vie e cubi a T) può non tornare esatto: lì si arrotonda
+  // per eccesso come nei lati disegnati a mano
+  const lunghe = coppie.map(([a, b]) => Math.round((distanza(nodi[a], nodi[b]) - ing[a] - ing[b]) / PASSO) * 5 / 100)
+  const esatti = lunghe.map((x) => !!componiLimitato(x, len, len.map(() => null)))
+  const sub = componiLati(lunghe.filter((_, i) => esatti[i]), dritti, resto)
+  if (!sub) return null
+  const pezziLati: (number[] | null)[] = []
+  let k = 0
+  for (let i = 0; i < lunghe.length; i++) pezziLati.push(esatti[i] ? sub.pezzi[k++] : null)
+  const s: Struttura = { ...base, nodi, lati: base.lati.map((l, i) => (pezziLati[i] ? { ...l, pezzi: pezziLati[i]! } : l)) }
   if (r.sostegni) s.sostegni = r.sostegni
   else if (r.sostegno) s.sostegni = posizioniConsigliate(s, voce.campata, info.soloNodi || r.sostegno.simbolo === 'torre').map((p) => ({ id: nuovoId(), voce: r.sostegno!.id, numero: 0, ...p }))
   else s.sostegni = []
@@ -1388,10 +1836,16 @@ function costruisci(r: RichiestaStruttura, L: number, P: number): PropostaStrutt
     per.set(x.articolo.id, { articolo: x.articolo, quantita: (v?.quantita ?? 0) + x.quantita, liberi: r.scorte?.has(x.articolo.id) ? r.scorte.get(x.articolo.id)! : null })
   }
   const righe = [...per.values()]
+  // pezzi dei lati: quelli scelti, o (traverso che non torna) quelli che conta il dettaglio
+  const perLato = pezziLati.map((p, i) => {
+    if (p) return p
+    const c = componi(lunghe[i], len)
+    return c ? c.conta.flatMap((n, j) => new Array<number>(n).fill(len[j])).sort((x, y) => y - x) : []
+  })
   const conta = new Map<number, number>()
-  for (const l of composti.pezzi) for (const x of l) conta.set(x, (conta.get(x) ?? 0) + 1)
+  for (const l of perLato) for (const x of l) conta.set(x, (conta.get(x) ?? 0) + 1)
   const gruppi: { lunghezza: number; pezzi: number[]; quanti: number }[] = []
-  composti.pezzi.forEach((p, i) => {
+  perLato.forEach((p, i) => {
     const g = gruppi.find((x) => x.pezzi.join() === p.join() && Math.abs(x.lunghezza - lunghe[i]) < 1e-6)
     if (g) g.quanti++
     else gruppi.push({ lunghezza: lunghe[i], pezzi: p, quanti: 1 })
@@ -1517,7 +1971,8 @@ export function sostegnoPrincipale(doc: Documento, s: Struttura): Voce | null {
 export function richiestaDa(doc: Documento, s: Struttura, misure: { larghezza: number; profondita: number }, scorte: Scorte): RichiestaStruttura | null {
   const americana = trovaVoce(doc, s.voce)
   if (!s.modello || !eForma(s.modello.forma) || !americana) return null
-  return { forma: s.modello.forma, ...misure, quota: s.quota, americana, sostegno: sostegnoPrincipale(doc, s), sostegni: s.sostegni, voci: doc.voci, scorte }
+  const m = s.modello.misure
+  return { forma: s.modello.forma, ...misure, traversi: m.traversi, inCorto: m.inCorto === 1, quota: s.quota, americana, sostegno: sostegnoPrincipale(doc, s), sostegni: s.sostegni, torri: s.torri, voci: doc.voci, scorte }
 }
 
 /** La struttura con la forma della proposta, dove sta e girata com'è (nome, quota, sostegni e stato restano) */
@@ -1575,10 +2030,13 @@ export function contaVoci(doc: Documento): ContoVoce[] {
   return doc.voci.map((voce) => {
     let elementi = 0
     let quantita = 0
+    /** torri senza pezzi da contare */
+    let vuote = false
     for (const e of doc.elementi) {
       if (e.tipo === 'apparecchio' && e.voce === voce.id) {
         elementi++
         quantita += quantitaApparecchio(e, voce)
+        if (voce.simbolo === 'torre' && !torreSola(e, voce).pezzi.length) vuote = true
       } else if (e.tipo === 'struttura') {
         if (e.voce === voce.id) {
           elementi++
@@ -1587,9 +2045,10 @@ export function contaVoci(doc: Documento): ContoVoce[] {
         const n = e.sostegni.filter((x) => x.voce === voce.id).length
         elementi += n
         quantita += n
+        if (n && voce.simbolo === 'torre' && !torreStruttura(e, voce, trovaVoce(doc, e.voce)).pezzi.length) vuote = true
       }
     }
-    const senzaArticolo = voce.simbolo === 'americana' ? voce.pezzi.length === 0 : voce.simbolo === 'torre' ? false : !voce.articolo
+    const senzaArticolo = voce.simbolo === 'americana' ? voce.pezzi.length === 0 : voce.simbolo === 'torre' ? vuote : !voce.articolo
     return { voce, elementi, quantita, senzaArticolo }
   })
 }
@@ -1607,7 +2066,8 @@ export function materiale(doc: Documento): RigaMateriale[] {
   for (const e of doc.elementi) {
     if (e.tipo === 'apparecchio') {
       const voce = trovaVoce(doc, e.voce)
-      if (voce?.articolo) aggiungi(voce.articolo, quantitaApparecchio(e, voce), voce.sigla)
+      if (voce?.simbolo === 'torre') for (const r of righeTorre(torreSola(e, voce), voce, false)) aggiungi(r.articolo, r.quantita, voce.sigla)
+      else if (voce?.articolo) aggiungi(voce.articolo, quantitaApparecchio(e, voce), voce.sigla)
     } else if (e.tipo === 'struttura') {
       for (const r of dettaglioStruttura(e, doc.voci).righe) aggiungi(r.articolo, r.quantita, r.sigla)
     }

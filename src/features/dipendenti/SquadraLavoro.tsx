@@ -8,6 +8,7 @@ import { Foglio } from '../../components/ui/Foglio'
 import { Pulsante } from '../../components/ui/Pulsante'
 import { Scheda } from '../../components/ui/Scheda'
 import { formatData, formatEuro } from '../../lib/format'
+import { conMouse } from '../../lib/mouse'
 import { leggiNumero, testoNumero } from '../../lib/numeri'
 import { useOnline } from '../../lib/online'
 import type { Lavoro, Profilo } from '../../types/database'
@@ -140,7 +141,7 @@ function SquadraResponsabile({ lavoro }: { lavoro: LavoroSquadra }) {
                       {p && !p.attivo && <span className="text-testo-tenue"> · disattivato</span>}
                     </span>
                     <span className="block truncate text-sm text-testo-tenue">
-                      {[a.mansione, a.compenso_eur !== null ? formatEuro(Number(a.compenso_eur)) : null].filter(Boolean).join(' · ') || 'Tocca per mansione e compenso'}
+                      {[a.mansione, a.compenso_eur !== null ? formatEuro(Number(a.compenso_eur)) : null].filter(Boolean).join(' · ') || conMouse('Tocca per mansione e compenso')}
                       {a.pagato_at && <span className="text-disponibile"> · pagato</span>}
                     </span>
                     {altri.length > 0 && (

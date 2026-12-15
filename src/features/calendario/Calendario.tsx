@@ -160,7 +160,7 @@ export function Calendario() {
             </button>
           </div>
 
-          <div className="grid grid-cols-7 text-center text-[12px] font-semibold text-testo-tenue" aria-hidden>
+          <div className="grid grid-cols-7 text-center text-nota font-semibold text-testo-tenue" aria-hidden>
             {GIORNI_SETTIMANA.map((g, i) => (
               <span key={i} className="py-1">
                 {g}
@@ -199,13 +199,13 @@ export function Calendario() {
                     {lavoriGiorno.slice(0, 3).map((l) => (
                       <span key={l.id} className={`h-1.5 w-full max-w-7 rounded-full ${BARRA[l.stato]}`} />
                     ))}
-                    {lavoriGiorno.length > 3 && <span className="text-[10px] leading-none font-semibold text-testo-tenue">+{lavoriGiorno.length - 3}</span>}
+                    {lavoriGiorno.length > 3 && <span className="text-mini leading-none font-semibold text-testo-tenue">+{lavoriGiorno.length - 3}</span>}
                   </span>
                 </button>
               )
             })}
           </div>
-          <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 px-1 text-[12px] text-testo-tenue" aria-label="Legenda">
+          <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 px-1 text-nota text-testo-tenue" aria-label="Legenda">
             {(['opzione', 'confermato', 'fuori', 'rientrato'] as const).map((s) => (
               <li key={s} className="flex items-center gap-1.5">
                 <span className={`h-1.5 w-4 rounded-full ${BARRA[s]}`} aria-hidden />
@@ -257,7 +257,7 @@ export function Calendario() {
                       </span>
                       <span className="flex shrink-0 flex-col items-end gap-1">
                         <BadgeStato colore={stato.colore} etichetta={stato.etichetta} tratteggiato={stato.tratteggiato} />
-                        <span className="text-[12px] text-testo-tenue">#{l.numero}</span>
+                        <span className="text-nota text-testo-tenue">#{l.numero}</span>
                       </span>
                     </Link>
                   </li>

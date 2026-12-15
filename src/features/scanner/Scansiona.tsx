@@ -1,3 +1,4 @@
+import { colMouse } from '../../lib/mouse'
 import { useQueryClient } from '@tanstack/react-query'
 import { CircleCheck, ClipboardList, Package, X } from 'lucide-react'
 import { useCallback, useState } from 'react'
@@ -129,7 +130,7 @@ export function Scansiona() {
         titolo={azione === 'guasto' ? 'Segnala guasto' : 'Scansiona'}
         sottotitolo={azione === 'guasto' ? 'Inquadra il QR del pezzo guasto' : 'Inquadra il QR o il codice a barre del pezzo'}
       />
-      <div className="space-y-4 p-4">
+      <div className="flex flex-col gap-4 p-4">
         <Chips<Azione>
           etichetta="Cosa fare col codice letto"
           valore={azione}
@@ -144,9 +145,10 @@ export function Scansiona() {
 
         {rapido && <PannelloRapido rapido={rapido} chiudi={() => setRapido(null)} />}
 
-        <Scheda titolo="Oppure scrivi il codice">
+        {/* al computer si scrive o si usa la pistola: il campo sta sopra la fotocamera */}
+        <Scheda titolo={colMouse ? 'Scrivi il codice o usa la pistola' : 'Oppure scrivi il codice'} className="lg:order-first">
           <CampoCodice onCodice={daCampo} />
-          <p className="mt-2 text-sm text-testo-tenue">Funziona anche con una pistola barcode Bluetooth: tocca il campo e spara.</p>
+          <p className="mt-2 text-sm text-testo-tenue">Funziona anche con una pistola per codici a barre: {colMouse ? 'clicca' : 'tocca'} il campo e spara.</p>
         </Scheda>
       </div>
     </>

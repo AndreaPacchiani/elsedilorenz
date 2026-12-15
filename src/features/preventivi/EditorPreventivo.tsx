@@ -10,6 +10,7 @@ import { Scheda } from '../../components/ui/Scheda'
 import { Selezione } from '../../components/ui/Selezione'
 import { StatoVuoto } from '../../components/ui/StatoVuoto'
 import { formatData, formatEuro, formatNumero } from '../../lib/format'
+import { conMouse } from '../../lib/mouse'
 import { centesimi, leggiNumero, testoNumero } from '../../lib/numeri'
 import { useOnline } from '../../lib/online'
 import { STATI_PREVENTIVO, type StatoPreventivo } from '../../lib/stati'
@@ -335,13 +336,13 @@ function Editor({ preventivo: p }: { preventivo: PreventivoCompleto }) {
       <Scheda
         titolo={`Materiale · ${righe.length} righe`}
         azione={
-          <button type="button" onClick={riallinea} disabled={!lavoro.data || lavoro.data.parziale} className="flex items-center gap-1 text-sm font-semibold text-primario disabled:opacity-40">
+          <button type="button" onClick={riallinea} disabled={!lavoro.data || lavoro.data.parziale} className="-my-2 flex min-h-10 items-center gap-1 rounded-full px-2 text-sm font-semibold text-primario disabled:opacity-40">
             <RefreshCw className="size-4" /> Dal lavoro
           </button>
         }
       >
         {righe.length === 0 ? (
-          <p className="text-testo-tenue">Nessuna riga. Tocca “Dal lavoro” per riprendere il materiale.</p>
+          <p className="text-testo-tenue">{conMouse('Nessuna riga. Tocca “Dal lavoro” per riprendere il materiale.')}</p>
         ) : (
           <ul className="-mx-4 lista-ios border-y border-bordo">
             {righe.map((r) => {

@@ -9,6 +9,7 @@ import { Pulsante } from '../../components/ui/Pulsante'
 import { Scheda } from '../../components/ui/Scheda'
 import { StatoVuoto } from '../../components/ui/StatoVuoto'
 import { formatEuro, formatNumero } from '../../lib/format'
+import { inVista } from '../../lib/inVista'
 import { useOnline } from '../../lib/online'
 import { STATI_PEZZO } from '../../lib/stati'
 import type { StatoPezzoDb } from '../../types/database'
@@ -45,7 +46,7 @@ function CorreggiQuantita({ articolo, chiudi }: { articolo: ArticoloConPezzi; ch
   }
 
   return (
-    <form onSubmit={invia} className="mt-4 space-y-3 rounded-xl bg-superficie-2 p-3">
+    <form ref={inVista} onSubmit={invia} className="mt-4 space-y-3 rounded-xl bg-superficie-2 p-3">
       <Campo
         etichetta="Quantità corretta"
         inputMode="numeric"
@@ -90,7 +91,7 @@ function AggiungiPezzi({ articolo, chiudi }: { articolo: ArticoloConPezzi; chiud
 
   const n = Number(quanti)
   return (
-    <form onSubmit={invia} className="mt-4 space-y-3 rounded-xl bg-superficie-2 p-3">
+    <form ref={inVista} onSubmit={invia} className="mt-4 space-y-3 rounded-xl bg-superficie-2 p-3">
       <Campo
         etichetta="Quanti pezzi aggiungere"
         aiuto="Ogni pezzo riceve il suo codice. Numero di serie e note si aggiungono dalla scheda del pezzo."

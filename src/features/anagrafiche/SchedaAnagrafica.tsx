@@ -111,7 +111,7 @@ export function SchedaAnagrafica() {
             ]}
           />
           {!a.referente && !a.telefono && !a.email && !a.indirizzo && !a.partita_iva && !a.codice_fiscale && !a.note && (
-            <p className="text-testo-tenue">Nessun dato. Tocca la matita per aggiungerli.</p>
+            <p className="text-testo-tenue">Nessun dato. Aggiungili con la matita «Modifica» in alto.</p>
           )}
         </Scheda>
 
@@ -142,7 +142,7 @@ export function SchedaAnagrafica() {
             <section>
               <div className="mb-2 flex items-center justify-between px-1">
                 <h2 className="titolo-gruppo mb-0! px-0!">Lavori · {suoiLavori.length}</h2>
-                <Link to={`/lavori/nuovo?cliente=${id}`} className="flex items-center gap-1 text-sm font-semibold text-primario">
+                <Link to={`/lavori/nuovo?cliente=${id}`} className="-my-2 flex min-h-10 items-center gap-1 rounded-full px-2 text-sm font-semibold text-primario">
                   <Plus className="size-4" /> Nuovo lavoro
                 </Link>
               </div>

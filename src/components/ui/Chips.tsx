@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { gsap, useGSAP } from '../../lib/animazioni'
 
 type Opzione<T extends string> = { valore: T; etichetta: string; n?: number }
@@ -11,7 +11,8 @@ type Props<T extends string> = {
 }
 
 /**
- * Scelta tra poche opzioni con "pillole" scorrevoli in orizzontale.
+ * Scelta tra poche opzioni con "pillole" scorrevoli in orizzontale
+ * (sugli schermi grandi vanno a capo: col mouse non si capiva che scorrono).
  * La pillola colorata scivola sotto l'opzione scelta con una molla (GSAP).
  */
 export function Chips<T extends string>({ opzioni, valore, cambia, etichetta }: Props<T>) {
@@ -26,7 +27,7 @@ export function Chips<T extends string>({ opzioni, valore, cambia, etichetta }: 
         gsap.set(pillola.current, { autoAlpha: 0 })
         return
       }
-      const dove = { x: scelta.offsetLeft, width: scelta.offsetWidth, autoAlpha: 1 }
+      const dove = { x: scelta.offsetLeft, y: scelta.offsetTop, width: scelta.offsetWidth, autoAlpha: 1 }
       if (prima.current) gsap.set(pillola.current, dove)
       else gsap.to(pillola.current, { ...dove, duration: 0.5, ease: 'ios-molla' })
       prima.current = false
@@ -39,10 +40,23 @@ export function Chips<T extends string>({ opzioni, valore, cambia, etichetta }: 
     { scope: contenitore, dependencies: [valore, opzioni.length, opzioni.map((o) => o.etichetta + (o.n ?? '')).join('|')] },
   )
 
+  // se la fila cambia misura (pannello appena comparso, finestra allargata) la pillola
+  // va rimisurata: montata dentro un pannello ancora nascosto restava larga zero
+  useEffect(() => {
+    const c = contenitore.current
+    if (!c) return
+    const ro = new ResizeObserver(() => {
+      const s = c.querySelector<HTMLElement>('[aria-checked="true"]')
+      if (s && s.offsetWidth) gsap.set(pillola.current, { x: s.offsetLeft, y: s.offsetTop, width: s.offsetWidth, autoAlpha: 1, overwrite: true })
+    })
+    ro.observe(c)
+    return () => ro.disconnect()
+  }, [])
+
   return (
     <div
       ref={contenitore}
-      className="relative -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]"
+      className="relative -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] lg:flex-wrap"
       role="radiogroup"
       aria-label={etichetta}
     >

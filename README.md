@@ -132,7 +132,8 @@ vedere la lista. In fondo il grafico dei prossimi 14 giorni.
   ostacoli, palco, scale: porte e finestre si agganciano al muro più
   vicino), **Zona** (area, area riservata, zona tecnica, passaggio),
   **Quota**, **Testo**, **Scala**. Con due dita sposti e ingrandisci la vista;
-  sul computer Ctrl+Z / Ctrl+Y e Canc.
+  sul computer rotella per ingrandire, tasto destro per spostare, «Vedi
+  tutto» per tornare al disegno intero, Ctrl+Z / Ctrl+Y e Canc.
 - **Si salva da solo** (in alto «Salvato»). Senza rete le modifiche restano
   sul telefono e partono quando la rete torna; se nel frattempo qualcuno ha
   salvato da un altro dispositivo, l'app chiede quale versione tenere.
@@ -289,7 +290,7 @@ Vercel o Netlify. (Solo se vuoi provarla sul computer, vedi il punto 6.)
 
 > Lo script va eseguito **una sola volta**. Poi esegui allo stesso modo, in
 > ordine e una volta sola, gli altri file della cartella: `0002_…` fino a
-> `0013_planimetrie_allestimento.sql` (elenco nella sezione 7).
+> `0014_planimetrie_torri.sql` (elenco nella sezione 7).
 
 ### 2.3 Blocca le registrazioni pubbliche
 
@@ -437,7 +438,7 @@ dopo, rilancia lo stesso file: aggiunge solo le squadre. Per toglierli:
 (i dipendenti restano: sono accessi veri, si disattivano dall'app).
 `rimuovi_lavori_prova.sql` toglie con i lavori anche le loro squadre.
 
-Per provare le planimetrie, dopo `0013_planimetrie_allestimento.sql` (e dopo
+Per provare le planimetrie, dopo `0014_planimetrie_torri.sql` (e dopo
 magazzino e lavori di prova) esegui
 [`planimetrie_prova.sql`](supabase/dati_prova/planimetrie_prova.sql): mette
 una «Sala ricevimento (prova)» di 24 × 14 m (palco, pilastri, porte, finestre,
@@ -672,6 +673,7 @@ versione dell'app.
 | `0011_crea_articolo.sql` | AI 0 | Nuovo articolo con i suoi pezzi in una sola operazione; riconoscimento degli articoli già presenti (base dell'assistente AI). Attiva l'estensione `pg_trgm` |
 | `0012_planimetrie.sql` | Planimetrie 1 | Planimetrie dei lavori: disegno (in metri), immagine di riferimento nel bucket `foto` (cartella `planimetrie/`), revisione per non sovrascrivere il lavoro di un altro dispositivo. Le modifica il responsabile; i dipendenti vedono quelle dei loro lavori |
 | `0013_planimetrie_allestimento.sql` | Planimetrie 2 | Allestimento nel disegno (versione 2 con la legenda): il database rifiuta i salvataggi che abbassano la versione, così un'app vecchia rimasta su un telefono non cancella americane e apparecchi (le chiede di aggiornarsi). Nessun dato da convertire. **Dopo averlo eseguito, aggiorna l'app su tutti i telefoni** |
+| `0014_planimetrie_torri.sql` | Torri a pezzi | Torri in americana fatte di pezzi (disegno in versione 5): controlla la forma dei due campi nuovi. Non converte niente |
 
 Le **strutture** (seconda parte dell'allestimento) non hanno una migrazione: il disegno passa
 alla versione 3 dentro lo stesso campo, l'app converte da sola quelli in

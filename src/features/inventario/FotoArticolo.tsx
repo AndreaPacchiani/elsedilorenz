@@ -4,6 +4,8 @@ import { toast } from 'sonner'
 import { Campo } from '../../components/ui/Campo'
 import { Pulsante } from '../../components/ui/Pulsante'
 import { Scheda } from '../../components/ui/Scheda'
+import { inVista } from '../../lib/inVista'
+import { colMouse } from '../../lib/mouse'
 import { useOnline } from '../../lib/online'
 import { descrizioneArticolo } from './dati'
 import { crossOriginPer, eLinkEsterno, linkRicercaFoto, useCambiaFoto, useUrlFoto } from './foto'
@@ -76,17 +78,17 @@ function PannelloLink({ ricerca, salva, annulla, inCorso }: {
     const valida = await provaImmagine(pulito)
     setVerifica(false)
     if (!valida) {
-      setErrore('Questo link non apre un\'immagine. Tieni premuto sulla foto e scegli "Copia indirizzo immagine".')
+      setErrore('Questo link non apre un\'immagine. Apri il menu sulla foto e scegli "Copia indirizzo immagine".')
       return
     }
     salva(pulito)
   }
 
   return (
-    <form onSubmit={invia} className="mt-4 space-y-3 rounded-xl bg-superficie-2 p-3">
+    <form ref={inVista} onSubmit={invia} className="mt-4 space-y-3 rounded-xl bg-superficie-2 p-3">
       <ol className="list-decimal space-y-1 pl-5 text-sm text-testo-tenue">
         <li>Cerca la foto ufficiale (meglio dal sito del produttore)</li>
-        <li>Tieni premuto sull'immagine → <b>Copia indirizzo immagine</b></li>
+        <li>{colMouse ? 'Clic destro' : 'Tieni premuto'} sull'immagine → <b>Copia indirizzo immagine</b></li>
         <li>Incollalo qui sotto</li>
       </ol>
       <a
@@ -166,7 +168,7 @@ export function FotoArticolo({ articolo, modificabile = true }: { articolo: Arti
 
   return (
     <Scheda className="overflow-hidden p-0">
-      <div className="relative aspect-[4/3] bg-white">
+      <div className="relative aspect-[4/3] bg-white lg:aspect-auto lg:h-88">
         {haFoto && url.data && !nonCaricata ? (
           <button type="button" className="size-full" onClick={() => setIntera(true)} aria-label="Ingrandisci foto">
             <img
@@ -206,15 +208,15 @@ export function FotoArticolo({ articolo, modificabile = true }: { articolo: Arti
         <input ref={inputFotocamera} type="file" accept="image/*" capture="environment" hidden onChange={fileScelto} />
         <input ref={inputGalleria} type="file" accept="image/*" hidden onChange={fileScelto} />
 
-        <div className="grid grid-cols-3 gap-2">
-          <Pulsante variante="secondario" className="px-2 text-sm" disabled={!online || occupato} onClick={() => inputFotocamera.current?.click()} icona={<Camera className="size-5" />}>
+        <div className={`grid gap-2 ${colMouse ? 'grid-cols-2' : 'grid-cols-3'}`}>
+          {!colMouse && <Pulsante variante="secondario" className="px-2 text-sm" disabled={!online || occupato} onClick={() => inputFotocamera.current?.click()} icona={<Camera className="size-5" />}>
             Scatta
-          </Pulsante>
+          </Pulsante>}
           <Pulsante variante="secondario" className="px-2 text-sm" disabled={!online || occupato} onClick={() => inputGalleria.current?.click()} icona={<ImagePlus className="size-5" />}>
-            Galleria
+            {colMouse ? 'Scegli dal computer' : 'Galleria'}
           </Pulsante>
           <Pulsante variante="secondario" className="px-2 text-sm" disabled={!online || occupato} onClick={() => setMostraLink((v) => !v)} icona={<Globe className="size-5" />}>
-            Ufficiale
+            {colMouse ? 'Cerca sul web' : 'Dal web'}
           </Pulsante>
         </div>
 

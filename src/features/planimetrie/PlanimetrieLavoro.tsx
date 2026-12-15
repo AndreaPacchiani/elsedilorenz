@@ -27,7 +27,7 @@ export function Anteprima({ p, larghezza = 180 }: { p: Planimetria; larghezza?: 
   const pxPerM = Math.min(larghezza / L, (larghezza * 0.75) / H)
   return (
     <svg viewBox={`${r.minX - m} ${r.minY - m} ${L} ${H}`} className="aspect-[4/3] w-full rounded-lg bg-white" preserveAspectRatio="xMidYMid meet" aria-hidden>
-      <Disegno doc={p.documento} pxPerM={pxPerM} ui={0.7} sfondoUrl={url.data} misure={false} />
+      <Disegno doc={p.documento} pxPerM={pxPerM} ui={0.7} sfondoUrl={url.data} misure={false} miniatura />
     </svg>
   )
 }
@@ -65,7 +65,7 @@ export function PlanimetrieLavoro({ lavoroId, admin }: { lavoroId: string; admin
               <Link to={`/lavori/${lavoroId}/planimetrie/${p.id}`} className="block rounded-xl bg-superficie-2 p-2 active:opacity-80">
                 <Anteprima p={p} />
                 <span className="mt-1.5 block truncate text-[15px] font-semibold">{p.nome}</span>
-                <span className="block truncate text-[12px] text-testo-tenue">
+                <span className="block truncate text-nota text-testo-tenue">
                   {ORIGINI[p.origine]} · {formatData(p.updated_at)}
                   {!p.documento.scalaVerificata && ' · scala da verificare'}
                 </span>

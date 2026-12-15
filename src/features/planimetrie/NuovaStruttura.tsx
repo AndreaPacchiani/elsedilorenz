@@ -1,5 +1,6 @@
-import { Check, ChevronDown, Pencil, Plus, TriangleAlert } from 'lucide-react'
+import { Check, ChevronDown, Pencil, Plus, TriangleAlert, Truck } from 'lucide-react'
 import { useMemo } from 'react'
+import { useNavigate } from 'react-router'
 import { Chips } from '../../components/ui/Chips'
 import { Pulsante } from '../../components/ui/Pulsante'
 import { useElencoInventario, type ArticoloConPezzi } from '../inventario/dati'
@@ -12,6 +13,7 @@ import {
   pezziPer,
   proposteStruttura,
   testoMisureModello,
+  testoTorre,
   vociOrdinate,
   type FormaStruttura,
   type PropostaStruttura,
@@ -19,6 +21,7 @@ import {
 import { CampoNumero } from './Campi'
 import { formatta, type ArticoloRif, type Documento, type Simbolo, type Struttura, type Voce } from './modello'
 import { useScorte, type StatoNuova } from './scorte'
+import { linkSubnoleggiaRighe } from '../subnoleggi/dati'
 
 /**
  * «Nuova struttura»: si sceglie la forma (ring, dritta, portale, ground
@@ -55,7 +58,7 @@ function nuovoSostegno(doc: Documento, simbolo: Simbolo, americana: Voce | null,
       larghezza: sez,
       profondita: sez,
       alto: sez,
-      base: trova(inventario, /\bbase(plate)?\b|piastra/i),
+      base: trova(inventario, /\bbase(plate|ment)?\b|piastra|\bcroce\b/i),
       sleeve: trova(inventario, /sleeve/i),
       top: trova(inventario, /top ?section|cerniera|hinge/i),
     }
@@ -79,7 +82,8 @@ function IconaForma({ forma }: { forma: FormaStruttura }) {
           <path d="M 6 26 V 6 H 34 V 26" fill="none" stroke="currentColor" strokeWidth={3} />
         </>
       )}
-      {(forma === 'ring' || forma === 'ground4' || forma === 'ground6') && <rect x={5} y={5} width={30} height={18} fill="none" stroke="currentColor" strokeWidth={3} />}
+      {forma === 'ring-traverso' && <line x1={5} y1={14} x2={35} y2={14} stroke="currentColor" strokeWidth={2.5} />}
+      {(forma === 'ring' || forma === 'ring-traverso' || forma === 'ground4' || forma === 'ground6') && <rect x={5} y={5} width={30} height={18} fill="none" stroke="currentColor" strokeWidth={3} />}
       {(forma === 'ground4' || forma === 'ground6') && [torre(5, 5), torre(35, 5), torre(35, 23), torre(5, 23)]}
       {forma === 'ground6' && [torre(20, 5), torre(20, 23)]}
     </svg>
@@ -97,18 +101,50 @@ function testoLato(l: PropostaStruttura['lati'][number], rett: boolean): string 
   return `${l.quanti} ${l.quanti === 1 ? 'lato' : 'lati'} da ${fmtM(l.lunghezza)}: ${pezzi}`
 }
 
-export function SchedaProposta({ p, voci, forma, scelta, scegli }: { p: PropostaStruttura; voci: Voce[]; forma: FormaStruttura; scelta: boolean; scegli: () => void }) {
+/** Pulsante per sub-noleggiare quello che manca (nuovo sub-noleggio già compilato col lavoro e i pezzi) */
+export function Subnoleggia({ lavoro, mancano, className = '' }: { lavoro: LavoroCompleto | null; mancano: { articolo_id: string; quantita: number }[]; className?: string }) {
+  const naviga = useNavigate()
+  const righe = mancano.filter((m) => m.quantita > 0)
+  if (!lavoro || !righe.length) return null
+  const pezzi = righe.reduce((t, m) => t + m.quantita, 0)
+  return (
+    <button
+      type="button"
+      onClick={() => naviga(linkSubnoleggiaRighe(lavoro.id, righe))}
+      className={`flex min-h-11 items-center gap-1.5 font-semibold text-primario ${className}`}
+    >
+      <Truck className="size-4 shrink-0" /> Sub-noleggia quello che manca ({pezzi} {pezzi === 1 ? 'pezzo' : 'pezzi'})
+    </button>
+  )
+}
+
+export function SchedaProposta({
+  p,
+  voci,
+  forma,
+  scelta,
+  scegli,
+  lavoro = null,
+}: {
+  p: PropostaStruttura
+  voci: Voce[]
+  forma: FormaStruttura
+  scelta: boolean
+  scegli: () => void
+  /** il lavoro della planimetria: per sub-noleggiare quello che manca */
+  lavoro?: LavoroCompleto | null
+}) {
   const d = useMemo(() => dettaglioStruttura(p.struttura, voci), [p, voci])
   const rett = FORME[forma].rettangolo
   const giunti = [d.cubi ? `${d.cubi} ${d.cubi === 1 ? 'cubo' : 'cubi'}` : '', d.angoli ? `${d.angoli} ${d.angoli === 1 ? 'angolo' : 'angoli'}` : '']
-  const sostegni = d.sostegni.map(({ voce, numeri }) => `${numeri.length} ${voce.sigla} ${voce.nome}`)
+  const sostegni = d.sostegni.map(({ voce, numeri, torre }) => `${numeri.length} ${voce.sigla} ${voce.nome}${torre?.pezzi.length ? ` (${testoTorre(torre, voce)})` : ''}`)
   return (
     <div className={`rounded-2xl p-3 ring-2 ${scelta ? 'bg-primario/8 ring-primario' : 'bg-superficie-2 ring-transparent'}`}>
       <button type="button" role="radio" aria-checked={scelta} onClick={scegli} className="block w-full text-left">
-        <span className="flex items-center gap-2">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           <span className={`flex size-5 shrink-0 items-center justify-center rounded-full ${scelta ? 'bg-primario text-white' : 'ring-2 ring-testo/25'}`}>{scelta && <Check className="size-3.5" />}</span>
           <span className="text-[17px] font-bold tabular-nums">{testoMisureModello(forma, p.larghezza, p.profondita)}</span>
-          <span className={`min-w-0 flex-1 truncate text-[13px] ${p.esatta ? 'text-disponibile' : 'text-fuori'}`}>{p.nota}</span>
+          <span className={`min-w-0 text-[13px] ${p.esatta ? 'text-disponibile' : 'text-fuori'}`}>{p.nota}</span>
         </span>
         <span className="mt-1.5 block space-y-0.5 text-[14px] tabular-nums">
           {p.lati.map((l, i) => (
@@ -124,7 +160,7 @@ export function SchedaProposta({ p, voci, forma, scelta, scegli }: { p: Proposta
             </span>
           ))}
         </span>
-        <span className="mt-1.5 block text-[12px] text-testo-tenue tabular-nums">
+        <span className="mt-1.5 block text-nota text-testo-tenue tabular-nums">
           {[...giunti, ...sostegni].filter(Boolean).join(' · ') || 'Senza giunti'} · fuori tutto {rett ? `${formatta(p.fuori.larghezza)} × ${formatta(p.fuori.profondita)} m` : fmtM(p.fuori.larghezza)}
         </span>
       </button>
@@ -135,9 +171,10 @@ export function SchedaProposta({ p, voci, forma, scelta, scegli }: { p: Proposta
           </p>
           {p.mancano.map((r) => (
             <p key={r.articolo.id} className="tabular-nums">
-              {r.articolo.nome}: servono {r.quantita}, liberi {r.liberi}
+              <b>{r.articolo.nome}: ne mancano {r.quantita - Math.max(0, r.liberi ?? 0)}</b> (ne servono {r.quantita}, liberi {Math.max(0, r.liberi ?? 0)})
             </p>
           ))}
+          <Subnoleggia lavoro={lavoro} mancano={p.mancano.map((r) => ({ articolo_id: r.articolo.id, quantita: r.quantita - Math.max(0, r.liberi ?? 0) }))} />
         </div>
       )}
       {scelta && p.righe.length > 0 && (
@@ -150,7 +187,7 @@ export function SchedaProposta({ p, voci, forma, scelta, scegli }: { p: Proposta
               <li key={r.articolo.id} className={`flex gap-2 tabular-nums ${r.liberi !== null && r.quantita > r.liberi ? 'font-semibold text-fuori' : ''}`}>
                 <span className="w-8 shrink-0 text-right font-semibold">{r.quantita}</span>
                 <span className="min-w-0 flex-1 truncate">{r.articolo.nome}</span>
-                {r.liberi !== null && <span className="shrink-0 text-testo-tenue">liberi {r.liberi}</span>}
+                {r.liberi !== null && <span className="shrink-0 text-testo-tenue">liberi {Math.max(0, r.liberi)}</span>}
               </li>
             ))}
           </ul>
@@ -210,9 +247,9 @@ export function NuovaStruttura({ doc, lavoro, stato, setStato, creaAmericana, mo
   const proposte = useMemo(
     () =>
       americana
-        ? proposteStruttura({ forma: stato.forma, larghezza: stato.larghezza, profondita: stato.profondita, quota: stato.quota, americana, sostegno, voci, scorte })
+        ? proposteStruttura({ forma: stato.forma, larghezza: stato.larghezza, profondita: stato.profondita, quota: stato.quota, traversi: stato.traversi, inCorto: stato.inCorto, americana, sostegno, voci, scorte })
         : [],
-    [americana, stato.forma, stato.larghezza, stato.profondita, stato.quota, sostegno, voci, scorte],
+    [americana, stato.forma, stato.larghezza, stato.profondita, stato.quota, stato.traversi, stato.inCorto, sostegno, voci, scorte],
   )
   const scelta = proposte[Math.min(stato.scelta, proposte.length - 1)] ?? null
   const senzaPezzi = !!americana && !pezziPer(americana, 0).length
@@ -230,7 +267,7 @@ export function NuovaStruttura({ doc, lavoro, stato, setStato, creaAmericana, mo
             role="radio"
             aria-checked={stato.forma === f}
             onClick={() => cambia({ forma: f, sostegno: null })}
-            className={`flex min-h-16 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[12px] font-semibold ${stato.forma === f ? 'bg-primario-pieno text-su-primario' : 'bg-superficie-2 text-testo active:bg-testo/10'}`}
+            className={`flex min-h-16 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-nota font-semibold ${stato.forma === f ? 'bg-primario-pieno text-su-primario' : 'bg-superficie-2 text-testo active:bg-testo/10'}`}
           >
             <IconaForma forma={f} />
             {FORME[f].nome}
@@ -249,7 +286,7 @@ export function NuovaStruttura({ doc, lavoro, stato, setStato, creaAmericana, mo
         </div>
       ) : (
         <div className="mb-3">
-          <p className="mb-1 ml-1 text-[12px] font-medium text-testo-tenue">Americana</p>
+          <p className="mb-1 ml-1 text-nota font-medium text-testo-tenue">Americana</p>
           <div className="flex items-center gap-2">
             <div className="min-w-0 flex-1">
               <Chips etichetta="Americana" opzioni={americane.map((v) => ({ valore: v.id, etichetta: `${v.sigla} ${v.nome}` }))} valore={americana?.id ?? ''} cambia={(id) => cambia({ americana: id })} />
@@ -265,7 +302,7 @@ export function NuovaStruttura({ doc, lavoro, stato, setStato, creaAmericana, mo
       )}
 
       {/* Misure */}
-      <p className="mb-1 ml-1 text-[12px] font-medium text-testo-tenue">Misure già pronte</p>
+      <p className="mb-1 ml-1 text-nota font-medium text-testo-tenue">Misure già pronte</p>
       <div className="mb-2 flex flex-wrap gap-1.5">
         {info.rapide.map(([l, p]) => {
           const attiva = Math.abs(stato.larghezza - l) < 1e-6 && (!info.rettangolo || Math.abs(stato.profondita - p) < 1e-6)
@@ -287,37 +324,57 @@ export function NuovaStruttura({ doc, lavoro, stato, setStato, creaAmericana, mo
         {info.rettangolo && <CampoNumero etichetta="Profondità" unita="m" valore={stato.profondita} min={1} max={100} cambia={(n) => cambia({ profondita: n })} />}
         <CampoNumero etichetta="Altezza" unita="m" valore={stato.quota} min={0.5} max={30} cambia={(n) => cambia({ quota: n })} />
       </div>
-      <p className="mb-3 ml-1 text-[12px] text-testo-tenue">Metri d’americana dritta per lato, giunti esclusi; altezza da terra del fondo dell’americana.</p>
+      <p className="mb-3 ml-1 text-nota text-testo-tenue">Metri d’americana dritta per lato, giunti esclusi; altezza da terra del fondo dell’americana.</p>
+
+      {/* Traversi */}
+      {stato.forma === 'ring-traverso' && (
+        <div className="mb-3 space-y-2">
+          <div>
+            <p className="mb-1 ml-1 text-nota font-medium text-testo-tenue">Traversi</p>
+            <Chips etichetta="Quanti traversi" opzioni={['1', '2', '3'].map((n) => ({ valore: n, etichetta: n === '1' ? '1 traverso' : `${n} traversi` }))} valore={String(stato.traversi)} cambia={(n) => cambia({ traversi: Number(n) })} />
+          </div>
+          <Chips
+            etichetta="Direzione dei traversi"
+            opzioni={[
+              { valore: 'lungo', etichetta: 'Paralleli al lato lungo' },
+              { valore: 'corto', etichetta: 'Paralleli al lato corto' },
+            ]}
+            valore={stato.inCorto ? 'corto' : 'lungo'}
+            cambia={(v) => cambia({ inCorto: v === 'corto' })}
+          />
+          <p className="ml-1 text-nota text-testo-tenue">Dove il traverso tocca il lato va un cubo a T (3 vie); il lato si divide in tratti uguali.</p>
+        </div>
+      )}
 
       {/* Sostegni */}
       {opzioniSostegno.length > 0 && (
         <div className="mb-3">
-          <p className="mb-1 ml-1 text-[12px] font-medium text-testo-tenue">{info.soloNodi ? 'Torri' : 'Sostegni'}</p>
+          <p className="mb-1 ml-1 text-nota font-medium text-testo-tenue">{info.soloNodi ? 'Torri' : 'Sostegni'}</p>
           <Chips etichetta="Sostegni" opzioni={opzioniSostegno} valore={sostegnoScelto} cambia={(v) => cambia({ sostegno: v })} />
           {tipoNuovo && (
-            <p className="mt-1 ml-1 text-[12px] text-testo-tenue">
+            <p className="mt-1 ml-1 text-nota text-testo-tenue">
               Si crea il tipo {tipoNuovo.sigla} «{tipoNuovo.nome}»
               {tipoNuovo.simbolo === 'torre' ? `: base ${tipoNuovo.base?.nome ?? 'da scegliere'}, sleeve ${tipoNuovo.sleeve?.nome ?? 'da scegliere'}` : tipoNuovo.articolo ? '' : ': articolo del magazzino da scegliere'}. Controllalo poi nella legenda.
             </p>
           )}
-          {!info.soloNodi && sostegno && americana && <p className="mt-1 ml-1 text-[12px] text-testo-tenue">Sugli angoli e lungo i lati, al massimo ogni {fmtM(americana.campata)} (campata indicativa del tipo {americana.sigla}).</p>}
+          {!info.soloNodi && sostegno && americana && <p className="mt-1 ml-1 text-nota text-testo-tenue">Sugli angoli e lungo i lati, al massimo ogni {fmtM(americana.campata)} (campata indicativa del tipo {americana.sigla}).</p>}
         </div>
       )}
 
       {/* Proposte */}
       {americana && !senzaPezzi && (
         <>
-          <p className="mb-1 ml-1 text-[12px] font-medium text-testo-tenue">{proposte.length > 1 ? 'Proposte' : 'Proposta'} · pezzi {fonte}</p>
+          <p className="mb-1 ml-1 text-nota font-medium text-testo-tenue">{proposte.length > 1 ? 'Proposte' : 'Proposta'} · pezzi {fonte}</p>
           {proposte.length === 0 ? (
             <p className="mb-3 rounded-xl bg-superficie-2 p-3 text-[14px] text-testo-tenue">Con i pezzi del tipo {americana.sigla} questa misura non si fa: prova un’altra misura.</p>
           ) : (
             <div role="radiogroup" aria-label="Proposte" className="mb-3 space-y-2">
               {proposte.map((p, i) => (
-                <SchedaProposta key={`${p.larghezza}x${p.profondita}`} p={p} voci={voci} forma={stato.forma} scelta={p === scelta} scegli={() => setStato({ ...stato, scelta: i })} />
+                <SchedaProposta key={`${p.larghezza}x${p.profondita}`} p={p} voci={voci} forma={stato.forma} scelta={p === scelta} scegli={() => setStato({ ...stato, scelta: i })} lavoro={lavoro} />
               ))}
             </div>
           )}
-          <p className="mb-3 text-[11px] text-testo-tenue">Campate e sostegni sono indicazioni prudenti, non un calcolo strutturale: per portate e campate valgono le tabelle del costruttore.</p>
+          <p className="mb-3 text-mini text-testo-tenue">Campate e sostegni sono indicazioni prudenti, non un calcolo strutturale: per portate e campate valgono le tabelle del costruttore.</p>
         </>
       )}
 

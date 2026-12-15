@@ -7,6 +7,7 @@ import { Chips } from '../../components/ui/Chips'
 import { Pulsante } from '../../components/ui/Pulsante'
 import { StatoVuoto } from '../../components/ui/StatoVuoto'
 import { formatData, formatEuro } from '../../lib/format'
+import { conMouse } from '../../lib/mouse'
 import { ESITI_MANUTENZIONE, STATI_MANUTENZIONE } from '../../lib/stati'
 import type { Manutenzione } from '../../types/database'
 import { useUrlFotoElenco } from '../inventario/foto'
@@ -107,7 +108,7 @@ export function DaRiparare() {
             vista === 'chiuse'
               ? `Qui compaiono le riparazioni chiuse negli ultimi ${GIORNI_CHIUSE} giorni.`
               : vista === 'aperte'
-                ? 'Per segnalare un guasto scansiona il pezzo, oppure apri la sua scheda e tocca «Segnala guasto».'
+                ? conMouse('Per segnalare un guasto scansiona il pezzo, oppure apri la sua scheda e tocca «Segnala guasto».')
                 : `Nessuna riparazione ${vista === 'interno' ? 'interna' : 'esterna'} aperta.`
           }
           azione={

@@ -333,7 +333,7 @@ export function Statistiche() {
           </p>
         </div>
 
-        <div className={`grid grid-cols-2 gap-3 transition-opacity ${statistiche.isFetching ? 'opacity-70' : ''}`}>
+        <div className={`grid grid-cols-2 gap-3 transition-opacity lg:grid-cols-3 ${statistiche.isFetching ? 'opacity-70' : ''}`}>
           <Numero etichetta="Fatturato" valore={euroTondi.format(conti.fatturato)} nota={mediaLavoro ? `${euroTondi.format(mediaLavoro)} a lavoro` : undefined} />
           <Numero etichetta="Lavori" valore={formatNumero(conti.lavori.length)} nota={`${formatNumero(conti.lavori.reduce((s, l) => s + l.righe.reduce((t, r) => t + r.quantita, 0), 0))} pezzi noleggiati`} />
           <Numero
@@ -393,7 +393,7 @@ export function Statistiche() {
           </div>
           <BarreClassifica voci={vociArticoli} />
           {usati.length > 12 && (
-            <button type="button" onClick={() => setTuttiArticoli((t) => !t)} className="mt-3 w-full text-center text-sm font-semibold text-primario">
+            <button type="button" onClick={() => setTuttiArticoli((t) => !t)} className="mt-3 min-h-10 w-full rounded-full text-center text-sm font-semibold text-primario">
               {tuttiArticoli ? 'Mostra solo i primi 12' : `Mostra tutti i ${usati.length}`}
             </button>
           )}

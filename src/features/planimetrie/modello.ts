@@ -22,9 +22,11 @@ export type Livello = 'ambiente' | 'allestimento'
  * Versione del documento: un'app più vecchia non deve salvare sopra una più
  * nuova (0013). 3 = strutture al posto delle americane (lati anche curvi,
  * torri e motori come sostegni); 4 = strutture dai modelli, con i pezzi
- * scelti salvati nei lati (un'app della 3 li perderebbe salvando).
+ * scelti salvati nei lati (un'app della 3 li perderebbe salvando); 5 = torri
+ * in americana fatte di pezzi come le americane (quelli scelti per le torri di
+ * una struttura) e torri che stanno in piedi da sole sulla pianta.
  */
-export const VERSIONE_DOCUMENTO = 4
+export const VERSIONE_DOCUMENTO = 5
 
 type Comune = { id: string; livello: Livello; etichetta: string; note: string }
 
@@ -95,7 +97,7 @@ export type Voce = {
   braccio: number
   /** americana: campata massima tra due sostegni (indicativa, non è un calcolo) */
   campata: number
-  /** torre: base, sleeve block (scorre sulla torre e regge l'americana) e top section */
+  /** torre: base (croce o peso), sleeve block (scorre sulla torre e regge l'americana) e top section */
   base: ArticoloRif | null
   sleeve: ArticoloRif | null
   top: ArticoloRif | null
@@ -104,7 +106,7 @@ export type Voce = {
   altezzaMax: number
   /** torre elevatrice e motore: portata in kg (0 = non indicata) */
   portata: number
-  /** motore: articoli in più per ogni punto */
+  /** motore: articoli in più per ogni punto; torre: per ogni torre (pesi, controventi…) */
   accessori: Accessorio[]
 }
 
@@ -138,6 +140,12 @@ export type Struttura = Comune & {
   nodi: Punto[]
   lati: Lato[]
   sostegni: Sostegno[]
+  /**
+   * torri in americana: pezzi scelti, dal basso (es. [3, 3]), per ogni tipo di
+   * torre (id → lunghezze). Valgono per tutte le torri di quel tipo finché
+   * arrivano all'altezza della struttura; senza, si compongono da sole.
+   */
+  torri?: Record<string, number[]>
   modello: ModelloStruttura | null
   /** non si sposta né si modifica finché non la si sblocca */
   bloccata: boolean
@@ -163,6 +171,11 @@ export type Apparecchio = Comune & {
   alto: number
   quota: number
   quantita: number
+  /**
+   * solo per una torre in americana che sta in piedi da sola: i suoi pezzi dal
+   * basso (es. [3, 3]); alto è la loro somma. [] = il tipo non ha ancora pezzi.
+   */
+  pezzi?: number[]
 }
 
 export type Elemento = Parete | Zona | Oggetto | Quota | Testo | Struttura | Apparecchio
@@ -744,6 +757,9 @@ export const campataPredefinita = (sezione: number) => (sezione >= 0.35 ? 8 : 6)
 /** Tipo «Torre» ricavato da un'americana della versione 2 (le sue torri erano i suoi pezzi più la base) */
 const TORRI_V2 = '-torri'
 
+/** Lunghezze di pezzi salvate: solo numeri sensati, altrimenti null */
+const lunghezze = (v: unknown): number[] | null => (Array.isArray(v) && v.length <= 200 && v.every((x) => typeof x === 'number' && x > 0 && x <= 50) ? (v as number[]) : null)
+
 function leggiStruttura(o: Record<string, unknown>, base: Comune): Struttura | null {
   const voce = str(o.voce)
   if (!voce) return null
@@ -757,7 +773,7 @@ function leggiStruttura(o: Record<string, unknown>, base: Comune): Struttura | n
     const ok = (i: number) => Number.isInteger(i) && i >= 0 && i < nodi.length
     if (!ok(a) || !ok(b) || a === b) return []
     // pezzi scelti dal modello (dalla versione 4): solo numeri sensati, altrimenti si ricompone
-    const pezzi = Array.isArray(l.pezzi) && l.pezzi.length <= 200 && l.pezzi.every((x) => typeof x === 'number' && x > 0 && x <= 50) ? (l.pezzi as number[]) : null
+    const pezzi = lunghezze(l.pezzi)
     return [{ a, b, curva: num(l.curva, 0), ...(pezzi && pezzi.length ? { pezzi } : {}) }]
   })
   if (!lati.length) return null
@@ -768,6 +784,14 @@ function leggiStruttura(o: Record<string, unknown>, base: Comune): Struttura | n
     if (!str(x.voce) || !Number.isInteger(lato) || lato < 0 || lato >= lati.length) return []
     return [{ id: str(x.id) || nuovoId(), voce: str(x.voce), numero: Math.max(0, Math.round(num(x.numero, 0))), lato, t: Math.min(1, Math.max(0, num(x.t, 0))) }]
   })
+  // pezzi scelti per le torri (dalla versione 5)
+  const torri: Record<string, number[]> = {}
+  if (o.torri && typeof o.torri === 'object' && !Array.isArray(o.torri)) {
+    for (const [id, v] of Object.entries(o.torri as Record<string, unknown>)) {
+      const p = lunghezze(v)
+      if (p?.length) torri[id] = p
+    }
+  }
   let modello: ModelloStruttura | null = null
   if (o.modello && typeof o.modello === 'object') {
     const m = o.modello as Record<string, unknown>
@@ -788,6 +812,7 @@ function leggiStruttura(o: Record<string, unknown>, base: Comune): Struttura | n
     nodi: nodi as Punto[],
     lati,
     sostegni,
+    ...(Object.keys(torri).length ? { torri } : {}),
     modello,
     bloccata: o.bloccata === true,
     nascosta: o.nascosta === true,
@@ -843,6 +868,7 @@ function leggiElemento(v: unknown): Elemento | null {
   }
   if (o.tipo === 'apparecchio') {
     if (!str(o.voce)) return null
+    const pezzi = lunghezze(o.pezzi)
     return {
       ...base,
       livello: 'allestimento',
@@ -857,6 +883,7 @@ function leggiElemento(v: unknown): Elemento | null {
       alto: positivo(o.alto, 0.5),
       quota: Math.max(0, num(o.quota, 0)),
       quantita: Math.min(999, Math.max(1, Math.round(num(o.quantita, 1)))),
+      ...(pezzi ? { pezzi } : {}),
     }
   }
   if (typeof o.tipo === 'string' && o.tipo in OGGETTI) {
@@ -924,6 +951,15 @@ export function leggiDocumento(v: unknown): Documento {
       manca(e.voce, 'struttura', 'americana')
       for (const x of e.sostegni) manca(x.voce, 'struttura', 'torre')
     }
+  }
+  // i pezzi li hanno solo le torri in piedi da sole
+  for (let i = 0; i < elementi.length; i++) {
+    const e = elementi[i]
+    if (e.tipo !== 'apparecchio') continue
+    const torre = voci.find((w) => w.id === e.voce)?.simbolo === 'torre'
+    if (torre === !!e.pezzi) continue
+    const { pezzi: _via, ...resto } = e
+    elementi[i] = torre ? { ...resto, pezzi: [] } : resto
   }
   // strutture senza nome (dalla versione 2): «Ring 1», «Americana 1»…; sostegni senza numero: il primo libero del tipo
   const nomi = new Set(elementi.flatMap((e) => (e.tipo === 'struttura' && e.nome ? [e.nome] : [])))

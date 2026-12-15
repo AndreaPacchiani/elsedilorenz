@@ -63,7 +63,7 @@ export function GraficoColonne({ dati, formatta, misura }: PropsColonne) {
 
       <div className="flex gap-2">
         {/* asse Y */}
-        <div className="relative h-44 w-10 shrink-0 text-right text-[11px] text-testo-tenue tabular-nums" aria-hidden>
+        <div className="relative h-44 w-10 shrink-0 text-right text-mini text-testo-tenue tabular-nums" aria-hidden>
           {tacche.map((t, i) => (
             <span key={i} className="absolute right-0 -translate-y-1/2" style={{ top: `${(i / (tacche.length - 1)) * 100}%` }}>
               {compatto.format(t)}
@@ -105,7 +105,7 @@ export function GraficoColonne({ dati, formatta, misura }: PropsColonne) {
             </div>
           </div>
           {/* asse X */}
-          <div className="mt-1.5 flex text-[11px] text-testo-tenue" aria-hidden>
+          <div className="mt-1.5 flex text-mini text-testo-tenue" aria-hidden>
             {dati.map((d, i) => (
               <span key={d.chiave} className="flex-1 text-center">
                 {i % passoEtichette === 0 ? d.breve : ''}
