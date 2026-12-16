@@ -51,6 +51,7 @@ import {
 } from './aggancio'
 import { arredo, misuraArredo, pezziArredo, testoPezzi } from './arredi'
 import { MisureVive } from './MisureVive'
+import { VistaLato } from './VistaLato'
 import { accosta, accostaPunto, apertureDi, assi, bordi, lato as latoDi, puntiForma, quantiLati, raddrizza, raddrizzaNelDisegno, spostaParete, trasformaParete, type Cambiata } from './stanze'
 import { bloccato, conSeguito, nelRiquadro, passoGruppo, riassunto, riquadroGruppo, sceglibili, spostaGruppo, togliGruppo } from './gruppo'
 import { PannelloAllestimento, type VistaPannello } from './PannelloAllestimento'
@@ -70,8 +71,10 @@ import {
   cambiaTipo,
   centroStruttura,
   dettaglioStruttura,
+  ePiatta,
   famigliaDi,
   giunti,
+  latiStruttura,
   nascosti,
   posaStruttura,
   puntoSuStruttura,
@@ -112,7 +115,6 @@ import {
   nuovoTesto,
   puntiElemento,
   proiezioneSegmento,
-  puntiLato,
   riquadro,
   riquadroDocumento,
   angoliOggetto,
@@ -399,7 +401,9 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
   const [pagina, setPagina] = useState<VistaPannello | null>(null)
   /** catalogo degli oggetti aperto */
   const [catalogo, setCatalogo] = useState(false)
-  const [vista3d, setVista3d] = useState(false)
+  /** si guarda dall'alto, una struttura di lato, o in 3D */
+  const [veduta, setVeduta] = useState<'pianta' | 'lato' | '3d'>('pianta')
+  const inPianta = veduta === 'pianta'
   const [mostraAllestimento, setMostraAllestimento] = useState(true)
   const [opzStruttura, setOpzStruttura] = useState<OpzioniStruttura>({ quota: 5, sostegno: null })
 
@@ -445,8 +449,8 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
     setInsieme(null)
     setRiquadroScelta(null)
     setCatalogo(false)
-    // nella vista 3D si usano solo scelta, traverso e sostegni: per disegnare si torna alla pianta
-    if (s.tipo !== 'seleziona' && s.tipo !== 'traverso' && s.tipo !== 'sostegno') setVista3d(false)
+    // nella vista 3D si usano solo scelta, traverso e sostegni, di lato solo la scelta: per disegnare si torna alla pianta
+    if (s.tipo !== 'seleziona') setVeduta((x) => (x === '3d' && (s.tipo === 'traverso' || s.tipo === 'sostegno') ? x : 'pianta'))
     if (s.tipo !== 'seleziona') {
       setSelezione(null)
       setVertice(null)
@@ -505,7 +509,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
     setStrumento({ tipo: 'seleziona' })
     setSelezione(null)
     setVertice(null)
-    setVista3d(false)
+    setVeduta('pianta')
     setInsieme({ ids: new Set([...(el && prima && !bloccato(el) ? [prima] : []), ...altri]), anche: false })
   }
   const scegliTutto = () => setInsieme((g) => ({ ids: new Set(prendibili(g?.anche).map((e) => e.id)), anche: g?.anche ?? false }))
@@ -912,7 +916,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
         // resta lo stesso strumento: si mettono più apparecchi uno dopo l'altro
         const st = appendibile(voceAttiva) ? strutturaVicina(docVisibile, q, v.k) : null
         let a = nuovoApparecchio(voceAttiva, q, prossimoNumero(doc, voceAttiva.id), 0)
-        a = { ...a, quota: st ? quotaAppeso(st.struttura, a) : quotaIniziale(doc, voceAttiva, q) }
+        a = { ...a, quota: st ? quotaAppeso(st.struttura, a, trovaVoce(doc, st.struttura.voce), st) : quotaIniziale(doc, voceAttiva, q) }
         applica({ ...doc, elementi: [...doc.elementi, a] })
         return
       }
@@ -1330,6 +1334,11 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
         setLato(g.maniglia.i === lato ? null : g.maniglia.i)
         return
       }
+      // il «+» di una struttura, toccato e basta, sceglie il suo lato
+      if (g.maniglia?.tipo === 'medio' && el?.tipo === 'struttura') {
+        setLato(g.maniglia.i === lato ? null : g.maniglia.i)
+        return
+      }
       // (al centro della stanza può esserci qualcosa da scegliere)
       if (g.maniglia && (g.maniglia.tipo !== 'centro' || !g.bersaglio)) return
       // un tocco su un muro della stanza già scelta sceglie quel muro
@@ -1370,8 +1379,8 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
       if (t.closest('[role="dialog"]') || document.querySelector('[role="dialog"]')) return
       const modale = !!(t.closest('[data-modale]') || document.querySelector('[data-modale]'))
       // nel 3D, a mani libere, Esc torna alla pianta
-      if (e.key === 'Escape' && vista3d && strumento.tipo === 'seleziona' && !selezione) {
-        setVista3d(false)
+      if (e.key === 'Escape' && !inPianta && strumento.tipo === 'seleziona' && !selezione) {
+        setVeduta('pianta')
         return
       }
       if (!modificabile) {
@@ -1392,11 +1401,11 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
         else if (strumento.tipo !== 'seleziona') setStrumento({ tipo: 'seleziona' })
         else if (insieme) setInsieme(null)
         else setSelezione(null)
-      } else if (ctrl && e.key.toLowerCase() === 'a' && !modale && !vista3d) {
+      } else if (ctrl && e.key.toLowerCase() === 'a' && !modale && inPianta) {
         e.preventDefault()
         if (!insieme) scegliInsieme()
         scegliTutto()
-      } else if (e.key.toLowerCase() === 'r' && !ctrl && !e.altKey && !modale && !vista3d) {
+      } else if (e.key.toLowerCase() === 'r' && !ctrl && !e.altKey && !modale && inPianta) {
         gira()
       } else if (e.key === 'Enter' && bozza.length && !modale) {
         concludi(false)
@@ -1412,7 +1421,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
     window.addEventListener('keydown', tasto)
     return () => window.removeEventListener('keydown', tasto)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modificabile, storia, bozza, strumento, selezione, insieme, scelti, livello, elimina, concludi, setStrumento, vista3d])
+  }, [modificabile, storia, bozza, strumento, selezione, insieme, scelti, livello, elimina, concludi, setStrumento, inPianta])
 
   // ----- calibrazione -----
   function applicaCalibrazione(reale: number, soloImmagine: boolean) {
@@ -1443,11 +1452,13 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
     return cursore ? [...primi, cursore.p] : primi
   }, [bozza, cursore, partenza, strumento.tipo])
   /** quello che nasce lasciando qui */
-  const nascente = modificabile && cursore && !vista3d ? cosaNasce(partenza ?? (strumento.tipo === 'stanza' ? (bozza[0] ?? null) : null), cursore.p) : null
+  const nascente = modificabile && cursore && inPianta ? cosaNasce(partenza ?? (strumento.tipo === 'stanza' ? (bozza[0] ?? null) : null), cursore.p) : null
 
   const S = aSchermo
+  /** le strutture che si possono guardare di lato */
+  const diLato = docVisibile.elementi.filter((e): e is Struttura => e.tipo === 'struttura' && e.lati.length > 0)
   /** elemento scelto: le sue misure stanno sul disegno e si toccano per scriverle */
-  const misureVive = modificabile && strumento.tipo === 'seleziona' && !vista3d && !!el && !!vista
+  const misureVive = modificabile && strumento.tipo === 'seleziona' && inPianta && !!el && !!vista
   const strumentoDisegno = modificabile && strumento.tipo !== 'seleziona'
 
   // misura del segmento in disegno, sopra il dito
@@ -1478,6 +1489,24 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
 
   const stato = salvataggio.stato
 
+  const apri3d = (si: boolean) => {
+    if (si && strumento.tipo !== 'seleziona' && strumento.tipo !== 'traverso' && strumento.tipo !== 'sostegno') scegliStrumento({ tipo: 'seleziona' })
+    if (si) setInsieme(null)
+    setVeduta(si ? '3d' : 'pianta')
+  }
+  /** Una struttura vista di lato: quella scelta, o la prima che ha altezze diverse */
+  const apriDiLato = () => {
+    if (strumento.tipo !== 'seleziona') scegliStrumento({ tipo: 'seleziona' })
+    setInsieme(null)
+    const s = el?.tipo === 'struttura' ? el : (diLato.find((x) => !ePiatta(x)) ?? diLato[0])
+    if (s && s.id !== selezione) {
+      setSelezione(s.id)
+      setVertice(null)
+    }
+    if (s) setLivelloGrezzo('allestimento')
+    setVeduta('lato')
+  }
+
   /** Pannello dell'elemento scelto: sotto la pianta, o dentro la vista 3D */
   const proprieta =
     el && strumento.tipo === 'seleziona' ? (
@@ -1507,6 +1536,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
           traverso: () => el.tipo === 'struttura' && setStrumento({ tipo: 'traverso', struttura: el.id, primo: null }),
           apriTipi: () => apriPannello({ tipo: 'tipi', famiglia: 'struttura' }),
           cambiaTipo: () => el.tipo === 'struttura' && apriPannello({ tipo: 'tipi', famiglia: 'struttura', attuale: el.voce }),
+          vistaLato: veduta === 'lato' ? null : apriDiLato,
         }}
         modificaVoce={(id) => apriPannello({ tipo: 'voce', id })}
         cambiaTipo={(a) => {
@@ -1587,17 +1617,14 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
           </button>
           <Segmenti
             etichetta="Vista"
-            className="ml-1 shrink-0"
+            className="ml-1 shrink-0 max-lg:[&>button]:px-2.5"
             opzioni={[
               { valore: 'pianta', etichetta: 'Pianta' },
+              { valore: 'lato', etichetta: 'Lato' },
               { valore: '3d', etichetta: '3D' },
             ]}
-            valore={vista3d ? '3d' : 'pianta'}
-            cambia={(v) => {
-              if (v === '3d' && strumento.tipo !== 'seleziona' && strumento.tipo !== 'traverso' && strumento.tipo !== 'sostegno') scegliStrumento({ tipo: 'seleziona' })
-              if (v === '3d') setInsieme(null)
-              setVista3d(v === '3d')
-            }}
+            valore={veduta}
+            cambia={(x) => (x === 'lato' ? apriDiLato() : apri3d(x === '3d'))}
           />
         </div>
       </header>
@@ -1758,7 +1785,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
         )}
 
         {/* Avvisi sopra il foglio, al centro della parte che si vede */}
-        <div className="pointer-events-none absolute top-2 left-0 flex flex-col items-center gap-1.5 px-3" style={{ right: coperto.destra }} hidden={vista3d}>
+        <div className="pointer-events-none absolute top-2 left-0 flex flex-col items-center gap-1.5 px-3" style={{ right: coperto.destra }} hidden={!inPianta}>
           {/* Livello: ambiente o allestimento */}
           <div className="pointer-events-auto rounded-full bg-superficie shadow-[0_8px_24px_-8px_var(--c-ombra)] ring-1 ring-bordo">
             <Segmenti
@@ -1794,7 +1821,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
 
 
         {/* Ingrandire senza rotella: pulsanti grandi, in basso a sinistra */}
-        {!vista3d && (
+        {inPianta && (
           <div className="absolute bottom-3 left-3 hidden items-center gap-1 rounded-full bg-superficie p-1 text-testo shadow-[0_8px_24px_-8px_var(--c-ombra)] ring-1 ring-bordo lg:flex">
             {[
               { f: 1 / 1.35, nome: 'Rimpicciolisci', icona: <Minus className="size-5" /> },
@@ -1810,7 +1837,27 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
           </div>
         )}
 
-        {vista3d && (
+        {veduta === 'lato' && (
+          <VistaLato
+            doc={doc}
+            s={el?.tipo === 'struttura' && el.lati.length ? el : null}
+            strutture={diLato}
+            scegli={(id) => {
+              setSelezione(id)
+              setVertice(null)
+            }}
+            modificabile={modificabile}
+            vertice={vertice}
+            lato={lato}
+            setVertice={setVertice}
+            setLato={setLato}
+            anteprima={anteprima}
+            applica={applica}
+            coperto={coperto}
+          />
+        )}
+
+        {veduta === '3d' && (
           <Suspense
             fallback={
               <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#151922] text-white">
@@ -1821,7 +1868,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
             <Vista3d
               doc={docVisibile}
               nome={nome}
-              chiudi={() => setVista3d(false)}
+              chiudi={() => setVeduta('pianta')}
               modificabile={modificabile}
               selezione={selezione}
               seleziona={(id) => {
@@ -1861,7 +1908,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
       </div>
 
       {/* Pannelli in basso */}
-      {modificabile && strumento.tipo !== 'seleziona' && !vista3d && (
+      {modificabile && strumento.tipo !== 'seleziona' && inPianta && (
         <BarraDisegno
           key={strumento.tipo === 'struttura' || strumento.tipo === 'sostegno' || strumento.tipo === 'apparecchio' ? `${strumento.tipo}-${strumento.voce}` : strumento.tipo}
           ruotaModello={() => strumento.tipo === 'modello' && setStrumentoGrezzo({ tipo: 'modello', struttura: ruotaStruttura(strumento.struttura, 90, strumento.struttura.modello?.centro ?? { x: 0, y: 0 }) })}
@@ -1906,7 +1953,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
           cambiaTipo={() => voceAttiva && apriPannello({ tipo: 'tipi', famiglia: voceAttiva.famiglia })}
         />
       )}
-      {insieme && modificabile && !vista3d && (
+      {insieme && modificabile && inPianta && (
         <BarraInsieme
           quanti={scelti.length}
           testo={riassunto(scelti, doc)}
@@ -2112,8 +2159,9 @@ function Illuminata({ s, S }: { s: Elemento | undefined; S: (p: Punto) => Punto 
   if (s?.tipo !== 'struttura') return null
   return (
     <g pointerEvents="none" strokeLinecap="round" strokeLinejoin="round" fill="none">
-      {s.lati.map((l, i) => {
-        const pts = puntiLato(s.nodi[l.a], s.nodi[l.b], l.curva)
+      {latiStruttura(s).map((l, i) => {
+        const pts = l
+          .punti()
           .map(S)
           .map((p) => `${p.x},${p.y}`)
           .join(' ')
@@ -2159,11 +2207,8 @@ function Giunzioni({ s, voci, S, k }: { s: Struttura; voci: Voce[]; S: (p: Punto
       {postiTorre(pezzi, voci).map((x, i) => {
         if (x.nodo) return null
         const p = S(x.p)
-        const l = s.lati[x.lato]
-        const a = S(s.nodi[l.a])
-        const b = S(s.nodi[l.b])
-        const d = distanza(a, b) || 1
-        const n = { x: (-(b.y - a.y) / d) * 8, y: ((b.x - a.x) / d) * 8 }
+        const g = (latiStruttura(pezzi)[x.lato].direzione(x.t) * Math.PI) / 180
+        const n = { x: -Math.sin(g) * 8, y: Math.cos(g) * 8 }
         return <line key={i} x1={p.x - n.x} y1={p.y - n.y} x2={p.x + n.x} y2={p.y + n.y} stroke={BLU} strokeWidth={2.5} strokeLinecap="round" />
       })}
     </g>
@@ -2179,12 +2224,13 @@ function Selezione({ el, S, k, vertice, lato, modificabile }: { el: Elemento; S:
   } else if (el.tipo === 'quota') {
     contorno = <line {...linea(S(el.a), S(el.b))} stroke={BLU} strokeWidth={2} />
   } else if (el.tipo === 'struttura') {
-    const r = riquadro(el.lati.flatMap((l) => puntiLato(el.nodi[l.a], el.nodi[l.b], l.curva)))
+    const lati = latiStruttura(el).map((l) => l.punti())
+    const r = riquadro(lati.flat())
     const rot = cerchi.find((m) => m.tipo === 'rotazione')
     contorno = (
       <>
-        {el.lati.map((l, i) => (
-          <polyline key={i} points={puntiLato(el.nodi[l.a], el.nodi[l.b], l.curva).map((p) => `${S(p).x},${S(p).y}`).join(' ')} fill="none" stroke={BLU} strokeWidth={2} strokeDasharray={el.nascosta ? '6 4' : undefined} />
+        {lati.map((l, i) => (
+          <polyline key={i} points={l.map((p) => `${S(p).x},${S(p).y}`).join(' ')} fill="none" stroke={BLU} strokeWidth={2} strokeDasharray={el.nascosta ? '6 4' : undefined} />
         ))}
         {r && rot && <line {...linea(S({ x: (r.minX + r.maxX) / 2, y: r.minY }), S(rot.p))} stroke={BLU} strokeWidth={1.5} />}
       </>

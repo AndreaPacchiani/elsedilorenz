@@ -28,6 +28,7 @@ import {
   radiceNome,
   rinumera,
   sezioneDaNome,
+  testoAltezze,
   testoMisure,
   testoTorre,
   torreSola,
@@ -506,7 +507,7 @@ function ElencoStrutture({
                       {d.avvisi.length > 0 && <TriangleAlert className="size-4 shrink-0 text-fuori" aria-label="Da verificare" />}
                     </span>
                     <span className="block truncate text-nota text-testo-tenue tabular-nums">
-                      {testoMisure(d)} · ↑ {formatta(s.quota)} m · {sost || 'senza sostegni'}
+                      {testoMisure(d)} · {testoAltezze(d.altezze)} · {sost || 'senza sostegni'}
                       {appesi ? ` · ${appesi} ${appesi === 1 ? 'appeso' : 'appesi'}` : ''}
                     </span>
                   </span>

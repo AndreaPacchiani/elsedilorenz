@@ -3,24 +3,27 @@ import {
   appesiA,
   centroStruttura,
   componiLimitato,
+  ePiatta,
   eForma,
   eRing,
   eliminaVoce,
   giunti,
   ingombri,
   latiStruttura,
+  misureStruttura,
   nodoSostegno,
   pezziPer,
   puntoSostegno,
   sostegniConsigliati,
-  spostaNodo,
   spostaStruttura,
   trasforma,
   type GiuntoNodo,
   type MappaLati,
 } from './allestimento'
 import { cuboDi, largoCubo, serieDi } from './americane/catalogo'
-import { applicaScala, distanza, proiezioneLato, type Documento, type Elemento, type Lato, type Nodo, type Punto, type Sostegno, type Struttura, type Voce } from './modello'
+import { conBase, profilo } from './americane/quote'
+import { accordaSezioni } from './americane/sezioni'
+import { applicaScala, distanza, type Documento, type Elemento, type Lato, type Nodo, type Punto, type Sostegno, type Struttura, type Voce } from './modello'
 
 /**
  * Come si monta davvero una struttura. Le regole sono quelle del magazzino:
@@ -59,13 +62,28 @@ const poi =
 const somma = (p: number[]) => Math.round(p.reduce((t, x) => t + x, 0) * 1000) / 1000
 const trova = (voci: Voce[], id: string) => voci.find((v) => v.id === id) ?? null
 const fmt = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 2 })
-const meno = (a: Punto, b: Punto): Punto => ({ x: a.x - b.x, y: a.y - b.y })
-const opposto = (a: Punto): Punto => ({ x: -a.x, y: -a.y })
-const scalare = (a: Punto, b: Punto) => a.x * b.x + a.y * b.y
-const croce = (a: Punto, b: Punto) => a.x * b.y - a.y * b.x
-const versore = (a: Punto): Punto => {
-  const l = Math.hypot(a.x, a.y) || 1
-  return { x: a.x / l, y: a.y / l }
+/** Punto o direzione nello spazio, come in pianta più l'altezza (senza z = in piano) */
+type Passa = Punto & { z?: number }
+const zeta = (a: Passa) => a.z ?? 0
+const meno = (a: Passa, b: Passa) => ({ x: a.x - b.x, y: a.y - b.y, z: zeta(a) - zeta(b) })
+const opposto = (a: Passa) => ({ x: -a.x, y: -a.y, z: -zeta(a) })
+const scalare = (a: Passa, b: Passa) => a.x * b.x + a.y * b.y + zeta(a) * zeta(b)
+const croce = (a: Passa, b: Passa) => ({ x: a.y * zeta(b) - zeta(a) * b.y, y: zeta(a) * b.x - a.x * zeta(b), z: a.x * b.y - a.y * b.x })
+/** Quanto due direzioni sono storte tra loro (0 = parallele, 1 = a squadra) */
+const storto = (a: Passa, b: Passa) => {
+  const c = croce(a, b)
+  return Math.hypot(c.x, c.y, c.z)
+}
+const versore = (a: Passa) => {
+  const l = Math.hypot(a.x, a.y, zeta(a)) || 1
+  return { x: a.x / l, y: a.y / l, z: zeta(a) / l }
+}
+/** Metri in linea d'aria tra due punti */
+const lontani = (a: Passa, b: Passa) => Math.hypot(a.x - b.x, a.y - b.y, zeta(a) - zeta(b))
+/** Il nodo n portato in p (giunto e altro restano) */
+const messoIn = (n: Nodo, p: Passa): Nodo => {
+  const { z: _, ...resto } = n
+  return { ...resto, x: p.x, y: p.y, ...(zeta(p) ? { z: p.z } : {}) }
 }
 type Grafo = Pick<Struttura, 'nodi' | 'lati'>
 const direzione = (s: Grafo, i: number) => versore(meno(s.nodi[s.lati[i].b], s.nodi[s.lati[i].a]))
@@ -136,17 +154,35 @@ const conMappa = (s: Struttura, sostegni: Sostegno[], mappa: MappaLati): Struttu
 })
 
 /** Direzione del lato dritto più lungo */
-function assePrincipale(s: Grafo): Punto {
-  let best = { x: 1, y: 0 }
+function assePrincipale(s: Grafo): Passa {
+  let best: Passa = { x: 1, y: 0 }
   let lMax = 0
   s.lati.forEach((l, i) => {
-    const d = distanza(s.nodi[l.a], s.nodi[l.b])
+    const d = lontani(s.nodi[l.a], s.nodi[l.b])
     if (l.curva === 0 && d > lMax + 1e-6) {
       lMax = d
       best = direzione(s, i)
     }
   })
   return best
+}
+
+/** Le tre direzioni a squadra della struttura: il lato più lungo, quello che gli sta di traverso e la terza */
+function terna(s: Grafo): [Passa, Passa, Passa] {
+  const u = assePrincipale(s)
+  let v: Passa = { x: -u.y, y: u.x }
+  if (!ePiatta(s)) {
+    let lMax = 0
+    s.lati.forEach((l, i) => {
+      const d = direzione(s, i)
+      const L = lontani(s.nodi[l.a], s.nodi[l.b])
+      if (l.curva !== 0 || Math.abs(scalare(d, u)) > 0.02 || L <= lMax + 1e-6) return
+      lMax = L
+      v = d
+    })
+    if (!lMax) v = versore(Math.hypot(u.x, u.y) > 0.02 ? { x: -u.y, y: u.x } : { x: 1, y: 0 })
+  }
+  return [u, v, croce(u, v)]
 }
 
 /**
@@ -157,8 +193,8 @@ function assePrincipale(s: Grafo): Punto {
 function posiziona(s: Struttura, voci: Voce[], ancora: number, squadra = false): { struttura: Struttura; chiude: boolean } {
   const asse = assePrincipale(s)
   const verso = s.lati.map((l, i) => {
-    let u = direzione(s, i)
-    if (squadra && l.curva === 0) for (const d of [asse, { x: -asse.y, y: asse.x }]) if (Math.abs(croce(u, d)) < 0.052) u = scalare(u, d) > 0 ? d : opposto(d)
+    let u: Passa = direzione(s, i)
+    if (squadra && l.curva === 0 && !zeta(u)) for (const d of [asse, { x: -asse.y, y: asse.x }]) if (storto(u, d) < 0.052) u = scalare(u, d) > 0 ? d : opposto(d)
     return u
   })
   // il giunto si sceglie con i lati già raddrizzati
@@ -167,7 +203,7 @@ function posiziona(s: Struttura, voci: Voce[], ancora: number, squadra = false):
     if (l.curva !== 0 || !l.pezzi) return meno(s.nodi[l.b], s.nodi[l.a])
     const u = verso[i]
     const L = ing.a[i] + somma(l.pezzi) + ing.b[i]
-    return { x: u.x * L, y: u.y * L }
+    return { x: u.x * L, y: u.y * L, z: zeta(u) * L }
   })
   const nodi: (Nodo | null)[] = s.nodi.map(() => null)
   nodi[ancora] = s.nodi[ancora]
@@ -176,15 +212,20 @@ function posiziona(s: Struttura, voci: Voce[], ancora: number, squadra = false):
     s.lati.forEach((l, i) => {
       const a = nodi[l.a]
       const b = nodi[l.b]
-      if (a && !b) nodi[l.b] = { ...s.nodi[l.b], x: a.x + vett[i].x, y: a.y + vett[i].y }
-      else if (b && !a) nodi[l.a] = { ...s.nodi[l.a], x: b.x - vett[i].x, y: b.y - vett[i].y }
+      if (a && !b) nodi[l.b] = messoIn(s.nodi[l.b], { x: a.x + vett[i].x, y: a.y + vett[i].y, z: zeta(a) + vett[i].z })
+      else if (b && !a) nodi[l.a] = messoIn(s.nodi[l.a], { x: b.x - vett[i].x, y: b.y - vett[i].y, z: zeta(b) - vett[i].z })
       else return
       cambiato = true
     })
   }
   const pieni = nodi.map((p, i) => p ?? s.nodi[i])
-  const chiude = s.lati.every((l, i) => distanza(pieni[l.b], { x: pieni[l.a].x + vett[i].x, y: pieni[l.a].y + vett[i].y }) < 0.006)
-  return { struttura: chiude ? { ...s, nodi: pieni } : s, chiude }
+  const chiude = s.lati.every((l, i) => lontani(pieni[l.b], { x: pieni[l.a].x + vett[i].x, y: pieni[l.a].y + vett[i].y, z: zeta(pieni[l.a]) + vett[i].z }) < 0.006)
+  if (!chiude) return { struttura: s, chiude }
+  if (ePiatta(s)) return { struttura: { ...s, nodi: pieni }, chiude }
+  const voce = trova(voci, s.voce)
+  const messa = conBase({ ...s, nodi: pieni }, voce, profilo(s, voce).base)
+  // se poggiava a terra ci resta, anche se i montanti cambiano misura
+  return { struttura: s.quota < 0.005 ? { ...messa, quota: 0 } : messa, chiude }
 }
 
 /** Nodi alla distanza giusta, sostegni e appesi sul loro pezzo. «sostegni» = quelli da portare (se diversi da prima) */
@@ -246,12 +287,13 @@ function unisci(s: Struttura, voci: Voce[], via: number[]): { struttura: Struttu
   return { struttura: st, mappa }
 }
 
-/** Punto della pianta a x metri d'americana sul lato i */
-function puntoA(s: Struttura, ing: { a: number[] }, i: number, x: number): Punto {
+/** Punto a x metri d'americana sul lato i */
+function puntoA(s: Struttura, ing: { a: number[] }, i: number, x: number): Nodo {
   const a = s.nodi[s.lati[i].a]
   const d = direzione(s, i)
   const k = ing.a[i] + x
-  return { x: a.x + d.x * k, y: a.y + d.y * k }
+  const z = zeta(a) + d.z * k
+  return { x: a.x + d.x * k, y: a.y + d.y * k, ...(z ? { z } : {}) }
 }
 
 /** Gruppi di nodi collegati (union-find) */
@@ -266,11 +308,11 @@ function gruppi(n: number) {
  * quelli paralleli che passano di fronte al punto scelto. «ok» falso = la
  * struttura è tenuta insieme da lati storti e lì non può allungarsi.
  */
-function taglio(s: Struttura, i: number, punto: Punto): { legati: number[]; ok: boolean } {
+function taglio(s: Struttura, i: number, punto: Passa): { legati: number[]; ok: boolean } {
   const dir = direzione(s, i)
   const c = scalare(punto, dir)
   const dopo = s.nodi.map((p) => scalare(p, dir) > c + 1e-6)
-  const candidati = s.lati.flatMap((l, j) => (j !== i && l.curva === 0 && l.pezzi && Math.abs(croce(direzione(s, j), dir)) < 0.02 && dopo[l.a] !== dopo[l.b] ? [j] : []))
+  const candidati = s.lati.flatMap((l, j) => (j !== i && l.curva === 0 && l.pezzi && storto(direzione(s, j), dir) < 0.02 && dopo[l.a] !== dopo[l.b] ? [j] : []))
   const g = gruppi(s.nodi.length)
   s.lati.forEach((l, j) => {
     if (j !== i && !candidati.includes(j)) g.unisci(l.a, l.b)
@@ -360,7 +402,7 @@ function chiudiConCubi(s: Struttura, voci: Voce[]): Struttura | null {
   // senza un cubo in catalogo non c'è niente da mettere in mezzo a un lato
   if (voce && !cuboDi(serieDi(voce))) return null
   const cubo = voce ? largoCubo(voce) : 0.29
-  if (cubo < 0.01 || !eRing(s) || s.lati.some((l) => l.curva !== 0 || !l.pezzi) || s.sostegni.some((x) => nodoSostegno(s, x) === null)) return null
+  if (cubo < 0.01 || !eRing(s) || s.lati.some((l) => l.curva !== 0 || !l.pezzi) || s.sostegni.some((x) => nodoSostegno(s, x) === null) || !ePiatta(s)) return null
   const asse = assePrincipale(s)
   let st: Struttura = { ...s, modello: null }
   for (const u of [asse, { x: -asse.y, y: asse.x }]) {
@@ -454,7 +496,7 @@ export function monta(s: Struttura, voci: Voce[], opz: { ancora?: number; vociPr
   // rettangolo disegnato a occhio: i lati di fronte si fanno uguali
   if (opz.disegnata && lati.length === 4 && st.nodi.length === 4 && lati.every((l) => l.curva === 0)) {
     const d = lati.map((_, i) => direzione(st, i))
-    if (Math.abs(croce(d[0], d[2])) < 0.06 && Math.abs(croce(d[1], d[3])) < 0.06 && Math.abs(scalare(d[0], d[1])) < 0.06) {
+    if (storto(d[0], d[2]) < 0.06 && storto(d[1], d[3]) < 0.06 && Math.abs(scalare(d[0], d[1])) < 0.06) {
       lati[2] = { ...lati[2], pezzi: [...lati[0].pezzi!].reverse() }
       lati[3] = { ...lati[3], pezzi: [...lati[1].pezzi!].reverse() }
     }
@@ -492,6 +534,7 @@ function torreSulLato(s: Struttura, voci: Voce[], x: Sostegno): ConTorre | Error
     const r = finisci(s, voci, s, voci, fermi, l.a, { sostegni: [...s.sostegni, x] })
     return { ...r, cubi: Math.max(0, contati(r.struttura) - contati(s)) }
   }
+  if (Math.abs(direzione(s, x.lato).z) > 0.0175) return { errore: 'Qui l’americana è in pendenza: la torre va sotto un punto, dove c’è un giunto' }
   const g = giunzioniDi(l.pezzi)
   if (!g.length) return { errore: `Qui c’è un pezzo unico da ${fmt.format(l.pezzi[0] ?? 0)} m: la torre va tra due pezzi o su un angolo. Puoi cambiare i pezzi del lato.` }
   const k = piuVicina(g, x.t * latiStruttura(s)[x.lato].lunghezza - ingombri(s, voci).a[x.lato])
@@ -663,44 +706,65 @@ export function lungoLato(s: Struttura, voci: Voce[], lato: number, L: number): 
   return conPezzi(s, voci, lato, pezziVicini(L, lunghezzeDritte(trova(voci, s.voce))), somma(p) / 2)
 }
 
-/** Tutti i lati sono dritti e a squadra tra loro? */
-export function aSquadra(s: Grafo): boolean {
-  const u = assePrincipale(s)
-  return s.lati.every((l, i) => l.curva === 0 && Math.min(Math.abs(croce(direzione(s, i), u)), Math.abs(scalare(direzione(s, i), u))) < 0.02)
+/** Tutti i lati sono dritti e a squadra tra loro? (archi: conta la loro corda) */
+export function aSquadra(s: Grafo, archi = false): boolean {
+  const assi = terna(s)
+  return s.lati.every((l, i) => (archi || l.curva === 0) && assi.some((u) => storto(direzione(s, i), u) < 0.02))
 }
+
+/** Portali e archi con i montanti: alzando un angolo sale tutta la traversa, tirandolo di lato il montante lo segue */
+export const conMontanti = (s: Struttura) => !ePiatta(s) && s.lati.some((_, i) => Math.abs(zeta(direzione(s, i))) > 0.9998) && aSquadra(s, true)
 
 /**
  * Trascina il nodo i verso p. Un anello a squadra resta a squadra (si allarga e
  * si stringe come un rettangolo); le misure scattano su quelle che si fanno con
- * i pezzi. «libero» = si sposta solo il nodo.
+ * i pezzi. «libero» = si sposta solo il nodo. Dall'alto i capi di un montante sono
+ * un punto solo: si spostano insieme, così resta dritto.
  */
 export function trascinaNodo(s: Struttura, voci: Voce[], i: number, p: Punto, libero = false): Montata {
-  let st = spostaNodo(s, i, p)
-  if (!libero && eRing(s) && aSquadra(s)) {
-    const u = assePrincipale(s)
-    const v = { x: -u.y, y: u.x }
-    const d = meno(p, s.nodi[i])
-    // chi è legato al nodo da lati lungo un asse si sposta con lui di traverso
-    const legati = (asse: Punto) => {
+  const q = s.nodi[i]
+  const insieme = ePiatta(s) ? [] : s.nodi.flatMap((x, n) => (n !== i && distanza(x, q) < 0.01 ? [n] : []))
+  return muoviNodi(s, voci, [i, ...insieme], meno({ ...p, z: q.z }, q), libero)
+}
+
+/**
+ * Sposta insieme i nodi «quali» di d (nella vista di lato due nodi uno dietro
+ * l'altro si vedono come uno solo, e si muovono insieme). Vale quello che è
+ * scritto per «trascinaNodo».
+ */
+export function muoviNodi(s: Struttura, voci: Voce[], quali: readonly number[], d: Passa, libero = false): Montata {
+  const mosso = (n: Nodo, v: Passa) => (zeta(v) ? { ...n, x: n.x + v.x, y: n.y + v.y, z: zeta(n) + zeta(v) } : { ...n, x: n.x + v.x, y: n.y + v.y })
+  const voce = trova(voci, s.voce)
+  const inAlto = zeta(d) !== 0 || !ePiatta(s)
+  const aPosto = (x: Struttura) => (inAlto ? accordaSezioni(conBase(x, voce, profilo(s, voce).base)) : x)
+  let st: Struttura = { ...s, nodi: s.nodi.map((q, n) => (quali.includes(n) ? mosso(q, d) : q)), modello: null }
+  if (!libero && ((eRing(s) && aSquadra(s)) || conMontanti(s))) {
+    const assi = terna(s)
+    // chi è legato al nodo da lati di traverso a una direzione si sposta con lui lungo quella
+    // (un anello in piano invece, alzato da una parte, si inclina)
+    const passi = assi.map((u) => {
       const g = gruppi(s.nodi.length)
-      s.lati.forEach((l, j) => {
-        if (Math.abs(croce(direzione(s, j), asse)) < 0.02) g.unisci(l.a, l.b)
+      const fermi = Math.abs(zeta(u)) > 0.7 && !s.lati.some((_, j) => storto(direzione(s, j), u) < 0.02)
+      if (!fermi) s.lati.forEach((l, j) => {
+        if (Math.abs(scalare(direzione(s, j), u)) < 0.02) g.unisci(l.a, l.b)
       })
-      return s.nodi.map((_, n) => g.radice(n) === g.radice(i))
-    }
-    const conU = legati(v)
-    const conV = legati(u)
-    const du = scalare(d, u)
-    const dv = scalare(d, v)
-    st = { ...s, nodi: s.nodi.map((q, n) => ({ ...q, x: q.x + (conU[n] ? du * u.x : 0) + (conV[n] ? dv * v.x : 0), y: q.y + (conU[n] ? du * u.y : 0) + (conV[n] ? dv * v.y : 0) })) }
+      const con = new Set(quali.map((i) => g.radice(i)))
+      const k = scalare(d, u)
+      const legato = s.nodi.map((_, n) => con.has(g.radice(n)))
+      // un portale tirato di traverso non si sposta tutto: gira (o si piega) da quella parte
+      const tutti = !eRing(s) && s.lati.every((l) => legato[l.a] && legato[l.b])
+      return { v: { x: k * u.x, y: k * u.y, z: k * zeta(u) }, legato: tutti ? s.nodi.map((_, n) => quali.includes(n)) : legato }
+    })
+    st = { ...s, nodi: s.nodi.map((q, n) => passi.reduce((p, x) => (x.legato[n] ? mosso(p, x.v) : p), q)) }
     // un lato non si ribalta e non sparisce
-    if (s.lati.some((l, j) => scalare(meno(st.nodi[l.b], st.nodi[l.a]), direzione(s, j)) < Math.min(0.6, distanza(s.nodi[l.a], s.nodi[l.b]) - 1e-6))) return { struttura: s, mappa: uguale, chiude: true }
+    if (s.lati.some((l, j) => scalare(meno(st.nodi[l.b], st.nodi[l.a]), direzione(s, j)) < Math.min(0.6, lontani(s.nodi[l.a], s.nodi[l.b]) - 1e-6))) return { struttura: s, mappa: uguale, chiude: true }
   }
-  if (!montabile(s, voci)) return { struttura: { ...st, modello: null }, mappa: uguale, chiude: true }
+  if (!montabile(s, voci)) return { struttura: { ...aPosto(st), modello: null }, mappa: uguale, chiude: true }
   // resta fermo il nodo più lontano da quello che si trascina
-  const ancora = s.nodi.reduce((best, q, n) => (distanza(q, s.nodi[i]) > distanza(s.nodi[best], s.nodi[i]) ? n : best), 0)
-  const r = monta(st, voci, { ancora })
-  return { ...r, struttura: eRing(s) ? conModello(r.struttura, s) : { ...r.struttura, modello: null } }
+  const i = quali[0]
+  const ancora = s.nodi.reduce((best, q, n) => (lontani(q, s.nodi[i]) > lontani(s.nodi[best], s.nodi[i]) ? n : best), 0)
+  const r = monta(aPosto(st), voci, { ancora })
+  return { ...r, struttura: eRing(s) && !inAlto ? conModello(r.struttura, s) : { ...r.struttura, modello: null } }
 }
 
 export type Posto = Dove & { p: Punto; /** angolo o punta (falso = tra due pezzi) */ nodo: boolean; occupato: boolean }
@@ -710,12 +774,15 @@ export function postiTorre(s: Struttura, voci: Voce[]): Posto[] {
   const ing = ingombri(s, voci)
   const L = latiStruttura(s)
   const torri = new Set(s.sostegni.filter((x) => eTorre(voci, x)).map((x) => nodoSostegno(s, x)))
+  const alto = profilo(s, trova(voci, s.voce))
   const nodi = s.nodi.flatMap((p, n): Posto[] => {
+    // sotto il piede di un montante non ci sta una torre
+    if (!alto.piatta && alto.nodo(n) < 0.3) return []
     const lato = s.lati.findIndex((l) => l.a === n || l.b === n)
     return lato < 0 ? [] : [{ p, nodo: true, lato, t: s.lati[lato].a === n ? 0 : 1, occupato: torri.has(n) }]
   })
   const tra = s.lati.flatMap((l, i) =>
-    l.pezzi && l.curva === 0 ? giunzioniDi(l.pezzi).map((x): Posto => ({ p: puntoA(s, ing, i, x), nodo: false, lato: i, t: (x + ing.a[i]) / L[i].lunghezza, occupato: false })) : [],
+    l.pezzi && l.curva === 0 && Math.abs(direzione(s, i).z) < 0.0175 ? giunzioniDi(l.pezzi).map((x): Posto => ({ p: puntoA(s, ing, i, x), nodo: false, lato: i, t: (x + ing.a[i]) / L[i].lunghezza, occupato: false })) : [],
   )
   return [...nodi, ...tra]
 }
@@ -762,9 +829,9 @@ export function mettiTraverso(s: Struttura, voci: Voce[], da: Dove, a: Dove): (M
   if (typeof n2 === 'string') return { errore: n2 }
   const u = versore(meno(st.nodi[n2], st.nodi[n1]))
   const sopra = st.lati.some((l, i) => (l.a === n1 || l.b === n1) && l.curva === 0 && scalare(uscendo(st, i, n1), u) > 0.999)
-  if (n1 === n2 || sopra || distanza(st.nodi[n1], st.nodi[n2]) < 0.3) return { errore: 'Qui il traverso non va: scegli un punto su un altro lato' }
+  if (n1 === n2 || sopra || lontani(st.nodi[n1], st.nodi[n2]) < 0.3) return { errore: 'Qui il traverso non va: scegli un punto su un altro lato' }
   const len = lunghezzeDritte(trova(voci, st.voce))
-  const metri = distanza(st.nodi[n1], st.nodi[n2])
+  const metri = lontani(st.nodi[n1], st.nodi[n2])
   let con: Struttura = { ...st, lati: [...st.lati, { a: n1, b: n2, curva: 0 }], modello: null }
   if (len.length) {
     const ing = ingombri(con, voci)
@@ -783,7 +850,7 @@ export function mettiTraverso(s: Struttura, voci: Voce[], da: Dove, a: Dove): (M
       const ultimo = k === tratti.length - 1
       if (!ultimo) {
         x += mezzo
-        nodi.push({ x: st.nodi[n1].x + u.x * x, y: st.nodi[n1].y + u.y * x })
+        nodi.push(messoIn({ x: 0, y: 0 }, { x: st.nodi[n1].x + u.x * x, y: st.nodi[n1].y + u.y * x, z: zeta(st.nodi[n1]) + u.z * x }))
       }
       lati.push({ a, b: ultimo ? n2 : nodi.length - 1, curva: 0, pezzi })
     })
@@ -797,7 +864,7 @@ export function mettiTraverso(s: Struttura, voci: Voce[], da: Dove, a: Dove): (M
 function comeDiFronte(s: Struttura, voci: Voce[], metri: number, u: Punto): number[][] | null {
   for (const f of fileStruttura(s, voci)) {
     const primo = f.voci.find((v) => v.tipo === 'pezzo')
-    if (!primo || primo.tipo !== 'pezzo' || Math.abs(f.lunghezza - metri) > 0.01 || Math.abs(croce(direzione(s, primo.lato), u)) > 0.02) continue
+    if (!primo || primo.tipo !== 'pezzo' || Math.abs(f.lunghezza - metri) > 0.01 || storto(direzione(s, primo.lato), u) > 0.02) continue
     const tratti: number[][] = [[]]
     f.voci.slice(1, -1).forEach((v) => (v.tipo === 'pezzo' ? tratti[tratti.length - 1].push(v.l) : tratti.push([])))
     // le file si leggono da sinistra a destra o dall'alto in basso
@@ -831,7 +898,7 @@ export function fileStruttura(s: Struttura, voci: Voce[]): Fila[] {
     const k = s.lati.flatMap((l, j) => (j !== i && (l.a === n || l.b === n) ? [j] : []))
     return k.some((p) => k.some((q) => q > p && scalare(uscendo(s, p, n), uscendo(s, q, n)) < -0.996))
   }
-  const fatte: { m: Punto; d: Punto; lunghezza: number; voci: VoceFila[]; lati: number; traverso: boolean }[] = []
+  const fatte: { m: Passa; d: Passa; lunghezza: number; voci: VoceFila[]; lati: number; traverso: boolean }[] = []
   s.lati.forEach((l0, i0) => {
     if (visti.has(i0) || l0.curva !== 0 || !l0.pezzi) return
     visti.add(i0)
@@ -855,9 +922,9 @@ export function fileStruttura(s: Struttura, voci: Voce[]): Fila[] {
       visti.add(j)
       fila.unshift({ lato: j, dritto: s.lati[j].b === inizio(f) })
     }
-    // si legge da sinistra a destra, o dall'alto in basso
+    // si legge da sinistra a destra, o dall'alto in basso; un montante da terra in su
     const v = meno(s.nodi[fine(fila[fila.length - 1])], s.nodi[inizio(fila[0])])
-    if (v.x < -0.01 || (Math.abs(v.x) <= 0.01 && v.y < 0)) fila = fila.reverse().map((f) => ({ ...f, dritto: !f.dritto }))
+    if (v.x < -0.01 || (Math.abs(v.x) <= 0.01 && (v.y < -0.01 || (Math.abs(v.y) <= 0.01 && v.z < 0)))) fila = fila.reverse().map((f) => ({ ...f, dritto: !f.dritto }))
     const p1 = s.nodi[inizio(fila[0])]
     const p2 = s.nodi[fine(fila[fila.length - 1])]
     const righe: VoceFila[] = []
@@ -874,12 +941,19 @@ export function fileStruttura(s: Struttura, voci: Voce[]): Fila[] {
       }
       nodo(fine(f), f.lato, q < fila.length - 1)
     })
-    fatte.push({ m: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 }, d: versore(meno(p2, p1)), lunghezza: fila.reduce((t, f) => t + L[f.lato].lunghezza, 0), voci: righe, lati: fila.length, traverso: poggia(inizio(fila[0]), fila[0].lato) && poggia(fine(fila[fila.length - 1]), fila[fila.length - 1].lato) })
+    fatte.push({ m: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2, z: (zeta(p1) + zeta(p2)) / 2 }, d: versore(meno(p2, p1)), lunghezza: fila.reduce((t, f) => t + L[f.lato].lunghezza, 0), voci: righe, lati: fila.length, traverso: poggia(inizio(fila[0]), fila[0].lato) && poggia(fine(fila[fila.length - 1]), fila[fila.length - 1].lato) })
   })
   if (fatte.length === 1 && fatte[0].lati === s.lati.length) return [{ nome: 'Americana', lunghezza: fatte[0].lunghezza, voci: fatte[0].voci }]
-  const nomi = ['Lato in alto', 'Lato in basso', 'Lato a sinistra', 'Lato a destra', 'Traverso', 'Lato']
+  const nomi = ['Lato in alto', 'Lato in basso', 'Lato a sinistra', 'Lato a destra', 'Traverso', 'Lato', 'Traversa in alto', 'Traversa in basso', 'Tratto in pendenza', 'Montante']
+  const zz = s.nodi.map(zeta)
+  const meta = (Math.min(...zz) + Math.max(...zz)) / 2
+  // tutta in un piano verticale (un portale, un arco): da sopra è una linea
+  const { profondita } = misureStruttura(s)
   const tipo = (f: (typeof fatte)[number]) => {
+    if (Math.abs(zeta(f.d)) > 0.99) return 9
+    if (Math.abs(zeta(f.d)) > 0.02) return 8
     if (f.traverso) return 4
+    if (profondita < 0.05 && Math.max(...zz) > 0.3) return zeta(f.m) > meta ? 6 : 7
     const dx = f.m.x - centro.x
     const dy = f.m.y - centro.y
     if (Math.abs(f.d.y) < 0.1) return dy < -0.3 ? 0 : dy > 0.3 ? 1 : 4
@@ -912,7 +986,7 @@ export function pronta(s: Struttura, voci: Voce[]): Struttura | null {
   if (eMontata(s, voci)) return s
   if (s.sostegni.some((x) => eTorre(voci, x) && nodoSostegno(s, x) === null)) return null
   const r = monta(s, voci)
-  return r.chiude && r.struttura.nodi.length === s.nodi.length && r.struttura.nodi.every((p, i) => distanza(p, s.nodi[i]) < 0.02) ? r.struttura : null
+  return r.chiude && r.struttura.nodi.length === s.nodi.length && r.struttura.nodi.every((p, i) => lontani(p, s.nodi[i]) < 0.02) && Math.abs(r.struttura.quota - s.quota) < 0.02 ? r.struttura : null
 }
 
 // ---------------------------------------------------------------------
@@ -997,19 +1071,24 @@ export function scalaDisegno(doc: Documento, k: number): Documento {
 
 /** Arrivi di un traverso che parte da «primo»: i punti dritti di fronte, sugli altri lati */
 export function arriviTraverso(s: Struttura, primo: Punto): Posto[] {
+  // si guarda dall'alto: il punto toccato non ha un'altezza
+  const daSopra = (i: number) => {
+    const d = direzione(s, i)
+    return versore({ x: d.x, y: d.y })
+  }
   // i lati su cui sta il punto di partenza: lungo quelli non si va
-  const suoi = s.lati.flatMap((l, i) => (proiezioneLato(primo, s.nodi[l.a], s.nodi[l.b], l.curva).d < 0.02 ? [direzione(s, i)] : []))
+  const suoi = s.lati.flatMap((_, i) => (latiStruttura(s)[i].proietta(primo).d < 0.02 ? [daSopra(i)] : []))
   return s.lati.flatMap((l, i): Posto[] => {
     const a = s.nodi[l.a]
     const L = distanza(a, s.nodi[l.b])
     if (l.curva !== 0 || L < 0.3) return []
-    const d = direzione(s, i)
-    const v = meno(primo, a)
+    const d = daSopra(i)
+    const v = meno(primo, { x: a.x, y: a.y })
     const x = scalare(v, d)
-    if (Math.abs(croce(v, d)) < 0.3 || x < -0.02 || x > L + 0.02) return []
+    if (storto(v, d) < 0.3 || x < -0.02 || x > L + 0.02) return []
     const t = Math.min(1, Math.max(0, x / L))
     const p = { x: a.x + d.x * t * L, y: a.y + d.y * t * L }
-    if (suoi.some((u) => Math.abs(croce(meno(p, primo), u)) < 0.3)) return []
+    if (suoi.some((u) => storto(meno(p, primo), u) < 0.3)) return []
     return [{ lato: i, t, p, nodo: t < 1e-3 || t > 1 - 1e-3, occupato: false }]
   })
 }

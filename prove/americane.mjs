@@ -20,6 +20,7 @@ const T = await app.modulo('americane/tipo.ts')
 const N = await app.modulo('americane/suggerimenti.ts')
 const F = await app.modulo('americane/forma3d.ts')
 const P = await app.modulo('americane/posa.ts')
+const Q = await app.modulo('americane/quote.ts')
 
 let bene = 0
 const male = []
@@ -463,7 +464,7 @@ for (const s of C.SERIE)
   }
 {
   // la quota è il filo di sotto: l'asse sta dove dice la sezione
-  const asse = (v, verso) => Math.round(P.altezze(verso ? A.giraSezione(stella(v, [0]), verso) : stella(v, [0]), v).asse * 1e4) / 1e4
+  const asse = (v, verso) => Math.round(Q.profilo(verso ? A.giraSezione(stella(v, [0]), verso) : stella(v, [0]), v).base * 1e4) / 1e4
   uguale('altezza dell’asse a quota 5 m: F34, F33 con l’apice su e giù', [asse(quadra), asse(triangolare), asse(triangolare, 'giu')], [5.145, 5.0943, 5.1636])
 }
 {
@@ -481,8 +482,292 @@ function distanzaSegmento(p, a, b) {
   return Math.hypot(...S.meno(p, S.piu(a, S.per(v, t))))
 }
 
+titolo('14. In altezza: montanti, pendenze, archi')
+const H = await app.modulo('inAltezza.ts')
+const Z = await app.modulo('americane/sezioni.ts')
+const tuttiIPezzi = (serie, extra) => ({ ...C.conSerie(A.nuovaVoce(vuoto, 'struttura', 'americana'), C.serieVoce(serie, {}, serie.pezzi.map((p) => p.id))), id: `tutto-${serie.id}`, giunto: 'angolo', ...extra })
+const F34c = tuttiIPezzi(F34)
+const F33c = tuttiIPezzi(F33)
+const forma = (voce, nodi, lati, quota = 0) => ({ ...A.nuovaStruttura(vuoto, voce, [{ x: 0, y: 0 }, { x: 1, y: 0 }], false, quota), nodi, lati: lati.map(([a, b, curva = 0, piano = 0, giro = 0]) => ({ a, b, curva, ...(piano ? { piano } : {}), ...(giro ? { giro } : {}) })) })
+const codici = (s, voce) => A.giunti(s, voce, [voce, torre]).map(codice)
+/** tutto quello che deve tornare in una struttura montata, in una riga */
+const controllaAlta = (nome, s, voce, libere, altro = () => '') => {
+  const voci = [voce, torre]
+  const r = tornano(s, voci)
+  const z = r.tutti.flatMap((p) => p.forma().tubi.flatMap((t) => t.punti.map((q) => p.p[2] + S.applica(p.giro, [q[0] * p.scala, q[1], q[2]])[2])))
+  const extra = altro(s)
+  prova(nome, r.scarto < MM && r.forma < MM && r.libere.length === libere && erroreAttacchi(s, voce, voci) < MM && M.eMontata(s, voci) && Math.min(...z) > -0.002 && !extra, JSON.stringify({ scarto: r.scarto, forma: r.forma, libere: r.libere, attacchi: erroreAttacchi(s, voce, voci), montata: M.eMontata(s, voci), minimo: Math.min(...z), extra }))
+}
+const inPiedi = (voce, altezza = 4, largo = 6) => M.monta(forma(voce, [{ x: 0, y: 0 }, { x: 0, y: 0, z: altezza }, { x: largo, y: 0, z: altezza }, { x: largo, y: 0 }], [[0, 1], [1, 2], [2, 3]]), [voce]).struttura
+{
+  const p = inPiedi(F34c)
+  controllaAlta('F34 portale in piedi: due angoli da 90°, appoggiato a terra', p, F34c, 2, (s) => (codici(s, F34c).join() === 'niente,F34C21,F34C21,niente' && s.quota === 0 ? '' : codici(s, F34c).join()))
+  const t = inPiedi(F33c)
+  controllaAlta('F33 portale con l’apice in fuori', t, F33c, 2, (s) => (codici(s, F33c).includes('manca') ? codici(s, F33c).join() : ''))
+  const a = inPiedi(aMano)
+  controllaAlta('tipo fatto a mano: portale con i suoi angoli', a, aMano, 2)
+  // 3 vie ad angolo con salita: un cubo di quattro montanti e due anelli
+  const q = [[0, 0], [4, 0], [4, 3], [0, 3]]
+  const gabbia = M.monta(forma(F34c, [...q.map(([x, y]) => ({ x, y })), ...q.map(([x, y]) => ({ x, y, z: 3 }))], [...[0, 1, 2, 3].flatMap((i) => [[i, (i + 1) % 4], [i + 4, ((i + 1) % 4) + 4]]), ...[0, 1, 2, 3].map((i) => [i, i + 4])]), [F34c])
+  prova('gabbia: si chiude', gabbia.chiude)
+  controllaAlta('gabbia: 8 angoli a 3 vie con salita o discesa, tutto chiuso', gabbia.struttura, F34c, 0, (s) => (new Set(codici(s, F34c)).size === 1 && codici(s, F34c)[0] !== 'manca' ? '' : codici(s, F34c).join()))
+  for (const [voce, s, n] of [[F34c, p, 'portale'], [F34c, gabbia.struttura, 'gabbia'], [F33c, t, 'portale F33']])
+    for (const g of [30, 90]) {
+      const r = A.ruotaStruttura(s, g)
+      const chiavi = (x) => P.posaStruttura(x, [voce]).pezzi.map((k) => k.chiave).sort().join()
+      prova(`${n} girato di ${g}°: stesso materiale, stessi pezzi nel 3D`, JSON.stringify(conta(r, [voce])) === JSON.stringify(conta(s, [voce])) && chiavi(r) === chiavi(s) && combacia(P.posaStruttura(r, [voce])).scarto < MM)
+    }
+}
+{
+  // archi: mezzo cerchio sui montanti, ribassato appeso, in basso, inclinato; con i curvi veri
+  const R = 3.855
+  const tondo = forma(F34c, [{ x: 0, y: 0 }, { x: 0, y: 0, z: 3 }, { x: 2 * R, y: 0, z: 3 }, { x: 2 * R, y: 0 }], [[0, 1], [1, 2, R, 90], [2, 3]])
+  tondo.lati = tondo.lati.map((l) => (l.curva ? l : { ...l, pezzi: [3] }))
+  controllaAlta('arco in alto sui montanti: 4 curvi da 45°, senza giunti in mezzo', tondo, F34c, 2, (s) => (conta(s, [F34c])['F34R40-45'] === 4 && codici(s, F34c).every((x) => x === 'niente') ? '' : JSON.stringify(conta(s, [F34c]))))
+  const r = 5.855
+  const [c, f] = [r, r * (1 - Math.cos(Math.PI / 6))]
+  for (const [nome, piano, segno] of [['in alto', 90, 1], ['in basso', -90, -1], ['inclinato di 40°', 40, 0], ['in piano', 0, 0]]) {
+    const s = forma(F34c, [{ x: 0, y: 0 }, { x: c, y: 0 }], [[0, 1, f, piano]], 5)
+    const asse = A.latiStruttura(s)[0]
+    const colmo = asse.p(0.5)
+    const atteso = [0, Math.cos(rad(piano)) * -f, Math.sin(rad(piano)) * f]
+    controllaAlta(`arco ${nome}: 2 curvi da 30°, il colmo dove deve stare`, s, F34c, 2, () => (Math.hypot(colmo[0] - c / 2, colmo[1] - atteso[1], colmo[2] - atteso[2]) < MM && conta(s, [F34c])['F34R60-30'] === 2 ? '' : JSON.stringify([colmo, conta(s, [F34c])])))
+    if (segno) {
+      const t = P.posaStruttura(s, [F34c])
+      const z = t.pezzi.flatMap((p) => p.forma().tubi.filter((x) => x.parte === 'corrente').flatMap((x) => x.punti.map((q) => p.p[2] + S.applica(p.giro, q)[2])))
+      const q = Q.profilo(s, F34c)
+      prova(`arco ${nome}: l’altezza scritta è quella dei tubi`, Math.abs((segno > 0 ? Math.max(...z) + 0.025 - q.cima : Math.min(...z) - 0.025 - q.fondo)) < 0.004, JSON.stringify([Math.min(...z), Math.max(...z), q.cima, q.fondo]))
+    }
+  }
+  // cerchio in piedi: quattro quarti
+  const k = [0, 1, 2, 3].map((q) => ({ x: 5 + 2.855 * Math.sin((q * Math.PI) / 2), y: 0, z: 2.855 - 2.855 * Math.cos((q * Math.PI) / 2) }))
+  const cerchio = D.leggiDocumento({ versione: 7, voci: [F34c], elementi: [forma(F34c, k, [[0, 1, 2.855 * (1 - Math.SQRT1_2), -90], [1, 2, 2.855 * (1 - Math.SQRT1_2), 90], [2, 3, 2.855 * (1 - Math.SQRT1_2), 90], [3, 0, 2.855 * (1 - Math.SQRT1_2), -90]])], sfondo: null }).elementi[0]
+  controllaAlta('cerchio in piedi: 8 curvi da 45°, chiuso, tocca terra', cerchio, F34c, 0, (s) => (conta(s, [F34c])['F34R30-45'] === 8 ? '' : JSON.stringify(conta(s, [F34c]))))
+  uguale('cerchio in piedi: visto da sopra è una linea', [A.misureStruttura(cerchio).larghezza.toFixed(2), A.misureStruttura(cerchio).profondita.toFixed(2)], ['5.71', '0.00'])
+  for (const g of [30, 90]) uguale(`cerchio girato di ${g}°: stessi pezzi`, P.posaStruttura(A.ruotaStruttura(cerchio, g), [F34c]).pezzi.map((p) => p.chiave), P.posaStruttura(cerchio, [F34c]).pezzi.map((p) => p.chiave))
+  // un arco diviso in due resta lo stesso arco
+  const meta = A.spezzaLato(tondo, 1).struttura
+  const voci = [F34c]
+  prova('arco diviso a metà: stessi pezzi e stessa forma', JSON.stringify(conta(meta, voci)) === JSON.stringify(conta(tondo, voci)) && combacia(P.posaStruttura(meta, voci)).scarto < MM && Math.abs(Q.profilo(meta, F34c).cima - Q.profilo(tondo, F34c).cima) < MM, JSON.stringify(conta(meta, voci)))
+  // il raggio che non esiste
+  const strano = forma(F34c, [{ x: 0, y: 0 }, { x: 8, y: 0 }], [[0, 1, 1.5, 90]], 5)
+  prova('raggio che non esiste: nessun curvo inventato nella lista', !Object.keys(conta(strano, voci)).length && !H.arcoEsatto(strano, voci, 0))
+  const pr = H.proposteArco(strano, voci, 0)
+  prova('raggio che non esiste: propone i più vicini e i dritti con gli angoli, dicendo cosa cambia', pr.filter((x) => x.tipo === 'curvi').length >= 2 && pr.some((x) => x.tipo === 'dritti') && pr.every((x) => x.cambia.length), JSON.stringify(pr.map((x) => [x.titolo, x.cambia])))
+  for (const x of pr) controllaAlta(`proposta «${x.titolo}»: si monta davvero`, x.struttura, F34c, 2, (s) => (x.tipo === 'curvi' && !H.arcoEsatto(s, voci, 0) ? 'non esatto' : codici(s, F34c).includes('manca') ? 'manca' : ''))
+  const suGambe = H.proposteArco({ ...tondo, nodi: tondo.nodi.map((p, i) => (i > 1 ? { ...p, x: 8 } : p)), lati: tondo.lati.map((l) => (l.curva ? { ...l, curva: 4 } : l)) }, voci, 1)
+  for (const x of suGambe) controllaAlta(`arco largo 8 m sui montanti, «${x.titolo}»: i montanti restano dritti`, x.struttura, F34c, 2, (s) => (s.quota === 0 && codici(s, F34c).every((c) => c !== 'manca') ? '' : 'manca'))
+  // un curvo solo non si ha: si dice quale manca al tipo
+  const senza = { ...C.conSerie(A.nuovaVoce(vuoto, 'struttura', 'americana'), C.serieVoce(F34, Object.fromEntries(F34.pezzi.filter((p) => p.tipo === 'dritto').map((p) => [p.id, rif(p.id, p.nome)])))), id: 'senza-curvi', giunto: 'angolo' }
+  const p2 = H.proposteArco({ ...strano, voce: senza.id }, [senza], 0).filter((x) => x.tipo === 'curvi')
+  prova('curvi che in magazzino non ci sono: lo dice', p2.length > 0 && p2.every((x) => x.daAggiungere.length), JSON.stringify(p2.map((x) => x.daAggiungere)))
+}
+{
+  // pendenze
+  const ring = M.monta(forma(F34c, [{ x: 0, y: 0 }, { x: 6, y: 0 }, { x: 6, y: 4 }, { x: 0, y: 4 }], [[0, 1], [1, 2], [2, 3], [3, 0]], 5), [F34c]).struttura
+  const prima = conta(ring, [F34c])
+  for (const g of [5, 15, 40]) {
+    const s = H.conPendenza(A.ruotaStruttura(ring, 20), [F34c], g, { x: Math.cos(rad(20)), y: Math.sin(rad(20)) })
+    controllaAlta(`anello inclinato di ${g}°: stessi pezzi, angoli a posto`, s, F34c, 0, () => (JSON.stringify(conta(s, [F34c])) === JSON.stringify(prima) && Math.abs(Z.pendenza(s).gradi - g) < 0.01 && Math.abs(Q.profilo(s, F34c).fondo - 5) < 0.02 ? '' : JSON.stringify([conta(s, [F34c]), Z.pendenza(s)])))
+  }
+  const giu = H.conPendenza(H.conPendenza(ring, [F34c], 25, { x: 0, y: 1 }), [F34c], 0, { x: 0, y: 1 })
+  prova('rimesso in piano: torna com’era', A.ePiatta(giu) && JSON.stringify(conta(giu, [F34c])) === JSON.stringify(prima) && giu.lati.every((l) => !l.giro && !l.piano))
+  const falda = H.alzaNodi(ring, [F34c], [1, 2], 6.5)
+  controllaAlta('anello alzato da una parte: una falda, con i pezzi veri', falda.struttura, F34c, 0, (s) => (falda.chiude && codici(s, F34c).every((c) => c === 'F34C21') && Math.abs(H.altezzaNodo(s, [F34c], 1) - 6.5) < 0.1 && H.altezzaNodo(s, [F34c], 0) === 5 ? '' : JSON.stringify([codici(s, F34c), H.altezzaNodo(s, [F34c], 1)])))
+  const storto = H.alzaNodi(ring, [F34c], [1], 6.5).struttura
+  prova('alzato un angolo solo: non c’è pezzo che vada, lo dice', codici(storto, F34c).includes('manca') && !Object.keys(conta(storto, [F34c])).some((k) => k.startsWith('F34C') && conta(storto, [F34c])[k] > codici(storto, F34c).filter((c) => c === k).length))
+  // due tratti in linea con la sezione girata diversamente non si attaccano
+  const t2 = forma(F33c, [{ x: 0, y: 0 }, { x: 3, y: 0 }, { x: 6, y: 0 }], [[0, 1], [1, 2, 0, 0, 180]], 5)
+  uguale('in linea ma con l’apice girato: manca', codici(t2, F33c)[1], 'manca')
+}
+{
+  // quello che è appeso segue l'altezza del punto
+  const luce = { ...A.nuovaVoce(vuoto, 'luci'), id: 'luce' }
+  const motore = { ...A.nuovaVoce(vuoto, 'struttura', 'motore'), id: 'mot' }
+  const R = 5.855
+  const arco = { ...forma(F34c, [{ x: 0, y: 0 }, { x: R, y: 0 }], [[0, 1, R * (1 - Math.cos(Math.PI / 6)), 90]], 4), sostegni: [0, 0.5, 1].map((t, i) => ({ id: `m${i}`, voce: 'mot', numero: i + 1, lato: 0, t })) }
+  let doc = { voci: [F34c, luce, motore, torre], elementi: [arco], sfondo: null }
+  const app = [0.1, 1.2, 2.9, 4.4, 5.7].map((x, i) => A.posaApparecchio(doc, A.nuovoApparecchio(luce, { x, y: 0.3 }, i + 1, 0), { x, y: 0.3 }, arco))
+  const giusta = (d, s) => A.appesiA(d, s).every((a) => {
+    const q = A.puntoPiuVicino(s, a)
+    return Math.abs(a.quota + a.alto - Q.profilo(s, F34c).sotto(q.lato, q.t)) < 0.012
+  })
+  doc = { ...doc, elementi: [arco, ...app] }
+  prova('luci appese a un arco: ognuna all’altezza del suo punto', A.appesiA(doc, arco).length === 5 && giusta(doc, arco) && app[2].quota > app[0].quota + 0.5, JSON.stringify(app.map((a) => a.quota)))
+  const alto = { ...arco, quota: 6 }
+  const d2 = A.trasforma(doc, arco, alto)
+  prova('alzando l’arco salgono con lui', A.appesiA(d2, alto).length === 5 && giusta(d2, alto))
+  const girato = A.ruotaStruttura(arco, 35)
+  const d3 = A.trasforma(doc, arco, girato)
+  prova('girandolo restano appese', A.appesiA(d3, girato).length === 5 && giusta(d3, girato))
+  const incl = H.conPendenza({ ...forma(F34c, [{ x: 0, y: 0 }, { x: 6, y: 0 }], [[0, 1]], 5) }, [F34c], 12, { x: 1, y: 0 })
+  const due = { ...doc, elementi: [incl, A.posaApparecchio({ ...doc, elementi: [incl] }, app[0], { x: 1, y: 0 }, incl), A.posaApparecchio({ ...doc, elementi: [incl] }, { ...app[1], id: 'b' }, { x: 5, y: 0 }, incl)] }
+  prova('su un’americana in pendenza: quella più su è più alta', A.appesiA(due, incl).length === 2 && due.elementi[2].quota - due.elementi[1].quota > 0.7, JSON.stringify(due.elementi.slice(1).map((a) => a.quota)))
+  // torri: ognuna alta quanto il suo punto, fatta dei suoi pezzi
+  const torreP = { ...torre, pezzi: [3, 2, 1, 0.5].map((l) => ({ articolo: rif(`t${l}`, `Torre ${l} m`), lunghezza: l, raggio: 0 })) }
+  const base = M.monta({ ...forma(F34c, [{ x: 0, y: 0 }, { x: 5, y: 0 }], [[0, 1]], 4), sostegni: [{ id: 't1', voce: 'torre', numero: 1, lato: 0, t: 0 }, { id: 't2', voce: 'torre', numero: 2, lato: 0, t: 1 }] }, [F34c, torreP]).struttura
+  const cime = (s) => s.sostegni.map((x) => A.cimaTorre(s, [F34c, torreP], x))
+  const posata = P.posaStruttura(base, [F34c, torreP])
+  prova('sotto un angolo con la gamba la torre arriva dove comincia la gamba', cime(base).every((c) => Math.abs(c - posata.torri[0].cima) < MM) && posata.torri.every((t) => t.pezzi.length > 0) && cime(base)[0] <= 4.0001, JSON.stringify(cime(base)))
+  const giuste = A.conTorri(base, 'torre', [3, 1], cime(base)[0])
+  prova('scelti i pezzi della torre, l’americana ci poggia sopra', combacia(P.posaStruttura(giuste, [F34c, torreP])).scarto < MM && Math.abs(cime(giuste)[0] - 4) < MM, JSON.stringify([giuste.quota, cime(giuste)]))
+  const storta = H.alzaNodi(base, [F34c, torreP], [1], 5).struttura
+  uguale('torri sotto un’americana in pendenza: due altezze, e il giunto che manca', [A.dettaglioStruttura(storta, [F34c, torreP]).sostegni.map((x) => Math.round(x.cima)), codici({ ...storta }, F34c).every((c) => c !== 'niente')], [[4, 5], true])
+}
+{
+  // il tipo inventato va anche in altezza, senza toccare il codice
+  const v = tipo(C.leggiSerie(leggi('inventata.json')), { giunto: 'angolo' })
+  const [c, s1] = [Math.cos(rad(72)), Math.sin(rad(72))]
+  const s = M.monta(forma(v, [{ x: 0, y: 0 }, { x: 4 * c, y: 0, z: 4 * s1 }, { x: 4 * c + 4 * Math.cos(rad(-36)), y: 0, z: 4 * s1 + 4 * Math.sin(rad(-36)) }], [[0, 1, 0, 0, 90], [1, 2, 0, 0, 90]]), [v]).struttura
+  const g = A.giunti(s, v, [v])[1]
+  prova('tipo inventato in piedi: usa il suo angolo', ['INV-72', 'INV-108'].includes(codice(g)) && erroreAttacchi(s, v, [v]) < MM, codice(g) + ' ' + g?.testo + ' ' + g?.vicini)
+  const incl = H.conPendenza(M.monta(A.nuovaStruttura(vuoto, v, [0, 72, 144, 216, 288].map((q) => ({ x: 4 * Math.cos(rad(q)), y: 4 * Math.sin(rad(q)) })), true, 5), [v]).struttura, [v], 20, { x: 0, y: -1 })
+  prova('tipo inventato: il pentagono inclinato tiene i suoi 5 angoli', A.dettaglioStruttura(incl, [v]).angoli === 5 && combacia(P.posaStruttura(incl, [v])).scarto < MM)
+}
+{
+  // salvato e riaperto: le altezze e gli archi restano
+  const s = forma(F34c, [{ x: 0, y: 0 }, { x: 0, y: 0, z: 3 }, { x: 7.71, y: 0, z: 3 }], [[0, 1], [1, 2, 3.855, 90]])
+  const r = D.leggiDocumento(JSON.parse(JSON.stringify({ versione: 7, voci: [F34c], elementi: [s], sfondo: null }))).elementi[0]
+  uguale('salvato e riaperto: altezze e archi restano', [r.nodi, r.lati], [s.nodi, s.lati])
+  const piano = D.leggiDocumento({ versione: 6, voci: [quadra], elementi: [forma(quadra, [{ x: 0, y: 0 }, { x: 3, y: 0 }], [[0, 1]], 5)], sfondo: null }).elementi[0]
+  prova('i disegni di prima restano in piano', A.ePiatta(piano) && !('z' in piano.nodi[0]) && !('piano' in piano.lati[0]))
+}
+{
+  // trascinamenti a caso nella vista di lato: i pezzi tornano sempre e niente finisce sotto terra
+  let seme = 11
+  const caso = () => (seme = (seme * 16807) % 2147483647) / 2147483647
+  const guai = new Map()
+  const guaio = (k) => guai.set(k, (guai.get(k) ?? 0) + 1)
+  let provate = 0
+  for (const v of [F34c, F33c, aMano])
+    for (let giro = 0; giro < 40; giro++) {
+      let s = giro % 2 ? inPiedi(v, 2 + Math.floor(caso() * 5), 3 + Math.floor(caso() * 8)) : M.monta(forma(v, [{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 5, y: 4 }, { x: 0, y: 4 }], [[0, 1], [1, 2], [2, 3], [3, 0]], 5), [v]).struttura
+      for (let k = 0; k < 4; k++) {
+        const n = Math.floor(caso() * s.nodi.length)
+        const r = M.muoviNodi(s, [v], [n], { x: (caso() - 0.5) * 3, y: 0, z: (caso() - 0.5) * 3 }, caso() < 0.3)
+        provate++
+        s = r.struttura
+        if (r.chiude && !M.eMontata(s, [v])) guaio('i pezzi non tornano')
+        if (!(s.quota >= 0) || s.nodi.some((p) => !Number.isFinite(p.x + p.y + (p.z ?? 0)) || (p.z ?? 0) < -1e-9)) guaio('altezze sbagliate')
+        if (Math.min(...s.nodi.map((p) => p.z ?? 0)) !== 0) guaio('il più basso non è a zero')
+        const d = A.dettaglioStruttura(s, [v])
+        if (A.giunti(s, v, [v]).some((g) => g?.tipo === 'pezzo' && !g.incastro)) guaio('giunto senza pezzo')
+        if (!d.testo || erroreAttacchi(s, v, [v]) > 0.016) guaio('attacchi lontani')
+        if (P.posaStruttura(s, [v]).pezzi.some((p) => p.p.some((x) => !Number.isFinite(x)))) guaio('3D senza posto')
+      }
+    }
+  prova(`${provate} trascinamenti a caso in altezza`, !guai.size, JSON.stringify([...guai]))
+}
+
+titolo('15. Vista di lato: si scrive, si trascina, si aggancia')
+const W = await app.modulo('vistaDiLato.ts')
+const K = await app.modulo('inAltezza.ts')
+const anello = (quota = 5) => M.monta(forma(F34c, [{ x: 0, y: 0 }, { x: 6, y: 0 }, { x: 6, y: 4 }, { x: 0, y: 4 }], [[0, 1], [1, 2], [2, 3], [3, 0]], quota), [F34c]).struttura
+{
+  // altezze scritte: precise, con gli stessi pezzi
+  const dritta = M.monta(forma(F34c, [{ x: 0, y: 0 }, { x: 8, y: 0 }], [[0, 1]], 5), [F34c]).struttura
+  for (const h of [5.5, 7, 9]) {
+    const s = K.alzaNodi(dritta, [F34c], [1], h).struttura
+    prova(`americana da 8 m con un capo a ${h} m: altezza precisa, stessi pezzi`, Math.abs(K.altezzaNodo(s, [F34c], 1) - h) < MM && K.altezzaNodo(s, [F34c], 0) === 5 && JSON.stringify(conta(s, [F34c])) === JSON.stringify(conta(dritta, [F34c])), JSON.stringify([s.quota, s.nodi, conta(s, [F34c])]))
+  }
+  const r = K.alzaNodi(anello(), [F34c], K.saleCon(K.alzaNodi(anello(), [F34c], [1, 2], 6).struttura, 1), 7)
+  prova('anello con un lato a 7 m: altezza precisa, stessi pezzi, si chiude', r.chiude && Math.abs(K.altezzaNodo(r.struttura, [F34c], 1) - 7) < MM && Math.abs(K.altezzaNodo(r.struttura, [F34c], 2) - 7) < MM && JSON.stringify(conta(r.struttura, [F34c])) === JSON.stringify(conta(anello(), [F34c])), JSON.stringify([r.chiude, r.struttura.nodi]))
+  uguale('anello in piano: un angolo da solo non sale; inclinato sale il suo lato', [K.saleCon(anello(), 1), K.saleCon(r.struttura, 1), K.nomePunti([1, 2])], [null, [1, 2], 'punti 2 e 3'])
+  uguale('portale: la traversa resta in piano, i piedi da soli', [K.saleCon(inPiedi(F34c), 1), K.saleCon(inPiedi(F34c), 0)], [[1, 2], [0]])
+  // la quota scritta non cambia di qualche millimetro quando si alza un altro punto
+  const colmo = A.spezzaLato(dritta, 0).struttura
+  uguale('alzando il colmo la quota scritta resta 5', M.muoviNodi(colmo, [F34c], [2], { x: 0, y: 0, z: 1.7 }).struttura.quota, 5)
+}
+{
+  // portale e arco sui montanti: tirando un angolo restano a squadra, con i piedi a terra
+  const p = inPiedi(F34c)
+  const largo = M.muoviNodi(p, [F34c], [2], { x: 1, y: 0, z: 0 }).struttura
+  const alto = M.muoviNodi(p, [F34c], [2], { x: 0, y: 0, z: 1 }).struttura
+  const aTerra = (s) => s.quota === 0 && (s.nodi[0].z ?? 0) === 0 && (s.nodi[3].z ?? 0) === 0
+  controllaAlta('portale tirato di lato: il montante segue', largo, F34c, 2, (s) => (aTerra(s) && Math.abs(s.nodi[2].x - s.nodi[3].x) < MM && s.nodi[2].x > p.nodi[2].x + 0.7 ? '' : JSON.stringify(s.nodi)))
+  controllaAlta('portale tirato in su: sale tutta la traversa', alto, F34c, 2, (s) => (aTerra(s) && Math.abs(s.nodi[1].z - s.nodi[2].z) < MM && s.nodi[2].z > p.nodi[2].z + 0.7 ? '' : JSON.stringify(s.nodi)))
+  const libero = M.muoviNodi(p, [F34c], [2], { x: 1, y: 0, z: 0 }, true).struttura
+  prova('con Maiusc si muove solo quel punto', Math.abs(libero.nodi[2].x - libero.nodi[3].x) > 0.3, JSON.stringify(libero.nodi))
+  // dall'alto i capi di un montante sono un punto solo
+  const pianta = M.trascinaNodo(p, [F34c], 2, { x: p.nodi[2].x + 1, y: 0 }).struttura
+  prova('portale allargato dalla pianta: il montante resta dritto', aTerra(pianta) && Math.abs(pianta.nodi[2].x - pianta.nodi[3].x) < MM && pianta.nodi[2].x > p.nodi[2].x + 0.7, JSON.stringify(pianta.nodi))
+  const gira = M.trascinaNodo(p, [F34c], 2, { x: p.nodi[2].x, y: 2 }).struttura
+  prova('tirato di traverso dalla pianta: gira da quel capo, e resta in piedi', aTerra(gira) && gira.nodi[2].y > 1 && Math.abs(gira.nodi[1].y) < 0.02 && Math.hypot(gira.nodi[2].x - gira.nodi[3].x, gira.nodi[2].y - gira.nodi[3].y) < MM, JSON.stringify(gira.nodi))
+  // un piede che con i pezzi veri non arriva a terra si vede
+  const corto = { ...p, nodi: p.nodi.map((n, i) => (i === 0 ? { ...n, z: 0.2 } : n)) }
+  prova('piede che non tocca terra: lo dice', A.dettaglioStruttura(corto, [F34c]).avvisi.some((x) => /punto 1 non tocca terra/.test(x)) && !A.dettaglioStruttura(p, [F34c]).avvisi.some((x) => /non tocca/.test(x)), A.dettaglioStruttura(corto, [F34c]).avvisi.join(' / '))
+}
+{
+  // da che parte si guarda, e cosa si vede
+  const s = A.ruotaStruttura(anello(), 30)
+  const [u, w] = [W.asseVista(s, 'davanti'), W.asseVista(s, 'fianco')]
+  const [m, n] = [W.misureVista(s, F34c, u), W.misureVista(s, F34c, w)]
+  prova('davanti il lato lungo, di fianco quello corto, anche se è girata', Math.abs(m.maxU - m.minU - 6) < 0.01 && Math.abs(n.maxU - n.minU - 4) < 0.01 && Math.abs(S.scalare(u, w)) < 1e-9, JSON.stringify([m, n]))
+  const base = Q.profilo(s, F34c).base
+  uguale('i punti uno dietro l’altro sono una maniglia sola', W.gruppiNodi(s, w, base).map((g) => g.nodi.length), [2, 2])
+  // agganci: a piombo, in piano, gli angoli che ci sono
+  const p = inPiedi(F34c)
+  const v = W.asseVista(p, 'davanti')
+  const b = Q.profilo(p, F34c).base
+  const era = W.proietta(v, [p.nodi[2].x, 0, b + p.nodi[2].z])
+  const guide = W.guide(p, F34c, v, b, [2])
+  const o = { da: era, sotto: K.altezzaNodo(p, [F34c], 2), vicino: 0.15, libero: false }
+  const testi = (q) => W.aggancia(guide, q, o).guide.map((g) => g.testo).sort()
+  uguale('vicino a dov’era: in piano e a piombo', testi({ u: era.u + 0.05, z: era.z - 0.06 }), ['a piombo', 'in piano'])
+  const R = 5
+  const [da, g] = [W.proietta(v, [0, 0, b + p.nodi[1].z]), rad(120 - 90)]
+  const a = W.aggancia(guide, { u: da.u + R * Math.cos(g), z: da.z + R * Math.sin(g) + 0.04 }, o)
+  prova('si ferma sui 120° con il montante', a.guide.some((x) => x.testo === '120°') && Math.abs(Math.atan2(a.z - da.z, a.u - da.u) - g) < 1e-9, JSON.stringify(a))
+  const q = W.aggancia(guide, { u: 7.333, z: 6.121 }, { ...o, vicino: 0.001 })
+  prova('lontano dalle linee: altezza da terra ai 5 cm', Math.abs(((q.z - era.z + o.sotto) / 0.05) % 1) < 1e-6 || Math.abs((((q.z - era.z + o.sotto) / 0.05) % 1) - 1) < 1e-6, JSON.stringify(q))
+  uguale('con Maiusc non si aggancia', W.aggancia(guide, { u: 7.333, z: 6.121 }, { ...o, libero: true }), { u: 7.333, z: 6.121, guide: [] })
+}
+{
+  // alzando un capo con il dito l'americana tiene i suoi pezzi
+  const s = M.monta(forma(F34c, [{ x: 0, y: 0 }, { x: 8, y: 0 }], [[0, 1]], 5), [F34c]).struttura
+  const u = W.asseVista(s, 'davanti')
+  const b = Q.profilo(s, F34c).base
+  const t = W.tenuta(s, u, b, [1])
+  const x = W.tieni({ u: 8, z: b + 2, guide: [] }, t, 2)
+  prova('tiene gli 8 m e l’altezza a cui lo si porta', Math.abs(Math.hypot(x.u - t.u, x.z - t.z) - 8) < 1e-9 && x.z === b + 2)
+  prova('tirato via apposta si allunga', W.tieni({ u: 9, z: b, guide: [] }, t, 0).u === 9)
+  prova('un colmo tra due falde non ha una lunghezza da tenere', W.tenuta(A.spezzaLato(s, 0).struttura, u, b, [2]) === null)
+}
+{
+  // gli archi tirati si fermano sui raggi che esistono
+  const s = forma(F34c, [{ x: 0, y: 0 }, { x: 7.71, y: 0 }], [[0, 1, 1, 90]], 5)
+  const u = W.asseVista(s, 'davanti')
+  const b = Q.profilo(s, F34c).base
+  const presa = W.tiraArco(A.latiStruttura(s)[0], u, b)
+  const raggi = K.raggiCurvi(F34c)
+  const tira = (z, libero) => W.arcoTirato(s, 0, presa, { u: 3.855, z: b + z }, raggi, 0.1, libero)
+  prova('tirato fin quasi a mezzo cerchio: mezzo cerchio, con i curvi veri', Math.abs(tira(3.8).freccia - 3.855) < 1e-9 && K.arcoEsatto(K.impostaArco(s, [F34c], 0, tira(3.8).freccia, tira(3.8).piano).struttura, [F34c], 0), JSON.stringify(tira(3.8)))
+  prova('tirato sotto la corda: arco in basso', tira(-1.2).piano === 270 && K.formaArco({ ...s.lati[0], curva: 1.2, piano: -90 }) === 'basso' && K.formaArco(K.conArco(s, 0, tira(-1.2).freccia, tira(-1.2).piano).lati[0]) === 'basso')
+  uguale('riportato sulla corda: dritto', K.conArco(s, 0, tira(0.05).freccia, 90).lati[0], { a: 0, b: 1, curva: 0 })
+  prova('in un cerchio orizzontale visto di lato non c’è niente da tirare', W.tiraArco(A.latiStruttura(forma(F34c, [{ x: 0, y: 0 }, { x: 5, y: 0 }], [[0, 1, 1]], 5))[0], u, b) === null)
+  // la proposta scelta si può montare, anche se i curvi nel tipo non c'erano
+  const senza = { ...C.conSerie(A.nuovaVoce(vuoto, 'struttura', 'americana'), C.serieVoce(F34, Object.fromEntries(F34.pezzi.filter((p) => p.tipo === 'dritto').map((p) => [p.id, rif(p.id, p.nome)])))), id: 'senza-curvi', giunto: 'angolo' }
+  const strano = { ...forma(F34c, [{ x: 0, y: 0 }, { x: 8, y: 0 }], [[0, 1, 1.5, 90]], 5), voce: senza.id }
+  const doc = { voci: [senza], elementi: [strano], sfondo: null }
+  for (const pr of K.proposteArco(strano, [senza], 0)) {
+    const d = K.usaProposta(doc, strano.id, pr)
+    const x = d.elementi[0]
+    prova(`scelta «${pr.titolo}»: nel disegno si monta, e nella lista ci sono solo pezzi veri`, M.eMontata(x, d.voci) && (pr.tipo === 'dritti' || K.arcoEsatto(x, d.voci, 0)) && A.dettaglioStruttura(x, d.voci).righe.length > 0 && !A.dettaglioStruttura(x, d.voci).approssimata, JSON.stringify(A.dettaglioStruttura(x, d.voci).righe.map((r) => [r.articolo.nome, r.quantita])))
+  }
+}
+{
+  // torri sotto un anello inclinato: la stessa altezza da qualunque lato le si guardi
+  const torreP = { ...torre, pezzi: [3, 2, 1, 0.5].map((l) => ({ articolo: rif(`t${l}`, `Torre ${l} m`), lunghezza: l, raggio: 0 })) }
+  const s = K.conPendenza(anello(3), [F34c, torreP], 15, { x: 1, y: 0 })
+  const cime = s.nodi.map((_, n) => s.lati.flatMap((l, i) => (l.a === n || l.b === n ? [A.cimaTorre(s, [F34c, torreP], { id: 't', voce: 'torre', numero: 1, lato: i, t: l.a === n ? 0 : 1 })] : [])))
+  prova('torre su un angolo in pendenza: una altezza sola', cime.every((c) => c.length === 2 && Math.abs(c[0] - c[1]) < 1e-9), JSON.stringify(cime))
+  const con = { ...s, sostegni: s.nodi.map((_, n) => ({ id: `t${n}`, voce: 'torre', numero: n + 1, lato: s.lati.findIndex((l) => l.a === n), t: 0 })) }
+  const d = A.dettaglioStruttura(con, [F34c, torreP])
+  prova('avvisi: ognuno una volta sola', new Set(d.avvisi).size === d.avvisi.length && d.avvisi.length > 0)
+  uguale('torri contate per altezza', d.sostegni.map((x) => x.numeri.length).sort(), [2, 2])
+}
+
 await app.chiudi()
 console.log(`\n${bene} prove a posto, ${male.length} no`)
 if (male.length) console.log(male.map((x) => ` - ${x}`).join('\n'))
-console.log('Non provati qui: archi in alto e in basso, cerchio verticale (tappa 3).')
 process.exit(male.length ? 1 : 0)

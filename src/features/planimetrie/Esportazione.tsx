@@ -5,7 +5,7 @@ import { Chips } from '../../components/ui/Chips'
 import { Pulsante } from '../../components/ui/Pulsante'
 import { messaggioErrore } from '../inventario/azioni'
 import type { LavoroCompleto } from '../lavori/dati'
-import { haAllestimento } from './allestimento'
+import { ePiatta, haAllestimento } from './allestimento'
 import type { Documento } from './modello'
 
 type Scelta = 'A4' | 'A3' | 'PNG'
@@ -25,6 +25,7 @@ export function Esportazione({ nome, doc, lavoro, sfondoUrl, misure, indietro }:
   const [occupato, setOccupato] = useState<'scarica' | 'condividi' | null>(null)
   const conAllestimento = haAllestimento(doc)
   const [allestimento, setAllestimento] = useState(true)
+  const salgono = doc.elementi.some((e) => e.tipo === 'struttura' && !ePiatta(e))
 
   async function file(): Promise<File> {
     const f = await import('./creaFile')
@@ -101,7 +102,7 @@ export function Esportazione({ nome, doc, lavoro, sfondoUrl, misure, indietro }:
         {scelta === 'PNG'
           ? 'Immagine da mandare in chat o inserire in altri documenti, con nome, lavoro e scala grafica.'
           : `Pagina ${scelta} con il disegno a una scala tonda (1:100, 1:200…), il cartiglio con lavoro e cliente e la scala grafica.`}
-        {conAllestimento && allestimento ? (scelta === 'PNG' ? ' Accanto al disegno, la legenda.' : ' Accanto al disegno la legenda; nelle pagine dopo, il materiale dell’allestimento.') : ''}
+        {conAllestimento && allestimento ? (scelta === 'PNG' ? ' Accanto al disegno, la legenda.' : ` Accanto al disegno la legenda; nelle pagine dopo, ${salgono ? 'le strutture viste di lato e ' : ''}il materiale dell’allestimento.`) : ''}
       </p>
       {conAllestimento && (
         <label className="mt-3 flex items-center gap-3 rounded-xl bg-superficie-2 px-3 py-2.5 text-[15px]">

@@ -1,5 +1,5 @@
 import { createContext, memo, useContext, type ReactNode } from 'react'
-import { centroStruttura, dettaglioStruttura, giunti, latiStruttura, moduli, puntoSostegno, viaLato, type GiuntoNodo } from './allestimento'
+import { centroStruttura, dettaglioStruttura, giunti, latiStruttura, moduli, puntoSostegno, testoAltezze, viaLato, type GiuntoNodo, type LatoMondo } from './allestimento'
 import { applica } from './americane/spazio'
 import { arredo } from './arredi'
 import { SimboloArredo } from './SimboloArredo'
@@ -14,9 +14,6 @@ import {
   gradi,
   metri,
   metriQuadri,
-  direzioneLato,
-  puntiLato,
-  puntoLato,
   type Apparecchio,
   type Documento,
   type Livello,
@@ -30,7 +27,7 @@ import {
   type Zona,
 } from './modello'
 import { disponi, larghezzaTesto, type Ingombro, type Scritta } from './scritte'
-import { FormaApparecchio, FormaSostegno, TrattoAmericana, TrattoCurvo } from './Simboli'
+import { FormaApparecchio, FormaSostegno, Montante, TrattoAmericana, TrattoCurvo } from './Simboli'
 
 /**
  * Disegno della planimetria in SVG, in METRI (1 unità = 1 m).
@@ -187,10 +184,12 @@ function ingombroArredo(o: Oggetto): Ingombro[] {
 /** I lati dritti e orizzontali o verticali di un'americana */
 function ingombriStruttura(s: Struttura, sezione: number, u: number): Ingombro[] {
   return latiStruttura(s).flatMap((x) => {
-    const l = Math.abs(x.b.x - x.a.x)
-    const h = Math.abs(x.b.y - x.a.y)
-    if (x.curva || Math.min(l, h) > 0.02 * Math.max(l, h)) return []
-    return [{ id: s.id, x: (x.a.x + x.b.x) / 2, y: (x.a.y + x.b.y) / 2, l: l + sezione + 2 * u, h: h + sezione + 2 * u }]
+    const r = x.stesa
+    if (!r) return []
+    const l = Math.abs(r.b.x - r.a.x)
+    const h = Math.abs(r.b.y - r.a.y)
+    if (Math.min(l, h) > 0.02 * Math.max(l, h)) return []
+    return [{ id: s.id, x: (r.a.x + r.b.x) / 2, y: (r.a.y + r.b.y) / 2, l: l + sezione + 2 * u, h: h + sezione + 2 * u }]
   })
 }
 
@@ -429,12 +428,22 @@ function DisegnoTesto({ t, interattivo }: { t: Testo; interattivo: boolean }) {
   )
 }
 
-type LatoM = ReturnType<typeof latiStruttura>[number]
-const angoloLato = (l: LatoM) => {
-  const ang = direzioneLato(l.a, l.b, l.curva, 0.5)
+const angoloLato = (l: LatoMondo) => {
+  const ang = l.direzione(0.5)
   return ang > 90 || ang < -90 ? ang + 180 : ang
 }
-const nomeStruttura = (s: Struttura, elenco: Voce[]) => `${s.nome} · ↑ ${metri(s.quota)}${dettaglioStruttura(s, elenco).avvisi.length ? ' ⚠' : ''}`
+const nomeStruttura = (s: Struttura, elenco: Voce[]) => {
+  const d = dettaglioStruttura(s, elenco)
+  return `${s.nome} · ${testoAltezze(d.altezze)}${d.avvisi.length ? ' ⚠' : ''}`
+}
+/** Metri del lato come si vede dall'alto */
+const lungoInPianta = (l: LatoMondo) => {
+  if (l.piatto) return l.lunghezza
+  const r = l.stesa
+  return r ? distanza(r.a, r.b) : l.lunghezza
+}
+/** La sua misura: di un arco in piedi si vede la corda, la misura è quella lungo la curva */
+const testoLungo = (l: LatoMondo, verificata: boolean) => `${!l.piatto && l.curva && l.stesa ? 'arco ' : ''}${metri(l.lunghezza, verificata)}`
 
 /** Nome (fuori), sigle dei sostegni (verso l'esterno) e lunghezze dei lati (dentro) */
 function scritteStruttura(s: Struttura, voci: Map<string, Voce>, u: number, f: number, misure: boolean, verificata: boolean): { nome: Scritta; sostegni: Scritta[]; misure: Scritta[] } {
@@ -443,9 +452,9 @@ function scritteStruttura(s: Struttura, voci: Map<string, Voce>, u: number, f: n
   const latiM = latiStruttura(s)
   const centro = centroStruttura(s)
   /** punto lungo il lato, spostato di «d» verso fuori (verso 1) o dentro (−1) */
-  const accanto = (l: LatoM, t: number, d: number, verso: 1 | -1): Punto => {
-    const q = puntoLato(l.a, l.b, l.curva, t)
-    const dir = (direzioneLato(l.a, l.b, l.curva, t) * Math.PI) / 180
+  const accanto = (l: LatoMondo, t: number, d: number, verso: 1 | -1): Punto => {
+    const q = l.punto(t)
+    const dir = (l.direzione(t) * Math.PI) / 180
     const n = { x: -Math.sin(dir), y: Math.cos(dir) }
     const segno = ((q.x - centro.x) * n.x + (q.y - centro.y) * n.y < 0 ? -1 : 1) * verso
     return { x: q.x + n.x * d * segno, y: q.y + n.y * d * segno }
@@ -453,9 +462,9 @@ function scritteStruttura(s: Struttura, voci: Map<string, Voce>, u: number, f: n
   // nome: accanto ai lati più lunghi, fuori o dentro. Mai lontano: sembrerebbe il nome di un'altra
   const testo = nomeStruttura(s, elenco)
   const meta = (larghezzaTesto(testo, 11 * f) / 2) * u
-  const lunghi = [...latiM].sort((a, b) => b.lunghezza - a.lunghezza)
-  const distacco = (l: LatoM) => {
-    const dir = (direzioneLato(l.a, l.b, l.curva, 0.5) * Math.PI) / 180
+  const lunghi = [...latiM].sort((a, b) => lungoInPianta(b) - lungoInPianta(a))
+  const distacco = (l: LatoMondo) => {
+    const dir = (l.direzione(0.5) * Math.PI) / 180
     // accanto a un lato verticale la scritta (orizzontale) va scostata di mezza larghezza
     return sez / 2 + Math.abs(Math.sin(dir)) * meta + 12 * u * f
   }
@@ -475,12 +484,12 @@ function scritteStruttura(s: Struttura, voci: Map<string, Voce>, u: number, f: n
   })
   const lunghezze = misure
     ? latiM
-        .filter((l) => l.lunghezza >= 50 * u)
+        .filter((l) => lungoInPianta(l) >= 50 * u)
         .map((l): Scritta => {
           const o = sez / 2 + 9 * u * f
           return {
             chiave: `${s.id}:m${l.i}`,
-            testo: metri(l.lunghezza, verificata),
+            testo: testoLungo(l, verificata),
             dim: 10 * f,
             angolo: angoloLato(l),
             posti: ([-1, 1] as const).flatMap((v) => [0.5, 0.35, 0.65, 0.2, 0.8].map((t) => accanto(l, t, o, v))),
@@ -501,9 +510,11 @@ const DA_CORREGGERE = '#d97706'
  */
 function Giunto({ g, s, sez, c, u }: { g: GiuntoNodo; s: Struttura; sez: number; c: string; u: number }) {
   const p = s.nodi[g.nodo]
-  const bracci = g.lati.map((l) => {
+  // i lati che salgono dritti dall'alto non hanno braccio: lì si vede il montante
+  const bracci = g.lati.flatMap((l) => {
     const d = viaLato(s, l.lato, l.capo).d
-    return { x: d[0], y: -d[1], k: l.ingombro }
+    const piano = Math.hypot(d[0], d[1])
+    return piano < 0.02 ? [] : [{ x: d[0] / piano, y: -d[1] / piano, k: l.ingombro * piano }]
   })
   const segno = g.tipo === 'manca' ? MANCA : g.tipo === 'vecchio' ? DA_CORREGGERE : null
   const tinta = segno ?? c
@@ -563,17 +574,22 @@ function DisegnoStruttura({ s, voci, u, misure, verificata, interattivo, posto }
   const g = giunti(s, voce, elenco)
   return (
     <g data-id={interattivo ? s.id : undefined}>
-      {latiM.map((l) =>
-        l.curva === 0 ? (
-          <g key={l.i} transform={`translate(${l.a.x} ${l.a.y}) rotate(${gradi(Math.atan2(l.b.y - l.a.y, l.b.x - l.a.x))})`} pointerEvents="none">
-            <TrattoAmericana L={distanza(l.a, l.b)} s={sez} c={c} u={u} />
+      {latiM.map((l) => {
+        const r = l.stesa
+        if (!r)
+          return (
+            <g key={l.i} pointerEvents="none">
+              <TrattoCurvo l={l} s={sez} c={c} u={u} />
+            </g>
+          )
+        const L = distanza(r.a, r.b)
+        const montante = !l.piatto && L < sez / 2
+        return (
+          <g key={l.i} transform={`translate(${r.a.x} ${r.a.y}) rotate(${montante ? l.direzione(0.5) : gradi(Math.atan2(r.b.y - r.a.y, r.b.x - r.a.x))})`} pointerEvents="none">
+            {montante ? <Montante s={sez} c={c} u={u} /> : <TrattoAmericana L={L} s={sez} c={c} u={u} />}
           </g>
-        ) : (
-          <g key={l.i} pointerEvents="none">
-            <TrattoCurvo a={l.a} b={l.b} curva={l.curva} s={sez} c={c} u={u} />
-          </g>
-        ),
-      )}
+        )
+      })}
       {g.map((x, i) => x && <Giunto key={`g${i}`} g={x} s={s} sez={sez} c={c} u={u} />)}
       {s.sostegni.map((x) => {
         const t = voci.get(x.voce)
@@ -592,20 +608,22 @@ function DisegnoStruttura({ s, voci, u, misure, verificata, interattivo, posto }
         latiM.map((l) => (
           <polyline
             key={`h${l.i}`}
-            points={puntiLato(l.a, l.b, l.curva)
+            points={l
+              .punti()
               .map((q) => `${q.x},${q.y}`)
               .join(' ')}
             fill="none"
             stroke="transparent"
             strokeWidth={Math.max(sez, 22 * u)}
+            strokeLinecap={l.piatto ? undefined : 'round'}
             pointerEvents="stroke"
           />
         ))}
       <Etichetta p={posto(`${s.id}:nome`)} testo={nomeStruttura(s, elenco)} u={u} dim={11} colore={c} grassetto />
       {misure &&
         latiM.map((l) => {
-          if (l.lunghezza < 50 * u) return null
-          return <Etichetta key={`m${l.i}`} p={posto(`${s.id}:m${l.i}`)} testo={metri(l.lunghezza, verificata)} u={u} dim={10} angolo={angoloLato(l)} colore={c} />
+          if (lungoInPianta(l) < 50 * u) return null
+          return <Etichetta key={`m${l.i}`} p={posto(`${s.id}:m${l.i}`)} testo={testoLungo(l, verificata)} u={u} dim={10} angolo={angoloLato(l)} colore={c} />
         })}
     </g>
   )

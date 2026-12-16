@@ -249,6 +249,24 @@ vedere la lista. In fondo il grafico dei prossimi 14 giorni.
 - **Pezzi, lato per lato** (nella scheda della struttura): ogni lato è una fila
   di pezzi e cubi. Tocca un pezzo per metterci dopo una torre, cambiarlo,
   toglierlo o aggiungerne uno; tocca un cubo per mettere o togliere la torre.
+- **Vista di lato** («Lato» in alto, accanto a Pianta e 3D): una struttura alla
+  volta, davanti o di fianco, con il righello delle altezze da terra. È qui che si
+  fanno portali, pendenze e archi, che dall'alto sono solo una riga:
+  - *trascina un punto* per alzarlo: l'americana s'inclina con gli stessi pezzi e
+    si ferma da sola a piombo, in piano e sugli angoli che esistono (es. 120°). Un
+    portale resta a squadra. Con Maiusc si muove libero;
+  - *il «+»* a metà lato aggiunge un punto: tirato in su fa un tetto a due falde;
+  - *tocca un lato* e nella scheda scegli la forma: dritto, curvo in piano, arco
+    in alto, in basso o inclinato; poi scrivi il raggio, l'altezza dell'arco o i
+    gradi. Il **rombo** sull'arco lo tira con il dito;
+  - se l'arco **non si fa con i pezzi veri** l'app lo dice e propone i curvi più
+    vicini o pezzi dritti con angoli, scrivendo cosa cambia («larghezza da 8 a
+    8,05 m»): tocchi quella che vuoi;
+  - *trascina un lato dritto* per spostare o alzare tutta la struttura.
+- **Altezze e pendenza scritte**: nella scheda, tocca un punto per la sua
+  altezza; in «Pendenza e altre azioni» inclini tutta la struttura di tot gradi o
+  la rimetti in piano. Motori, torri e apparecchi appesi seguono l'altezza vera
+  del punto in cui stanno.
 - Se apri un disegno vecchio con misure che non tornano, la scheda lo dice:
   **«Monta con i pezzi veri»** lo sistema.
 - **Struttura selezionata**: misure (es. 9,29 × 4,29 m), altezza, apparecchi
@@ -257,8 +275,8 @@ vedere la lista. In fondo il grafico dei prossimi 14 giorni.
   35 cm in su), sbalzi oltre 1 m, tratti senza sostegni, quota fuori
   dall'altezza della torre elevatrice, pezzi curvi mancanti. Sono indicazioni
   prudenti, **non un calcolo strutturale**: valgono le tabelle del
-  costruttore. Qui cambi nome e altezza; tocchi un punto per cambiare la
-  lunghezza e il **raggio** dei suoi lati (0 = dritto; «Inverti la curva»),
+  costruttore. Qui cambi nome e altezza; tocchi un punto e poi
+  uno dei suoi lati per cambiarne lunghezza, altezza e forma (dritto o ad arco),
   togliere il punto o mettere lì una torre; «T2 su ogni angolo», Ruota 90°,
   Chiudi ad anello / Apri l'anello, Duplica (con gli appesi), Blocca,
   Nascondi, Cambia tipo, Elimina. Sul disegno: trascini gli
@@ -298,7 +316,8 @@ vedere la lista. In fondo il grafico dei prossimi 14 giorni.
   rete), poi si apre anche offline. Le altezze dei muri e degli oggetti si
   cambiano nel loro pannello.
 - **Esporta**: con l'allestimento il PDF ha la legenda accanto al disegno e,
-  nelle pagine dopo, il materiale (con i tipi da scegliere); il PNG ha la
+  nelle pagine dopo, le strutture che salgono **viste di lato** in scala (con
+  altezze, misure e pezzi) e il materiale (con i tipi da scegliere); il PNG ha la
   legenda a destra. Si può esportare anche senza allestimento.
 
 **Per i dipendenti** (cosa vede chi entra con il nome utente)

@@ -44,10 +44,12 @@ import {
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { disegnaPezzi, nuovaOfficina3d, scegliDettaglio, type Officina3d } from './americana3d'
-import { altezze, posaStruttura, posaTorre, type Posato } from './americane/posa'
+import { eVerticale } from './americane/asse'
+import { posaStruttura, posaTorre, type Posato } from './americane/posa'
+import { profilo } from './americane/quote'
 import { arredo, pezziArredo } from './arredi'
 import { arredo3d, tribuna3d } from './arredi3d'
-import { appendibile, appesiA, lati, latiStruttura, moduli, pianoSotto, posaApparecchio, puntoSostegno, sopraPalco, strutturaDi, testoPosa, torreSola } from './allestimento'
+import { appendibile, appesiA, ePiatta, lati, latiStruttura, moduli, pianoSotto, posaApparecchio, puntoPiuVicino, puntoSostegno, sopraPalco, strutturaDi, testoPosa, torreSola, type LatoMondo } from './allestimento'
 import {
   angoliOggetto,
   APERTURE,
@@ -55,9 +57,7 @@ import {
   distanza,
   eOggetto,
   formatta,
-  puntiLato,
   proiezioneSegmento,
-  puntoLato,
   riquadro,
   riquadroDocumento,
   SIMBOLI,
@@ -551,22 +551,16 @@ function sincronizza(sc: Costruita, doc: Documento) {
       const colore = voce?.colore ?? GRIGIO
       const s = voce?.larghezza ?? 0.29
       const posata = posaStruttura(e, doc.voci)
-      const y = posata.asse
-      let lungo: { m: Punto; l: number } | null = null
+      const alto = profilo(e, voce)
+      let lungo: { m: Punto; y: number; l: number } | null = null
       // la presa per il dito copre tutto il lato, giunti compresi
       const ps = Math.max(0.35, s * 1.6)
       for (const l of latiStruttura(e)) {
         if (l.lunghezza < 1e-3) continue
-        const punti = puntiLato(l.a, l.b, l.curva)
-        for (let k = 0; k < punti.length - 1; k++) {
-          const [p, q] = [punti[k], punti[k + 1]]
-          const pr = new Mesh(geo.box, f.presa)
-          pr.scale.set(distanza(p, q), ps, ps)
-          pr.position.set((p.x + q.x) / 2, y, (p.y + q.y) / 2)
-          pr.rotation.y = -Math.atan2(q.y - p.y, q.x - p.x)
-          gs.add(pr)
-        }
-        if (!lungo || l.lunghezza > lungo.l) lungo = { m: puntoLato(l.a, l.b, l.curva, 0.5), l: l.lunghezza }
+        for (const [p, q] of segmentiAsse(l, alto.base)) gs.add(scatolaTra(new Mesh(geo.box, f.presa), p, q, ps))
+        // il nome sta a metà del lato più lungo (un montante lo è di rado: meglio la traversa)
+        const conta = l.lunghezza * (eVerticale(l.verso) ? 0.1 : 1)
+        if (!lungo || conta > lungo.l) lungo = { m: l.punto(0.5), y: alto.sopra(l.i, 0.5), l: conta }
       }
       const daDisegnare = posata.pezzi.map((pezzo) => ({ pezzo, colore }))
       for (const t of posata.torri) {
@@ -574,8 +568,8 @@ function sincronizza(sc: Costruita, doc: Documento) {
         baseTorre(gs, t.voce, t.piede[0], -t.piede[1], Math.atan2(t.su[1], t.su[0]))
         const largo = Math.max(0.35, t.voce.larghezza * 1.6)
         const pr = new Mesh(geo.box, f.presa)
-        pr.scale.set(largo, e.quota, largo)
-        pr.position.set(t.piede[0], e.quota / 2, -t.piede[1])
+        pr.scale.set(largo, t.cima, largo)
+        pr.position.set(t.piede[0], t.cima / 2, -t.piede[1])
         gs.add(pr)
       }
       for (const { pezzo: p } of daDisegnare) if (p.misura) cartellino(p.misura.lunghezza, p.misura.p[0], p.misura.p[2], -p.misura.p[1], e.id)
@@ -585,7 +579,9 @@ function sincronizza(sc: Costruita, doc: Documento) {
         if (!t) continue
         const p = puntoSostegno(e, x)
         const ct = t.colore
-        let alto = posata.sopra + 0.35
+        // l'altezza è quella dell'americana proprio lì, anche su un arco o in pendenza
+        const [sotto, sopra] = [alto.sotto(x.lato, x.t), alto.sopra(x.lato, x.t)]
+        let scritta = sopra + 0.35
         // le torri in americana sono già montate con il resto
         if (t.simbolo === 'elevatrice') {
           const lx = Math.max(0.5, t.larghezza)
@@ -600,20 +596,19 @@ function sincronizza(sc: Costruita, doc: Documento) {
             [0, -lz / 2],
           ])
             cubo(gs, scuro, 0.14, 0.04, 0.14, p.x + dx, 0.02, p.y + dz)
-          if (e.quota > 0.5) cubo(gs, metallo, 0.16, e.quota - 0.5, 0.16, p.x, 0.5 + (e.quota - 0.5) / 2, p.y)
-          cubo(gs, mat(ct, { metallo: 0.3 }), 0.45, 0.05, 0.45, p.x, e.quota - 0.025, p.y)
-          alto = posata.sopra + 0.55
+          if (sotto > 0.5) cubo(gs, metallo, 0.16, sotto - 0.5, 0.16, p.x, 0.5 + (sotto - 0.5) / 2, p.y)
+          cubo(gs, mat(ct, { metallo: 0.3 }), 0.45, 0.05, 0.45, p.x, sotto - 0.025, p.y)
+          scritta = sopra + 0.55
         } else if (t.simbolo !== 'torre') {
           // motore a catena: corpo sopra l'americana, catena verso l'alto
-          const sopra = posata.sopra
           cubo(gs, mat(ct, { metallo: 0.3 }), 0.3, 0.42, 0.3, p.x, sopra + 0.32, p.y)
           cubo(gs, scuro, 0.06, 0.1, 0.06, p.x, sopra + 0.06, p.y)
           cubo(gs, metallo, 0.025, 1.4, 0.025, p.x, sopra + 0.53 + 0.7, p.y)
-          alto = sopra + 0.8
+          scritta = sopra + 0.8
         }
-        sigla(`${t.sigla}.${x.numero}`, ct, p.x, alto, p.y, e.id)
+        sigla(`${t.sigla}.${x.numero}`, ct, p.x, scritta, p.y, e.id)
       }
-      if (lungo) sigla(e.nome || voce?.sigla || 'Struttura', colore, lungo.m.x, posata.sopra + 0.35, lungo.m.y, e.id)
+      if (lungo) sigla(e.nome || voce?.sigla || 'Struttura', colore, lungo.m.x, lungo.y + 0.35, lungo.m.y, e.id)
       metti(gs, e.id)
       disegnaPezzi(f.americane, gs, daDisegnare)
     })
@@ -955,11 +950,26 @@ type Motore = {
 
 const PASSO_SPOSTA = 0.05
 
+/** L'asse di un lato nella scena, a pezzetti dritti (base = altezza dell'asse nel nodo più basso) */
+function segmentiAsse(l: LatoMondo, base: number): [Vector3, Vector3][] {
+  const punti = l.punti3().map(([x, y, z]) => new Vector3(x, base + z, -y))
+  return punti.slice(1).map((q, i) => [punti[i], q])
+}
+/** Una scatola stesa da p a q, spessa d; «extra» = quanto è più lunga */
+function scatolaTra(m: Mesh, p: Vector3, q: Vector3, d: number, extra = 0): Mesh {
+  const v = q.clone().sub(p)
+  const L = v.length()
+  m.scale.set(L + extra, d, d)
+  m.position.copy(p).add(q).multiplyScalar(0.5)
+  if (L > 1e-6) m.quaternion.setFromUnitVectors(new Vector3(1, 0, 0), v.divideScalar(L))
+  return m
+}
+
 /** Riquadro di palchi, strutture e apparecchi: la parte da inquadrare (null se non ce ne sono) */
 function riquadroAllestimento(d: Documento) {
   const punti: Punto[] = []
   for (const e of d.elementi) {
-    if (e.tipo === 'struttura') for (const l of latiStruttura(e)) punti.push(...puntiLato(l.a, l.b, l.curva))
+    if (e.tipo === 'struttura') for (const l of latiStruttura(e)) punti.push(...l.punti())
     else if (e.tipo === 'apparecchio') punti.push(e)
     else if (eOggetto(e) && (e.tipo === 'palco' || arredo(e))) punti.push(...angoliOggetto(e))
   }
@@ -1222,8 +1232,23 @@ function creaMotore(nodo: HTMLElement, ganci: { current: Ganci }, bussola: { cur
       .intersectObject(costruita.radice, true)
       .filter((h) => !(h.object instanceof LineSegments) && !dentro(h.object, costruita.fasci) && visibile(h.object) && !trasparente(h.object) && !(salta && salta.has(elDi(h.object) ?? '')))
   const strutture = () => (doc?.elementi ?? []).filter((e): e is Struttura => e.tipo === 'struttura' && e.lati.length > 0)
-  /** quota dell'asse dell'americana */
-  const asse = (s: Struttura) => altezze(s, trovaVoce(doc!, s.voce)).asse
+  /** l'asse dell'americana nella scena, a pezzetti: sul lato, da t0 a t1 */
+  type Pezzetto = { lato: number; a: Vector3; b: Vector3; t0: number; t1: number }
+  const assi = new Map<Struttura, Pezzetto[]>()
+  const asse = (s: Struttura): Pezzetto[] => {
+    let r = assi.get(s)
+    if (!r) {
+      const base = profilo(s, trovaVoce(doc!, s.voce)).base
+      r = latiStruttura(s).flatMap((l) => segmentiAsse(l, base).map(([a, b], i, tutti) => ({ lato: l.i, a, b, t0: i / tutti.length, t1: (i + 1) / tutti.length })))
+      assi.set(s, r)
+    }
+    return r
+  }
+  /** altezza dell'asse nel punto dell'americana più vicino a p, guardando dall'alto */
+  const altezzaAsse = (s: Struttura, p: Punto) => {
+    const x = puntoPiuVicino(s, p)
+    return profilo(s, trovaVoce(doc!, s.voce)).asse(x.lato, x.t)
+  }
 
   // ----- distanze sullo schermo: il dito ragiona su quello che si vede -----
   const vCam = new Vector3()
@@ -1234,14 +1259,15 @@ function creaMotore(nodo: HTMLElement, ganci: { current: Ganci }, bussola: { cur
     vCam.applyMatrix4(camera.projectionMatrix)
     return new Vector2(((vCam.x + 1) / 2) * tela.clientWidth, ((1 - vCam.y) / 2) * tela.clientHeight)
   }
-  /** pixel tra il punto (x, y) della tela e il segmento a-b della scena (la parte davanti alla camera) */
-  const pxDaSegmento = (x: number, y: number, a: Vector3, b: Vector3): number => {
+  /** pixel tra il punto (x, y) della tela e il segmento a-b della scena (la parte davanti alla camera), e il punto del segmento */
+  const suSegmento = (x: number, y: number, a: Vector3, b: Vector3): { px: number; p: Vector3 } | null => {
     const ca = a.clone().applyMatrix4(camera.matrixWorldInverse)
     const cb = b.clone().applyMatrix4(camera.matrixWorldInverse)
     const zMax = -camera.near * 1.01
-    if (ca.z > zMax && cb.z > zMax) return Infinity
+    if (ca.z > zMax && cb.z > zMax) return null
     if (ca.z > zMax) ca.lerp(cb, (zMax - ca.z) / (cb.z - ca.z))
     else if (cb.z > zMax) cb.lerp(ca, (zMax - cb.z) / (ca.z - cb.z))
+    const [da, fino] = [ca.clone(), cb.clone()]
     ca.applyMatrix4(camera.projectionMatrix)
     cb.applyMatrix4(camera.projectionMatrix)
     const L = tela.clientWidth
@@ -1252,19 +1278,17 @@ function creaMotore(nodo: HTMLElement, ganci: { current: Ganci }, bussola: { cur
     const dy = ((1 - cb.y) / 2) * H - ay
     const l2 = dx * dx + dy * dy
     const u = l2 > 0 ? Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0
-    return Math.hypot(ax + dx * u - x, ay + dy * u - y)
+    // dallo schermo alla scena: quello che è più lontano dalla camera si vede più corto
+    const v = (u * da.z) / (u * da.z + (1 - u) * fino.z)
+    return { px: Math.hypot(ax + dx * u - x, ay + dy * u - y), p: da.lerp(fino, Number.isFinite(v) ? v : u).applyMatrix4(camera.matrixWorld) }
   }
   /** pixel tra il dito e l'asse della struttura, sullo schermo (solo i tratti entro «raggio» metri da «vicino», se c'è) */
   const pxStruttura = (s: Struttura, cx: number, cy: number, vicino?: Punto, raggio = 1.5) => {
     const b = tela.getBoundingClientRect()
-    const h = asse(s)
     let min = Infinity
-    for (const l of latiStruttura(s)) {
-      const pts = puntiLato(l.a, l.b, l.curva)
-      for (let i = 0; i < pts.length - 1; i++) {
-        if (vicino && proiezioneSegmento(vicino, pts[i], pts[i + 1]).d > raggio) continue
-        min = Math.min(min, pxDaSegmento(cx - b.left, cy - b.top, new Vector3(pts[i].x, h, pts[i].y), new Vector3(pts[i + 1].x, h, pts[i + 1].y)))
-      }
+    for (const x of asse(s)) {
+      if (vicino && proiezioneSegmento(vicino, { x: x.a.x, y: x.a.z }, { x: x.b.x, y: x.b.z }).d > raggio) continue
+      min = Math.min(min, suSegmento(cx - b.left, cy - b.top, x.a, x.b)?.px ?? Infinity)
     }
     return min
   }
@@ -1285,11 +1309,24 @@ function creaMotore(nodo: HTMLElement, ganci: { current: Ganci }, bussola: { cur
     }
     return best?.s ?? null
   }
-  /** il punto sotto il dito sul piano dell'asse della struttura, in pianta (k = pixel per metro lì) */
-  const puntoAsse = (s: Struttura, cx: number, cy: number): { p: Punto; k: number } | null => {
-    mira(cx, cy)
-    const q = sulPiano(pianoA(asse(s)))
-    return q ? { p: { x: q.x, y: q.z }, k: pxPerMetro(q) } : null
+  /**
+   * Il punto della struttura sotto il dito, in pianta (k = pixel per metro lì, h =
+   * altezza). Se sta tutta alla stessa altezza è il punto del suo piano; con
+   * montanti, archi e pendenze è il punto dell'asse più vicino sullo schermo.
+   */
+  const puntoAsse = (s: Struttura, cx: number, cy: number): { p: Punto; k: number; h: number } | null => {
+    let q: Vector3 | null
+    if (ePiatta(s)) {
+      mira(cx, cy)
+      q = sulPiano(pianoA(asse(s)[0]?.a.y ?? 0))
+    } else {
+      const b = tela.getBoundingClientRect()
+      q = asse(s).reduce<{ px: number; p: Vector3 } | null>((best, x) => {
+        const r = suSegmento(cx - b.left, cy - b.top, x.a, x.b)
+        return r && (!best || r.px < best.px) ? r : best
+      }, null)?.p ?? null
+    }
+    return q ? { p: { x: q.x, y: q.z }, k: pxPerMetro(q), h: q.y } : null
   }
   /**
    * Apparecchio od oggetto vicino al dito anche senza toccarlo proprio (entro
@@ -1330,23 +1367,12 @@ function creaMotore(nodo: HTMLElement, ganci: { current: Ganci }, bussola: { cur
 
   /** scatole lungo l'asse della struttura (evidenza e luce), larghe «f» volte la sezione */
   const scatoleStruttura = (g: Group, s: Struttura, m: Material, f: number) => {
-    const sez = trovaVoce(doc!, s.voce)?.larghezza ?? 0.29
-    const y = asse(s)
-    const d = sez * f
-    for (const l of latiStruttura(s)) {
-      const punti = puntiLato(l.a, l.b, l.curva)
-      for (let k = 0; k < punti.length - 1; k++) {
-        const a = punti[k]
-        const b = punti[k + 1]
-        const L = distanza(a, b)
-        if (L < 1e-3) continue
-        const me = new Mesh(gScatola, m)
-        me.scale.set(L + d * 0.5, d, d)
-        me.position.set((a.x + b.x) / 2, y, (a.y + b.y) / 2)
-        me.rotation.y = -Math.atan2(b.y - a.y, b.x - a.x)
-        me.renderOrder = 12
-        g.add(me)
-      }
+    const d = (trovaVoce(doc!, s.voce)?.larghezza ?? 0.29) * f
+    for (const { a, b } of asse(s)) {
+      if (a.distanceTo(b) < 1e-3) continue
+      const me = scatolaTra(new Mesh(gScatola, m), a, b, d, d * 0.5)
+      me.renderOrder = 12
+      g.add(me)
     }
   }
 
@@ -1360,13 +1386,12 @@ function creaMotore(nodo: HTMLElement, ganci: { current: Ganci }, bussola: { cur
     const el = id ? doc.elementi.find((e) => e.id === id) : null
     if (el?.tipo === 'struttura') {
       const sez = trovaVoce(doc, el.voce)?.larghezza ?? 0.29
-      const y = asse(el)
       scatoleStruttura(evidenza, el, mGiallo, 1.45)
       if (g.strumento?.tipo === 'traverso' && g.strumento.primo) {
         const p = g.strumento.primo
         const me = new Mesh(gPallina, mPunto)
         me.scale.setScalar(Math.max(0.22, sez * 1.3))
-        me.position.set(p.x, y, p.y)
+        me.position.set(p.x, altezzaAsse(el, p), p.y)
         me.renderOrder = 11
         evidenza.add(me)
       }
@@ -1488,8 +1513,10 @@ function creaMotore(nodo: HTMLElement, ganci: { current: Ganci }, bussola: { cur
     if (!el || (el.tipo === 'struttura' && el.bloccata)) return null
     if (el.tipo === 'struttura') {
       if (pxStruttura(el, cx, cy) > 30) return null
+      const preso = puntoAsse(el, cx, cy)
+      if (!preso) return null
       mira(cx, cy)
-      const piano = pianoA(asse(el))
+      const piano = pianoA(preso.h)
       const q = sulPiano(piano)
       return q ? { piano, da: q, ids: new Set([el.id, ...appesiA(doc, el).map((a) => a.id)]) } : null
     }
@@ -1518,7 +1545,7 @@ function creaMotore(nodo: HTMLElement, ganci: { current: Ganci }, bussola: { cur
     const app = el?.tipo === 'apparecchio' ? el : null
     const sua = app && doc ? strutturaDi(doc, app) : null
     const b = tela.getBoundingClientRect()
-    const att = app && sua ? aSchermo(new Vector3(app.x, asse(sua), app.y)) : null
+    const att = app && sua ? aSchermo(new Vector3(app.x, altezzaAsse(sua, app), app.y)) : null
     trascina = {
       id,
       dito,
@@ -1908,6 +1935,7 @@ function creaMotore(nodo: HTMLElement, ganci: { current: Ganci }, bussola: { cur
       rimettiLasciati()
       if (modo?.tipo === 'pan') modo.sposta = false
       doc = d
+      assi.clear()
       perId = new Map(d.elementi.map((e) => [e.id, e]))
       // si rifà solo quello che è cambiato
       sincronizza(costruita, d)

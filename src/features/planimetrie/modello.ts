@@ -131,16 +131,21 @@ export type Voce = {
  * se il lato cambia a mano si ricompone da solo. giro = di quanti gradi è
  * girata la sezione attorno all'asse andando da a a b (0 o assente = dritta, con
  * l'apice in su per le triangolari; 90 = verso destra, 180 = in giù).
+ * piano = da che parte sporge l'arco, in gradi attorno alla corda: 0 o assente =
+ * di lato, in piano (come si vede in pianta); 90 = in alto, -90 = in basso; gli
+ * altri stanno in mezzo (arco inclinato).
  */
-export type Lato = { a: number; b: number; curva: number; pezzi?: number[]; giro?: number }
+export type Lato = { a: number; b: number; curva: number; pezzi?: number[]; giro?: number; piano?: number }
 /**
  * Nodo di una struttura. giunto = il pezzo del catalogo scelto a mano; «vecchio»
  * = nei disegni di prima qui si contava un cubo o un angolo a 90° anche se i
  * lati sono messi in un altro modo: resta così, con un avviso, finché non lo si
  * corregge o non si cambia l'angolo (gradi = com'erano messi i lati).
+ * z = metri sopra il nodo più basso della struttura (assente = 0): con due
+ * nodi ad altezze diverse il lato è in pendenza, o verticale.
  */
 export type GiuntoScelto = { pezzo: string } | { vecchio: 'cubo' | 'angolo'; gradi: number[] }
-export type Nodo = Punto & { giunto?: GiuntoScelto }
+export type Nodo = Punto & { giunto?: GiuntoScelto; z?: number }
 /**
  * Sostegno di una struttura (torre in americana, torre elevatrice, motore):
  * sta sul lato «lato», a t (0…1) della sua lunghezza (0 e 1 = sui nodi), così
@@ -151,8 +156,9 @@ export type Sostegno = { id: string; voce: string; numero: number; lato: number;
 export type ModelloStruttura = { forma: string; misure: Record<string, number>; centro: Punto; rotazione: number }
 /**
  * Struttura d'americana: ring, americana dritta, portale, ground support…
- * Un grafo di nodi e lati (così anche T, H e ring doppi), tutto alla stessa
- * quota (altezza da terra del fondo dell'americana), con i suoi sostegni.
+ * Un grafo di nodi e lati (così anche T, H e ring doppi), con i suoi sostegni.
+ * quota = altezza da terra del fondo dell'americana (nel nodo più basso, se i
+ * nodi hanno altezze diverse).
  * Si sposta, ruota, alza e duplica come un blocco, apparecchi appesi compresi.
  */
 export type Struttura = Comune & {
@@ -512,7 +518,8 @@ export function puntiElemento(e: Elemento): Punto[] {
     return [{ x: e.x - l / 2, y: e.y - e.altezza }, { x: e.x + l / 2, y: e.y + e.altezza / 2 }]
   }
   if (e.tipo === 'apparecchio') return angoliOggetto(e)
-  if (e.tipo === 'struttura') return e.lati.flatMap((l) => (e.nodi[l.a] && e.nodi[l.b] ? puntiLato(e.nodi[l.a], e.nodi[l.b], l.curva) : []))
+  // un arco in alto o in basso, visto da sopra, è una linea
+  if (e.tipo === 'struttura') return e.lati.flatMap((l) => (e.nodi[l.a] && e.nodi[l.b] ? puntiLato(e.nodi[l.a], e.nodi[l.b], l.curva * Math.cos(radianti(l.piano ?? 0))) : []))
   return ingombroOggetto(e)
 }
 
@@ -635,11 +642,12 @@ export function applicaScala(doc: Documento, k: number): Documento {
     if (e.tipo === 'quota') return { ...e, a: s(e.a), b: s(e.b) }
     if (e.tipo === 'struttura') {
       // disegnata a mano: si ingrandisce col disegno; nata da misure scritte: si sposta e tiene le misure
-      if (!e.modello) return { ...e, nodi: e.nodi.map(s), lati: e.lati.map((l) => ({ ...l, curva: l.curva * k })) }
+      // (le altezze sono metri veri, scritti a mano: il righello della pianta non le cambia)
+      if (!e.modello) return { ...e, nodi: e.nodi.map((p) => ({ ...p, ...s(p) })), lati: e.lati.map((l) => (l.piano ? l : { ...l, curva: l.curva * k })) }
       const c = e.modello.centro
       const dx = c.x * k - c.x
       const dy = c.y * k - c.y
-      return { ...e, nodi: e.nodi.map((p) => ({ x: p.x + dx, y: p.y + dy })), modello: { ...e.modello, centro: { x: c.x + dx, y: c.y + dy } } }
+      return { ...e, nodi: e.nodi.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy })), modello: { ...e.modello, centro: { x: c.x + dx, y: c.y + dy } } }
     }
     if (e.tipo === 'testo') return { ...e, x: e.x * k, y: e.y * k, altezza: e.altezza * k }
     // gli apparecchi hanno le loro misure vere: si spostano, non si ingrandiscono
@@ -790,9 +798,11 @@ const TORRI_V2 = '-torri'
 /** Lunghezze di pezzi salvate: solo numeri sensati, altrimenti null */
 const lunghezze = (v: unknown): number[] | null => (Array.isArray(v) && v.length <= 200 && v.every((x) => typeof x === 'number' && x > 0 && x <= 50) ? (v as number[]) : null)
 
-/** Nodo di una struttura, con il suo giunto se è stato scelto (dalla versione 7) */
+/** Nodo di una struttura, con la sua altezza e il suo giunto se è stato scelto (dalla versione 7) */
 function nodo(v: unknown): Nodo | null {
-  const p = punto(v)
+  const piano = punto(v)
+  const z = piano && num((v as Record<string, unknown>).z, 0)
+  const p: Nodo | null = piano && (z ? { ...piano, z } : piano)
   const g = p && (v as Record<string, unknown>).giunto
   if (!p || !g || typeof g !== 'object') return p
   const { pezzo, vecchio, gradi } = g as Record<string, unknown>
@@ -816,7 +826,9 @@ function leggiStruttura(o: Record<string, unknown>, base: Comune): Struttura | n
     // pezzi scelti dal modello (dalla versione 4): solo numeri sensati, altrimenti si ricompone
     const pezzi = lunghezze(l.pezzi)
     const giro = ((num(l.giro, 0) % 360) + 360) % 360
-    return [{ a, b, curva: num(l.curva, 0), ...(pezzi ? { pezzi } : {}), ...(giro ? { giro } : {}) }]
+    const curva = num(l.curva, 0)
+    const piano = curva ? ((((num(l.piano, 0) + 180) % 360) + 360) % 360) - 180 : 0
+    return [{ a, b, curva, ...(pezzi ? { pezzi } : {}), ...(giro ? { giro } : {}), ...(piano ? { piano } : {}) }]
   })
   if (!lati.length) return null
   const sostegni = (Array.isArray(o.sostegni) ? o.sostegni : []).flatMap((v): Sostegno[] => {

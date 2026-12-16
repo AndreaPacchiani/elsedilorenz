@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { direzioneLato, lunghezzaLato, puntoLato, radianti, type Punto, type Simbolo, type Voce } from './modello'
+import type { LatoMondo } from './americane/asse'
+import { radianti, type Punto, type Simbolo, type Voce } from './modello'
 
 /**
  * Simboli dell'allestimento visti dall'alto, in coordinate locali (metri):
@@ -247,14 +248,13 @@ export function FormaSostegno({ simbolo, s, c, u, ingombro = 1.6 }: { simbolo: S
   )
 }
 
-/** Tratto di americana curvo da a a b (freccia «curva»), sezione s, in coordinate della pianta */
-export function TrattoCurvo({ a, b, curva, s, c, u }: { a: Punto; b: Punto; curva: number; s: number; c: string; u: number }) {
-  const L = lunghezzaLato(a, b, curva)
-  const n = Math.max(8, Math.min(400, Math.round(L / s)))
+/** Tratto di americana curvo, sezione s, in coordinate della pianta */
+export function TrattoCurvo({ l, s, c, u }: { l: LatoMondo; s: number; c: string; u: number }) {
+  const n = Math.max(8, Math.min(400, Math.round(l.lunghezza / s)))
   const lato = (k: number, verso: number) => {
     const t = k / n
-    const p = puntoLato(a, b, curva, t)
-    const d = radianti(direzioneLato(a, b, curva, t))
+    const p = l.punto(t)
+    const d = radianti(l.direzione(t))
     return { x: p.x - Math.sin(d) * verso * (s / 2), y: p.y + Math.cos(d) * verso * (s / 2) }
   }
   const fuori = Array.from({ length: n + 1 }, (_, k) => lato(k, 1))
@@ -277,6 +277,17 @@ export function TrattoAmericana({ L, s, c, u }: { L: number; s: number; c: strin
     <>
       <rect x={0} y={-s / 2} width={L} height={s} fill="#ffffff" fillOpacity={0.7} stroke={c} strokeWidth={1.3 * u} />
       {zig && <polyline points={zig} fill="none" stroke={c} strokeWidth={0.8 * u} strokeOpacity={0.85} />}
+    </>
+  )
+}
+
+/** Montante visto dall'alto: la sezione con i suoi correnti (una torre ha la X, il montante i tubi), centrata in (0, 0) */
+export function Montante({ s, c, u }: { s: number; c: string; u: number }) {
+  const h = s / 2
+  return (
+    <>
+      <rect x={-h} y={-h} width={s} height={s} fill="#ffffff" fillOpacity={0.85} stroke={c} strokeWidth={1.4 * u} />
+      {[-1, 1].flatMap((x) => [-1, 1].map((y) => <circle key={`${x}${y}`} cx={x * h * 0.62} cy={y * h * 0.62} r={s * 0.12} fill={c} />))}
     </>
   )
 }

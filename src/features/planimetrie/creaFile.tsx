@@ -4,10 +4,13 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { formatData } from '../../lib/format'
 import { pulitore } from '../preventivi/pdf'
-import { contaVoci, materiale, problemiGiunti, quantitaVoce, vociOrdinate, type ContoVoce } from './allestimento'
+import { contaVoci, dettaglioStruttura, ePiatta, materiale, problemiGiunti, quantitaVoce, testoAltezze, vociOrdinate, type ContoVoce } from './allestimento'
 import { Disegno } from './Disegno'
-import { puntiElemento, riquadro, riquadroDocumento, type Documento, type Riquadro, type Voce } from './modello'
+import { FiancoFermo } from './DisegnoLato'
+import { puntiElemento, riquadro, riquadroDocumento, trovaVoce, type Documento, type Riquadro, type Struttura, type Voce } from './modello'
 import { SimboloNormale } from './Simboli'
+import type { V3 } from './americane/spazio'
+import { asseVista, misureVista, type Fianco } from './vistaDiLato'
 
 /**
  * File della planimetria (PDF e PNG), creati sul telefono.
@@ -16,8 +19,9 @@ import { SimboloNormale } from './Simboli'
  * pagine di dettaglio della zona dell'allestimento. Va a una scala tonda
  * (1:50, 1:100, 1:200…) con la
  * scala grafica, solo se la scala è stata verificata.
- * Con l'allestimento: legenda accanto al disegno e, nel PDF, le pagine
- * con il materiale che serve dal magazzino.
+ * Con l'allestimento: legenda accanto al disegno e, nel PDF, le pagine con
+ * le strutture che salgono viste di lato (dall'alto sono solo una riga) e
+ * quelle con il materiale che serve dal magazzino.
  * Questo file si scarica solo quando serve (import dinamico).
  */
 
@@ -354,6 +358,7 @@ export async function creaPdfPlanimetria(d: DatiStampa, formato: Formato): Promi
       const pd = impagina(formato, r.maxX - r.minX, r.maxY - r.minY, 0)
       await paginaDisegno(pdf, d, r, dett.N, pd, sfondo, c, `${d.nome} · Dettaglio ${i + 1} di ${dett.riquadri.length}`)
     }
+    if (d.allestimento) await pagineFianchi(pdf, d, formato, c)
     if (legenda.length) await pagineMateriale(pdf, d, formato, c)
   } finally {
     sfondo?.img.close()
@@ -483,6 +488,71 @@ function dettagli(d: DatiStampa, formato: Formato, N: number): { N: number; riqu
     }
   }
   return { N: Nd, riquadri }
+}
+
+type VistaFianco = { s: Struttura; fianco: Fianco; u: V3; m: ReturnType<typeof misureVista> }
+
+/** Le strutture che salgono o s'inclinano: di ognuna la vista davanti e, se ha profondità, quella di fianco */
+function fianchi(doc: Documento): VistaFianco[] {
+  return doc.elementi.flatMap((e) => {
+    if (e.tipo !== 'struttura' || ePiatta(e)) return []
+    const voce = trovaVoce(doc, e.voce)
+    return (['davanti', 'fianco'] as const).flatMap((fianco): VistaFianco[] => {
+      const u = asseVista(e, fianco)
+      const m = misureVista(e, voce, u)
+      return fianco === 'fianco' && m.maxU - m.minU < 0.5 ? [] : [{ s: e, fianco, u, m }]
+    })
+  })
+}
+
+/** Pagine con le strutture viste di lato, quattro per pagina e tutte alla stessa scala */
+async function pagineFianchi(pdf: PDFDocument, d: DatiStampa, formato: Formato, c: Caratteri) {
+  const viste = fianchi(d.doc)
+  const PER_PAGINA = 4
+  const SPAZIO = 14
+  const TITOLO = 26
+  // unità del disegno per punto: le scritte da 11-12 vengono di 9 punti, come nelle altre pagine
+  const UNITA = 1.3
+  const DENSITA = 2.4
+  const [BORDO, SOPRA, SOTTO] = [66, 56, 38]
+  const pagine = Math.ceil(viste.length / PER_PAGINA)
+  for (let n = 0; n < pagine; n++) {
+    const qui = viste.slice(n * PER_PAGINA, (n + 1) * PER_PAGINA)
+    const pag = impagina(formato, 2, 1, 0)
+    const colonne = qui.length > 1 ? 2 : 1
+    const righe = qui.length > 2 ? 2 : 1
+    const larga = (pag.lp - 2 * MARGINE - SPAZIO * (colonne - 1)) / colonne
+    const alta = (pag.areaH - 14 - SPAZIO * (righe - 1)) / righe
+    const [W, H] = [larga * UNITA, (alta - TITOLO) * UNITA]
+    const nMin = Math.max(...qui.map(({ m }) => (1000 * PT_PER_MM * UNITA) / Math.min((W - 2 * BORDO) / Math.max(1, m.maxU - m.minU), (H - SOPRA - SOTTO) / (Math.max(m.cima, 1.5) - m.fondo))))
+    const N = d.doc.scalaVerificata ? scalaTonda(Math.max(20, nMin)) : Math.max(20, nMin)
+    const ptPerM = (1000 / N) * PT_PER_MM
+    const pagina = pdf.addPage([pag.lp, pag.hp])
+    for (const [i, { s, fianco, u, m }] of qui.entries()) {
+      const x = MARGINE + (i % 2) * (larga + SPAZIO)
+      const yAlto = pag.hp - MARGINE - Math.floor(i / 2) * (alta + SPAZIO)
+      const voce = trovaVoce(d.doc, s.voce)
+      const det = dettaglioStruttura(s, d.doc.voci)
+      const pezzi = new Map<string, number>()
+      for (const r of det.righe) if (r.sigla === voce?.sigla) pezzi.set(r.articolo.codice || r.articolo.nome, (pezzi.get(r.articolo.codice || r.articolo.nome) ?? 0) + r.quantita)
+      pagina.drawText(taglia(c, `${s.nome}${voce ? ` · ${voce.sigla}` : ''} · ${fianco === 'davanti' ? 'davanti' : 'di fianco'}`, c.grassetto, 10.5, larga), { x, y: yAlto - 10, size: 10.5, font: c.grassetto, color: rgb(0.07, 0.09, 0.13) })
+      // la freccia «↑» nei caratteri del PDF non c'è
+      pagina.drawText(taglia(c, [`${testoAltezze(det.altezze).replace('↑ ', '')} da terra`, ...[...pezzi].map(([nome, q]) => `${q} × ${nome}`)].join(' · '), c.normale, 8, larga), { x, y: yAlto - 21, size: 8, font: c.normale, color: rgb(0.38, 0.42, 0.48) })
+      const k = ptPerM * UNITA
+      const v = { k, x: W / 2 - ((m.minU + m.maxU) / 2) * k, y: H - SOTTO + m.fondo * k }
+      const svg = markup(<FiancoFermo doc={d.doc} s={s} u={u} l={W} h={H} v={v} />)
+      const tela = await tessera(svg, { minX: 0, minY: 0, maxX: W, maxY: H }, DENSITA, null, 0, 0, Math.round(W * DENSITA), Math.round(H * DENSITA))
+      const blob = await new Promise<Blob | null>((ok) => tela.toBlob(ok, 'image/jpeg', 0.92))
+      tela.width = 0
+      tela.height = 0
+      if (!blob) throw new Error('Il dispositivo non riesce a creare il PDF')
+      const img = await pdf.embedJpg(new Uint8Array(await blob.arrayBuffer()))
+      pagina.drawImage(img, { x, y: yAlto - alta, width: larga, height: alta - TITOLO })
+      pagina.drawRectangle({ x, y: yAlto - alta, width: larga, height: alta - TITOLO, borderColor: rgb(0.8, 0.82, 0.85), borderWidth: 0.6 })
+    }
+    pagina.drawText(c.t('Altezze del fondo dell’americana, da terra. Portate e campate vanno verificate da un tecnico abilitato, con le tabelle del produttore.'), { x: MARGINE, y: MARGINE + CARTIGLIO + 5, size: 7.5, font: c.normale, color: rgb(0.38, 0.42, 0.48) })
+    cartiglio(pagina, d, pag, N, ptPerM, c, `${d.nome} · Viste di lato${pagine > 1 ? ` ${n + 1} di ${pagine}` : ''}`)
+  }
 }
 
 /** Sulla pianta intera: dove sta ogni pagina di dettaglio, col suo numero */

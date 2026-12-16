@@ -52,7 +52,7 @@ import { conMouse } from '../../lib/mouse'
 import { useOnline } from '../../lib/online'
 import { messaggioErrore } from '../inventario/azioni'
 import type { LavoroCompleto } from '../lavori/dati'
-import { FORME, adattaTorre, appendibile, avvisiTorre, eForma, moduli, testoTorre, torreSola, testoMisureModello, type MappaLati, type PuntoStruttura } from './allestimento'
+import { FORME, adattaTorre, appendibile, avvisiTorre, dettaglioStruttura, eForma, moduli, testoAltezze, testoTorre, torreSola, testoMisureModello, type MappaLati, type PuntoStruttura } from './allestimento'
 import { useDuplicaPlanimetria, useEliminaPlanimetria, type Planimetria } from './dati'
 import { Esportazione } from './Esportazione'
 import {
@@ -484,7 +484,7 @@ export function BarraDisegno(p: PropsDisegno) {
         <div className="mb-1 flex items-center gap-2">
           {voce && <IconaVoce voce={voce} dim={26} />}
           <p className="min-w-0 flex-1 truncate text-[14px] font-semibold">
-            {m && eForma(m.forma) ? `${FORME[m.forma].nome} ${testoMisureModello(m.forma, m.misure.larghezza ?? 0, m.misure.profondita ?? 0)}` : 'Struttura'} · ↑ {fmtQ(s.struttura.quota)} m
+            {m && eForma(m.forma) ? `${FORME[m.forma].nome} ${testoMisureModello(m.forma, m.misure.larghezza ?? 0, m.misure.profondita ?? 0)}` : 'Struttura'} · {testoAltezze(dettaglioStruttura(s.struttura, p.doc.voci).altezze)}
           </p>
         </div>
         <p className="text-[13px] text-testo-tenue">{AIUTI.modello}</p>
@@ -784,7 +784,7 @@ type PropsProprieta = {
   /** apparecchio selezionato da passare a un altro tipo */
   cambiaTipo: (a: Apparecchio) => void
   /** azioni per le strutture (con i loro apparecchi appesi) */
-  struttura: Pick<AzioniStruttura, 'applica' | 'mettiSostegno' | 'mettiIn' | 'apriTipi' | 'cambiaTipo' | 'lavoro' | 'traverso'> & { trasforma: (prima: Struttura, dopo: Struttura, mappa?: MappaLati) => void }
+  struttura: Pick<AzioniStruttura, 'applica' | 'mettiSostegno' | 'mettiIn' | 'apriTipi' | 'cambiaTipo' | 'lavoro' | 'traverso' | 'vistaLato'> & { trasforma: (prima: Struttura, dopo: Struttura, mappa?: MappaLati) => void }
 }
 
 const fmtQ = (n: number) => new Intl.NumberFormat('it-IT', { maximumFractionDigits: 2 }).format(n)
@@ -814,9 +814,10 @@ export function Proprieta(props: PropsProprieta) {
         s={el}
         doc={doc}
         vertice={vertice}
+        lato={props.forma.lato}
         verificata={verificata}
         modificabile={modificabile}
-        azioni={{ ...z, trasforma: (dopo, mappa) => z.trasforma(el, dopo, mappa), elimina, chiudi, setVertice, modificaVoce }}
+        azioni={{ ...z, trasforma: (dopo, mappa) => z.trasforma(el, dopo, mappa), elimina, chiudi, setVertice, setLato: props.forma.setLato, modificaVoce }}
       />
     )
   }

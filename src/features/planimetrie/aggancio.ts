@@ -1,4 +1,4 @@
-import { centroStruttura, eRing, ruotaStruttura, spostaNodo, spostaStruttura } from './allestimento'
+import { centroStruttura, eRing, latiStruttura, ruotaStruttura, spostaNodo, spostaStruttura } from './allestimento'
 import { arredo, misuraArredo } from './arredi'
 import { accosta, accostaPunto, angoloRetto, assi, bordi, centroForma, dritto, eChiusa, lato, quantiLati, scarto, spingiLato, spostaParete, trascinaAngolo, trasformaParete, type Bordi, type Cambiata } from './stanze'
 import {
@@ -9,13 +9,12 @@ import {
   eRuotabile,
   gradi,
   proiezioneSegmento,
-  puntoLato,
   riquadro,
-  puntiLato,
   ruota,
   type Poligonale,
   type Documento,
   type Elemento,
+  type Nodo,
   type Oggetto,
   type Punto,
 } from './modello'
@@ -245,14 +244,13 @@ export function maniglie(e: Elemento, k: number): Maniglia[] {
   if (e.tipo === 'quota') return [{ tipo: 'estremo', quale: 'a', p: e.a }, { tipo: 'estremo', quale: 'b', p: e.b }]
   if (e.tipo === 'struttura') {
     // nodi, «+» a metà dei lati e, sopra, la maniglia per ruotare tutto il blocco
-    const m: Maniglia[] = e.nodi.map((p, i) => ({ tipo: 'vertice', i, p }))
+    const lati = latiStruttura(e)
+    // due punti uno sopra l'altro (i capi di un montante) dall'alto sono uno solo: si prende quello più in alto
+    const coperto = (p: Nodo, i: number) => e.nodi.some((q, j) => j !== i && distanza(p, q) < 0.01 && ((q.z ?? 0) > (p.z ?? 0) || ((q.z ?? 0) === (p.z ?? 0) && j < i)))
+    const m: Maniglia[] = e.nodi.flatMap((p, i) => (coperto(p, i) ? [] : [{ tipo: 'vertice', i, p }]))
     // un anello si allarga e si stringe dagli angoli: un punto in più lo storcerebbe
-    if (!eRing(e)) e.lati.forEach((l, i) => {
-      const a = e.nodi[l.a]
-      const b = e.nodi[l.b]
-      if (distanza(a, b) * k > 56) m.push({ tipo: 'medio', i, p: puntoLato(a, b, l.curva, 0.5) })
-    })
-    const r = riquadro(e.lati.flatMap((l) => puntiLato(e.nodi[l.a], e.nodi[l.b], l.curva)))
+    if (!eRing(e)) for (const l of lati) if (distanza(l.a, l.b) * k > 56) m.push({ tipo: 'medio', i: l.i, p: l.punto(0.5) })
+    const r = riquadro(lati.flatMap((l) => l.punti()))
     if (r) m.push({ tipo: 'rotazione', p: { x: (r.minX + r.maxX) / 2, y: r.minY - 40 / k } })
     return m
   }

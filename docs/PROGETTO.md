@@ -27,7 +27,7 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
 | Torri a pezzi | Torri in americana montate come le americane (3 m + 3 m + base), anche in piedi da sole sulla pianta; 3D pezzo per pezzo con i giunti, disegno in versione 5 (`0014`) | ✅ (da provare in Chrome) |
 | Montaggio a pezzi veri | I pezzi sono rigidi e le misure vengono da pezzi e cubi: una torre va solo sulle giunzioni, il suo cubo si mette da solo e la struttura si allunga; «Pezzi, lato per lato» nella scheda (`montaggio.ts`) | ✅ |
 | Stanze e oggetti | Stanze disegnate trascinando, muri che si spingono, misure che si scrivono sul disegno, rientranze e sporgenze; ostacoli che si allargano dai bordi; 71 oggetti da evento (mezzi, transenne, pubblico, servizi, persone e musicisti, strumenti) in pianta e in 3D, disegno in versione 6 (`0015`) | ✅ |
-| Americane dal catalogo | Motore nuovo in 4 tappe. **1** prove, catalogo, scelta degli angoli in piano, lista corretta (`0016`, versione 7): fatta. **2** 3D nuovo: fatta, in attesa di ok. **3** altezze, pendenze, archi, vista di lato. **4** forme pronte, altre marche, pezzi a mano | 🔶 tappa 2 |
+| Americane dal catalogo | Motore nuovo in 4 tappe. **1** prove, catalogo, scelta degli angoli in piano, lista corretta (`0016`, versione 7): fatta. **2** 3D nuovo: fatta. **3** altezze, pendenze, archi, vista di lato: fatta. **4** forme pronte, altre marche, pezzi a mano | 🔶 tappa 3 |
 | Strutture 2c | «Salva come modello» (tabella nuova), connettori per giunto, catena dei motori e punti d'appendimento | da fare |
 | Strutture 3 | Torri elevatrici e motori: controlli di carico dal peso degli apparecchi appesi (`peso_kg`) | da fare |
 | Strutture 4 | Vista 3D: scelta col tocco, scheda e quota, spostamento col dito, traverso e sostegni ✅ (da provare in Chrome); resta lo spostamento in altezza col dito | in parte |
@@ -1044,17 +1044,45 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
     3 o più vie quelli opposti passano da parte a parte e quelli a squadra
     arrivano in fondo (al centro resta un cubo aperto). Dove manca il pezzo c'è
     un raccordo rosso con gli angoli veri, arancione per i giunti contati male;
-  - **altezza dell'asse** (`altezze`): la quota è il filo di sotto, l'asse
-    dipende dalla sezione e da dove guarda l'apice (non più metà larghezza);
+  - **altezze** (`quote.ts`, `profilo`): la quota è il filo di sotto nel punto
+    più basso; asse, fondo e filo di sopra di ogni altro punto vengono dai nodi,
+    dalla pendenza, dagli archi e dalla sezione. Le chiedono lì motori, torri,
+    apparecchi appesi, 3D, vista di lato e PDF;
   - **leggerezza**: pezzi uguali disegnati insieme, tre versioni secondo la
     distanza (22 e 50 m; da lontanissimo solo i correnti, ingrossati). Festival
     intero: 121 disegni e 17.800 triangoli, prima 140 e 64.000. Il dito tocca
     scatole invisibili, non i tubi;
-  - **non ancora**: salite, archi. Sopra una torre un angolo con la gamba in giù
-    alza l'americana: per ora è un avviso, e nel 3D la gamba si infila per quei
-    21 cm nella cima della torre;
-  - **pubblicarla solo con la tappa 3**: il documento cambia forma anche lì e
-    un'app ferma a metà cancellerebbe le altezze.
+  - **torre sotto un angolo con la gamba in giù**: la torre arriva dove comincia
+    la gamba (per la C31 a 2 m sono 1,76 m), e i suoi pezzi si scelgono su quella
+    misura;
+- **Americane dal catalogo, tappa 3: altezze, pendenze, archi, vista di lato**
+  (documento sempre versione 7, mai pubblicata prima; nessuna migrazione):
+  - **dati**: solo campi in più, che mancano nelle strutture in piano.
+    `nodo.z` = metri sopra il nodo più basso; `lato.piano` = gradi attorno alla
+    corda da che parte sporge l'arco (manca = in piano come prima, 90 = in alto,
+    -90 = in basso); `lato.giro` ora va di grado in grado;
+  - **una geometria sola** (`americane/asse.ts`, `latiStruttura`): ogni lato è una
+    linea o un arco nello spazio, con punto, direzione e «su» della sezione a
+    ogni metro. Pianta, vista di lato, 3D, PDF, sostegni e appesi partono da lì;
+  - **sezioni d'accordo** (`sezioni.ts`): dopo un cambio di altezza ogni lato
+    gira sul suo asse quanto serve perché gli angoli combacino; se non si può il
+    giunto «manca»;
+  - **cosa si può fare** (`inAltezza.ts`, solo conti): alzare punti, inclinare,
+    rimettere in piano, archi da raggio, altezza o gradi, e le proposte quando
+    un arco non si fa con i pezzi veri (i curvi più vicini o dritti con angoli,
+    con scritto cosa cambia). Scrivendo un'altezza l'americana tiene i suoi pezzi
+    e in pianta si accorcia. In un anello a squadra o in un portale i lati in
+    piano restano in piano (`saleCon`, `conMontanti`);
+  - **vista di lato**: `vistaDiLato.ts` fa i conti (da che parte si guarda,
+    punti uno dietro l'altro, agganci a piombo, in piano, sugli angoli del
+    catalogo e sui raggi veri), `VistaLato.tsx` i gesti, `DisegnoLato.tsx` il
+    disegno, che è lo stesso delle pagine «Viste di lato» del PDF;
+  - **disegni di prima**: misurati uno per uno con la versione salvata, stessi
+    pezzi, stesse posizioni, stessa lista;
+  - **campate**: con archi, pendenze o montanti l'app conta solo i metri che si
+    vedono dall'alto, e lo scrive. Un montante che non arriva a terra e un arco
+    che va sotto terra sono avvisi;
+  - **pubblicarla tutta insieme** (tappe 1, 2 e 3) dopo aver eseguito la `0016`.
 
 ## Risposte già date (da applicare negli step successivi)
 
@@ -1201,6 +1229,12 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
   di prova prima e dopo). L'editor guardato con Chrome senza finestra e un
   database finto, 1366 e 390 px; `0016` su PGlite, con un dipendente respinto.
   Non provati: Supabase vero, un telefono vero, pezzi veri col metro.
+- Americane dal catalogo, tappa 3: `npm run prova:americane` ora fa 343
+  controlli (montanti, gabbia a 8 angoli, archi in alto, in basso, inclinati,
+  cerchio in piedi, pendenze, torri e luci all'altezza del loro punto, agganci
+  della vista di lato, 480 trascinamenti a caso). Gesti, scheda, 3D e PDF provati
+  con Chrome senza finestra e un database finto, a 1366 px col mouse e a 390 px
+  con tocchi simulati. Non provati: Supabase vero, un telefono vero, pezzi veri.
 - Stanze e oggetti: 50 controlli in Node sulla geometria delle stanze,
   `0015` e `planimetrie_prova.sql` su PGlite (forme sbagliate respinte, app
   vecchia fermata con MS003). L'editor intero guardato con Edge senza

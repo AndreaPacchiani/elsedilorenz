@@ -382,7 +382,7 @@ export function NuovaStruttura({ doc, lavoro, stato, setStato, creaAmericana, mo
         onClick={() => {
           if (!scelta) return
           const d = tipoNuovo ? { ...doc, voci: [...doc.voci, tipoNuovo] } : doc
-          metti({ ...scelta.struttura, quota: stato.quota }, d)
+          metti(scelta.struttura, d)
         }}
       >
         {scelta ? `Metti sulla pianta: ${testoMisureModello(stato.forma, scelta.larghezza, scelta.profondita)}` : 'Metti sulla pianta'}

@@ -1,6 +1,6 @@
 import type { ArticoloRif } from '../modello'
-import { articoloDi, attacchiAngolo, correntiIn, type Attacco, type PezzoCatalogo, type SerieVoce } from './catalogo'
-import { applica, GIU, gradiTra, portaSu, scalare, SU, traverso, type Giro, type V3 } from './spazio'
+import { articoloDi, attacchiAngolo, correntiIn, type Attacco, type PezzoCatalogo, type Sezione, type SerieVoce } from './catalogo'
+import { applica, GIU, gradiTra, meno, per, portaSu, scalare, SU, traverso, versore, type Giro, type V3 } from './spazio'
 
 /**
  * Che pezzo ci va su un nodo: si guardano le direzioni vere dei lati nello
@@ -27,6 +27,14 @@ export const TOLLERANZA = 1
 const SCARTO = 0.004
 
 const combaciano = (a: V3[], b: V3[]) => a.length === b.length && a.every((p) => b.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < SCARTO))
+
+/** Due pezzi in linea si attaccano solo se i loro correnti si guardano */
+export function stessaSezione(sez: Sezione, v: Via, w: Via): boolean {
+  if (!v.su || !w.su) return true
+  const d = per(v.d, -1)
+  const su = versore(meno(w.su, per(d, scalare(w.su, d))))
+  return combaciano(correntiIn(sez, v.d, v.su), correntiIn(sez, d, su))
+}
 
 /** Gli attacchi di un pezzo per quelle vie: una cerniera si apre quanto serve */
 function attacchiPer(p: PezzoCatalogo, vie: Via[]): Attacco[] {

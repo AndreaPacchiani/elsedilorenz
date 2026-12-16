@@ -4,7 +4,7 @@ import { conMouse } from '../../lib/mouse'
 import { Azione } from './Campi'
 import { cambiaPezzo, fileStruttura, lunghezzeDritte, type CambioPezzo, type Errore, type Montata, type VoceFila } from './montaggio'
 import { articoloDi, type SerieVoce } from './americane/catalogo'
-import type { GiuntoNodo } from './allestimento'
+import { eRing, type GiuntoNodo } from './allestimento'
 import { formatta, trovaVoce, type Documento, type Sostegno, type Struttura, type Voce } from './modello'
 
 /**
@@ -202,7 +202,7 @@ export function LatiStruttura({
       {modificabile && (
         <p className="mt-1.5 ml-1 text-nota text-testo-tenue">
           {conMouse('Tocca un pezzo per cambiarlo o per mettere una torre dopo di lui: il cubo si aggiunge da solo.')}
-          {file.length > 1 && ' Il lato di fronte cambia uguale, così l’anello si chiude.'}
+          {file.length > 1 && eRing(s) && ' Il lato di fronte cambia uguale, così l’anello si chiude.'}
         </p>
       )}
     </div>

@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Copy, Eye, EyeOff, FlipHorizontal2, Lock, LockOpen, Pencil, Plus, RectangleHorizontal, Replace, RotateCw, Ruler, Spline, Trash2, TriangleAlert, Unlink, Wrench, X } from 'lucide-react'
+import { AlignHorizontalJustifyEnd, Check, ChevronDown, Copy, Eye, EyeOff, Lock, LockOpen, Pencil, Plus, RectangleHorizontal, Replace, RotateCw, Ruler, Spline, SquareStack, Trash2, TriangleAlert, Unlink, Wrench, X } from 'lucide-react'
 import { conMouse } from '../../lib/mouse'
 import { useMemo, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
@@ -9,16 +9,15 @@ import {
   appesiA,
   chiudiAnello,
   conTorri,
-  curvaLato,
   dettaglioStruttura,
   duplicaStruttura,
+  ePiatta,
   eRing,
   giraSezione,
   giunti,
-  lunghezzaLatoDa,
+  latiStruttura,
   misureStruttura,
   nodoSostegno,
-  raggioLato,
   ruotaStruttura,
   scegliGiunto,
   sostegnoSulNodo,
@@ -31,6 +30,7 @@ import {
   richiestaDa,
   rifaiStruttura,
   sostegnoPrincipale,
+  testoAltezze,
   testoMisure,
   testoMisureModello,
   versoSezione,
@@ -39,11 +39,14 @@ import {
   type PropostaStruttura,
   type VersoSezione,
 } from './allestimento'
+import { pendenza } from './americane/sezioni'
+import { altezzaNodo, alzaNodi, conPendenza, inPianoTutta, nomePunti, saleCon, usaProposta } from './inAltezza'
 import { LatiStruttura } from './LatiStruttura'
-import { aggiungiSostegni, cambiaGiunti, lungoLato, monta, pronta, rimettiSostegni, rimonta, togliSostegni, type Errore, type Montata } from './montaggio'
+import { SchedaLato } from './SchedaLato'
+import { aggiungiSostegni, cambiaGiunti, monta, pronta, rimettiSostegni, rimonta, togliSostegni, type Errore, type Montata } from './montaggio'
 import type { LavoroCompleto } from '../lavori/dati'
 import { Azione, CampoNumero, CampoTesto } from './Campi'
-import { SOSTEGNI, formatta, lunghezzaLato, metri, trovaVoce, type Documento, type Struttura, type Voce } from './modello'
+import { SOSTEGNI, distanza, formatta, gradi, metri, trovaVoce, type Documento, type Struttura, type Voce } from './modello'
 import { SchedaProposta } from './NuovaStruttura'
 import { PezziTorre } from './PezziTorre'
 import { useDentroLaterale } from './contestoLaterale'
@@ -77,12 +80,17 @@ export type AzioniStruttura = {
   elimina: () => void
   chiudi: () => void
   setVertice: (i: number | null) => void
+  /** lato scelto (lascia il punto) */
+  setLato: (i: number | null) => void
+  /** apre la struttura vista di lato (manca se è già aperta) */
+  vistaLato: (() => void) | null
 }
 
 type Props = {
   s: Struttura
   doc: Documento
   vertice: number | null
+  lato: number | null
   verificata: boolean
   modificabile: boolean
   azioni: AzioniStruttura
@@ -97,7 +105,7 @@ const VERSI: { valore: VersoSezione; etichetta: string }[] = [
 
 const NOMI: Record<string, string> = { torre: 'Torre', elevatrice: 'Torre elevatrice', motore: 'Motore' }
 
-export function ProprietaStruttura({ s: disegnata, doc, vertice, verificata: v, modificabile, azioni: z }: Props) {
+export function ProprietaStruttura({ s: disegnata, doc, vertice, lato: latoScelto, verificata: v, modificabile, azioni: z }: Props) {
   const dentro = useDentroLaterale()
   // con i pezzi segnati, se tornano senza spostare niente; altrimenti com'è disegnata
   const montata = useMemo(() => pronta(disegnata, doc.voci), [disegnata, doc.voci])
@@ -109,6 +117,10 @@ export function ProprietaStruttura({ s: disegnata, doc, vertice, verificata: v, 
   const { scorte } = useScorte(doc, z.lavoro, s.id)
   const tipiSostegno = vociOrdinate(doc.voci.filter((x) => SOSTEGNI.has(x.simbolo)))
   const nodo = vertice !== null && vertice < s.nodi.length ? vertice : null
+  const lato = nodo === null && latoScelto !== null && latoScelto < s.lati.length ? latoScelto : null
+  /** niente di scelto dentro la struttura: si parla di tutta */
+  const tutta = nodo === null && lato === null
+  const piatta = ePiatta(s)
   const principale = sostegnoPrincipale(doc, s)
 
   /** Cambio passato dal montaggio: si applica, o si dice perché non si può */
@@ -118,7 +130,7 @@ export function ProprietaStruttura({ s: disegnata, doc, vertice, verificata: v, 
       return
     }
     z.trasforma(r.struttura, r.mappa)
-    if (r.struttura.nodi.length !== s.nodi.length) z.setVertice(null)
+    if (r.struttura.nodi.length !== s.nodi.length || r.struttura.lati.length !== s.lati.length) z.setVertice(null)
     if (!r.chiude) toast.warning('Con questi pezzi l’anello non si chiude preciso: controlla le misure')
     else if (fatto) toast.success(fatto)
   }
@@ -137,51 +149,23 @@ export function ProprietaStruttura({ s: disegnata, doc, vertice, verificata: v, 
 
   const campi: ReactNode[] = []
   const azioni: ReactNode[] = []
-  /** lunghezza e curva dei lati del punto scelto */
-  const campiNodo: ReactNode[] = []
   /** cose che si usano di rado: stanno chiuse sotto «Altre azioni» */
   const altre: ReactNode[] = []
 
   if (libera) {
     campi.push(<CampoTesto key="n" etichetta="Nome" valore={s.nome} cambia={(t) => t && z.trasforma({ ...s, nome: t })} />)
-    campi.push(<CampoNumero key="q" etichetta="Altezza da terra" unita="m" valore={s.quota} min={0} max={60} cambia={(n) => z.trasforma({ ...s, quota: n })} />)
+    campi.push(<CampoNumero key="q" etichetta={piatta ? 'Altezza da terra' : 'Punto più basso'} unita="m" valore={s.quota} min={0} max={60} cambia={(n) => z.trasforma({ ...s, quota: n })} />)
   }
 
-  // ----- punto scelto: i suoi lati (lunghezza e curva) -----
-  const latiNodo = nodo === null ? [] : s.lati.flatMap((l, i) => (l.a === nodo || l.b === nodo ? [{ l, i }] : []))
+  // ----- punto scelto: la sua altezza e i suoi lati -----
+  // senza un punto scelto: l'unico lato, o tutti quando si guarda di lato (lì si fanno archi e altezze)
+  const tuttiLati = lato === null && s.lati.length <= (z.vistaLato ? 1 : 6)
+  const latiNodo = nodo === null ? (tuttiLati ? s.lati.map((l, i) => ({ l, i })) : []) : s.lati.flatMap((l, i) => (l.a === nodo || l.b === nodo ? [{ l, i }] : []))
+  /** i punti che dall'alto si vedono nello stesso posto (i capi di un montante) */
+  const impilati = nodo === null || piatta ? [] : s.nodi.flatMap((p, i) => (distanza(p, s.nodi[nodo]) < 0.01 ? [i] : [])).sort((x, y) => (s.nodi[x].z ?? 0) - (s.nodi[y].z ?? 0))
   if (libera && nodo !== null) {
-    for (const { l, i } of latiNodo.slice(0, 3)) {
-      const altro = l.a === nodo ? l.b : l.a
-      const a = s.nodi[l.a]
-      const b = s.nodi[l.b]
-      const nome = `${nodo + 1}–${altro + 1}`
-      if (l.pezzi && montata && l.curva === 0) {
-        campiNodo.push(
-          <CampoNumero
-            key={`l${i}`}
-            etichetta={`Lato ${nome}, senza giunti`}
-            unita="m"
-            valore={l.pezzi.reduce((t, x) => t + x, 0)}
-            min={0.5}
-            max={200}
-            cambia={(n) => applica(lungoLato(s, doc.voci, i, n))}
-          />,
-        )
-      } else {
-        campiNodo.push(<CampoNumero key={`l${i}`} etichetta={`Lato ${nome}`} unita="m" valore={lunghezzaLato(a, b, l.curva)} min={0.1} max={500} cambia={(n) => applica(rimonta(lunghezzaLatoDa(s, i, nodo, n), doc.voci))} />)
-      }
-      campiNodo.push(
-        <CampoNumero key={`r${i}`} etichetta={`Raggio ${nome} (0 = dritto)`} unita="m" valore={raggioLato(a, b, l.curva)} min={0} max={500} cambia={(n) => applica(rimonta(curvaLato(s, i, n), doc.voci))} />,
-      )
-    }
-    const curvi = latiNodo.filter(({ l }) => l.curva !== 0)
-    if (curvi.length) {
-      azioni.push(
-        <Azione key="inv" icona={<FlipHorizontal2 className="size-4" />} onClick={() => z.trasforma({ ...s, lati: s.lati.map((l, k) => (curvi.some((c) => c.i === k) ? { ...l, curva: -l.curva } : l)), modello: null })}>
-          Inverti la curva
-        </Azione>,
-      )
-    }
+    const insieme = saleCon(s, nodo)
+    if (insieme) campi.push(<CampoNumero key={`h${nodo}`} etichetta={`Altezza ${nomePunti(insieme)}`} unita="m" valore={altezzaNodo(s, doc.voci, nodo)} min={0} max={60} cambia={(n) => applica(alzaNodi(s, doc.voci, insieme, n))} />)
     const tolto = togliNodo(s, nodo)
     azioni.push(
       <Azione
@@ -208,6 +192,20 @@ export function ProprietaStruttura({ s: disegnata, doc, vertice, verificata: v, 
   }
 
   // ----- tutta la struttura -----
+  if (z.vistaLato) {
+    azioni.push(
+      <Azione key="lato" icona={<SquareStack className="size-4" />} onClick={z.vistaLato}>
+        Vista di lato
+      </Azione>,
+    )
+  }
+  if (libera && !piatta) {
+    altre.push(
+      <Azione key="piano" icona={<AlignHorizontalJustifyEnd className="size-4 rotate-90" />} onClick={() => applica(inPianoTutta(s, doc.voci), `${s.nome} tutta alla stessa altezza`)}>
+        Rimetti in piano
+      </Azione>,
+    )
+  }
   if (libera) {
     azioni.push(
       <Azione key="ruota" icona={<RotateCw className="size-4" />} onClick={() => z.trasforma(ruotaStruttura(s, 90))}>
@@ -301,7 +299,7 @@ export function ProprietaStruttura({ s: disegnata, doc, vertice, verificata: v, 
             {s.nascosta && <EyeOff className="size-4 shrink-0 text-testo-tenue" aria-label="Nascosta" />}
           </p>
           <p className="text-[13px] text-testo-tenue tabular-nums">
-            {d.profondita < 0.01 ? metri(d.larghezza, v) : `${metri(d.larghezza, v)} × ${metri(d.profondita, v)}`} · ↑ {formatta(s.quota)} m da terra
+            {d.profondita < 0.01 ? metri(d.larghezza, v) : `${metri(d.larghezza, v)} × ${metri(d.profondita, v)}`} · {testoAltezze(d.altezze)} da terra
             {appesi ? ` · ${appesi} ${appesi === 1 ? 'appeso' : 'appesi'}` : ''}
           </p>
           <p className="text-nota text-testo-tenue tabular-nums">{d.testo}</p>
@@ -309,7 +307,9 @@ export function ProprietaStruttura({ s: disegnata, doc, vertice, verificata: v, 
             <p className={`text-nota ${voce.pezzi.length ? 'text-testo-tenue' : 'text-fuori'}`}>
               {d.righe.length
                 ? [...pezzi.values()].map((r) => `${r.quantita} × ${r.nome}`).join(' · ') + (d.approssimata ? ' · un tratto è arrotondato per eccesso' : '')
-                : `Scegli i pezzi del magazzino nel tipo ${voce.sigla} per contarli`}
+                : voce.pezzi.length
+                  ? 'Nessun pezzo contato: così non si fa con quelli del tipo'
+                  : `Scegli i pezzi del magazzino nel tipo ${voce.sigla} per contarli`}
             </p>
           )}
         </div>
@@ -338,7 +338,41 @@ export function ProprietaStruttura({ s: disegnata, doc, vertice, verificata: v, 
       {s.bloccata && modificabile && <p className="mt-2 text-nota text-testo-tenue">Bloccata: sbloccala per spostarla o cambiarla.</p>}
 
       {campi.length > 0 && <div className="mt-3 grid grid-cols-2 gap-2 @md:grid-cols-3 @2xl:grid-cols-4">{campi}</div>}
-      {libera && nodo === null && s.modello && eForma(s.modello.forma) && <MisureModello key={s.id} s={s} doc={doc} lavoro={z.lavoro} trasforma={z.trasforma} />}
+      {impilati.length > 1 && (
+        <div className="mt-2">
+          <Chips etichetta="Punti uno sopra l’altro" opzioni={impilati.map((i) => ({ valore: String(i), etichetta: `Punto ${i + 1} · ↑ ${formatta(altezzaNodo(s, doc.voci, i))} m` }))} valore={String(nodo)} cambia={(x) => z.setVertice(Number(x))} />
+        </div>
+      )}
+      {libera && latiNodo.length > 0 && (
+        <div className="mt-2">
+          <p className="mb-1 ml-1 text-nota font-medium text-testo-tenue">Lunghezza, altezza e curva di un lato</p>
+          <div className="flex flex-wrap gap-1.5">
+            {latiNodo.map(({ l, i }) => (
+              <Azione key={i} icona={<Ruler className="size-4" />} onClick={() => z.setLato(i)}>
+                Lato {l.a + 1}–{l.b + 1} · {formatta(latiStruttura(s)[i].lunghezza)} m
+              </Azione>
+            ))}
+          </div>
+        </div>
+      )}
+      {libera && lato !== null && (
+        <SchedaLato
+          key={lato}
+          s={s}
+          doc={doc}
+          voce={voce}
+          i={lato}
+          montata={!!montata}
+          applica={applica}
+          usaProposta={(p) => {
+            z.applica(usaProposta(doc, s.id, p))
+            if (p.struttura.lati.length !== s.lati.length) z.setVertice(null)
+            toast.success(`${s.nome}: ${p.titolo}`)
+          }}
+          chiudi={() => z.setLato(null)}
+        />
+      )}
+      {libera && tutta && s.modello && eForma(s.modello.forma) && <MisureModello key={s.id} s={s} doc={doc} lavoro={z.lavoro} trasforma={z.trasforma} />}
 
       {!montata && voce && (
         <div className="mt-3 rounded-xl bg-fuori/12 px-3 py-2.5 text-[14px]">
@@ -355,13 +389,13 @@ export function ProprietaStruttura({ s: disegnata, doc, vertice, verificata: v, 
         </div>
       )}
       {montata && voce && voce.pezzi.length > 0 && <LatiStruttura s={s} doc={doc} voce={voce} tipi={tipiSostegno} modificabile={libera} applica={applica} metti={(t, dove) => z.mettiIn(s, t, dove)} togli={(x) => togli(x.id)} scorte={scorte} scegliGiunto={cambiaGiunto} />}
-      {voce?.serie && libera && nodo === null && voce.serie.sezione.forma === 'triangolare' && (
+      {voce?.serie && libera && tutta && voce.serie.sezione.forma === 'triangolare' && (
         <div className="mt-3">
           <Chips etichetta="Da che parte guarda l’apice" opzioni={VERSI} valore={versoSezione(s) ?? ('' as VersoSezione)} cambia={(x) => applica(cambiaGiunti(s, doc.voci, (q) => giraSezione(q, x)))} />
         </div>
       )}
 
-      {(perTipo.some((x) => x.lista.length) || (libera && nodo === null)) && (
+      {(perTipo.some((x) => x.lista.length) || (libera && tutta)) && (
         <div className="mt-3">
           <p className="mb-1 ml-1 text-nota font-medium text-testo-tenue">Torri e motori</p>
           {perTipo.every((x) => !x.lista.length) && <p className="ml-1 text-[13px] text-testo-tenue">Nessuno: scegli cosa la regge.</p>}
@@ -385,21 +419,27 @@ export function ProprietaStruttura({ s: disegnata, doc, vertice, verificata: v, 
             )}
           </div>
           {d.sostegni.map(
-            ({ voce: t, numeri, torre }) =>
+            ({ voce: t, numeri, torre, cima }) =>
               torre && (
                 <PezziTorre
-                  key={t.id}
+                  key={`${t.id}${cima}`}
                   torre={t}
                   t={torre}
-                  titolo={numeri.length === 1 ? `Torre ${t.sigla}.${numeri[0]}` : `${numeri.length} torri ${t.sigla}, ognuna`}
+                  titolo={
+                    numeri.length === 1
+                      ? `Torre ${t.sigla}.${numeri[0]}`
+                      : d.sostegni.filter((x) => x.voce.id === t.id).length > 1
+                        ? `Torri ${numeri.map((n) => `${t.sigla}.${n}`).join(', ')}, ognuna`
+                        : `${numeri.length} torri ${t.sigla}, ognuna`
+                  }
                   americana={voce}
-                  quota={s.quota}
+                  quota={cima}
                   modificabile={libera}
-                  cambia={(p) => z.trasforma(conTorri(s, t.id, p))}
+                  cambia={(p) => z.trasforma(conTorri(s, t.id, p, cima))}
                 />
               ),
           )}
-          {libera && nodo === null && (
+          {libera && tutta && (
             <div className="mt-2 flex flex-wrap gap-1.5">
               {principale && (
                 <Azione icona={<Ruler className="size-4" />} onClick={() => applica(rimettiSostegni(doc, s, principale))}>
@@ -424,18 +464,60 @@ export function ProprietaStruttura({ s: disegnata, doc, vertice, verificata: v, 
         </div>
       )}
 
-      {libera && nodo === null && <p className="mt-2 text-nota text-testo-tenue">{conMouse('Trascinala per spostarla con gli apparecchi appesi; dagli angoli si allarga e si stringe, un pezzo alla volta; il cerchio in alto la ruota.')}</p>}
+      {libera && tutta && <p className="mt-2 text-nota text-testo-tenue">{conMouse('Trascinala per spostarla con gli apparecchi appesi; dagli angoli si allarga e si stringe, un pezzo alla volta; il cerchio in alto la ruota.')}</p>}
       {azioni.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{azioni}</div>}
       {altre.length > 0 && (
         <details className="group mt-2">
           <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-[14px] font-semibold text-primario">
-            {campiNodo.length ? 'Lunghezza e curva dei lati, altre azioni' : 'Altre azioni'} <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
+            {libera && tutta ? 'Pendenza e altre azioni' : 'Altre azioni'} <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
           </summary>
-          {campiNodo.length > 0 && <div className="mb-3 grid grid-cols-2 gap-2 @md:grid-cols-3 @2xl:grid-cols-4">{campiNodo}</div>}
+          {libera && tutta && <Pendenza s={s} voce={voce} cambia={(g, verso) => {
+            const r = conPendenza(s, doc.voci, g, verso)
+            if (r) z.trasforma(r)
+          }} />}
           <div className="flex flex-wrap gap-1.5">{altre}</div>
         </details>
       )}
     </section>
+  )
+}
+
+const FRECCE = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗']
+
+/** Tutta la struttura inclinata di tot gradi, in salita verso uno dei suoi quattro lati */
+function Pendenza({ s, voce, cambia }: { s: Struttura; voce: Voce | null; cambia: (gradi: number, verso: { x: number; y: number }) => void }) {
+  const ora = pendenza(s)
+  // i versi sono quelli della struttura: lungo il suo lato più lungo e di traverso
+  const lungo = latiStruttura(s).reduce((m, l) => (l.lunghezza * Math.hypot(l.verso[0], l.verso[1]) > m.lunghezza * Math.hypot(m.verso[0], m.verso[1]) ? l : m))
+  const base = ora?.gradi ? gradi(Math.atan2(-ora.verso[1], ora.verso[0])) : lungo.direzione(0.5)
+  const [verso, setVerso] = useState(0)
+  const di = (k: number) => {
+    const g = ((base + k * 90) * Math.PI) / 180
+    return { x: Math.cos(g), y: Math.sin(g) }
+  }
+  if (!ora || !voce) return ora ? null : <p className="mb-3 text-[13px] text-testo-tenue">Ha già punti ad altezze diverse: per inclinarla tutta insieme rimettila prima in piano.</p>
+  return (
+    <div className="mb-3 space-y-2">
+      <div className="grid grid-cols-2 gap-2 @md:grid-cols-3">
+        <CampoNumero etichetta="Pendenza" unita="°" cifre={1} valore={ora.gradi} min={0} max={80} cambia={(n) => cambia(n, di(verso))} />
+      </div>
+      <div>
+        <p className="mb-1 ml-1 text-nota font-medium text-testo-tenue">Sale verso (sulla pianta)</p>
+        <Chips
+          etichetta="Da che parte sale"
+          opzioni={[0, 1, 2, 3].map((k) => ({ valore: String(k), etichetta: FRECCE[((Math.round((base + k * 90) / 45) % 8) + 8) % 8] }))}
+          valore={String(verso)}
+          cambia={(k) => {
+            setVerso(Number(k))
+            if (ora.gradi > 0.01) {
+              cambia(ora.gradi, di(Number(k)))
+              // ora è lei che dice da che parte sale
+              setVerso(0)
+            }
+          }}
+        />
+      </div>
+    </div>
   )
 }
 
