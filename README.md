@@ -160,6 +160,12 @@ vedere la lista. In fondo il grafico dei prossimi 14 giorni.
   toccandolo di nuovo torni a **Seleziona**. Un muro, una zona o un'americana
   lasciati a metà non si perdono: resta quello che hai già disegnato (bastano
   2 punti, 3 per una zona). Mentre disegni, «Annulla» toglie l'ultimo punto.
+- **Linee dritte**: muri, zone, quote e americane si raddrizzano da soli se sei
+  entro una dozzina di gradi dall'asse, e si fermano in linea con gli altri
+  muri. Se una linea è inclinata, accanto alla misura vedi di quanti gradi. Per
+  farla inclinata di poco: al computer tieni premuto **Maiusc**, sul telefono
+  spegni «Aggancio alla griglia» dal menu. Un muro già storto: sceglilo e premi
+  **Raddrizza**, oppure trascina un suo estremo e torna in linea da solo.
 - Altri strumenti in basso: **Seleziona** (tocca un elemento per spostarlo e
   cambiarlo), **Muri** (un tocco per ogni angolo, oppure scrivi la lunghezza e
   scegli la direzione con le frecce), **Porte** (scegli tra porta, finestra,

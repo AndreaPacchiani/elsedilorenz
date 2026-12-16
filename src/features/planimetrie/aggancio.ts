@@ -1,6 +1,6 @@
 import { centroStruttura, eRing, ruotaStruttura, spostaNodo, spostaStruttura } from './allestimento'
 import { arredo, misuraArredo } from './arredi'
-import { accosta, accostaPunto, angoloRetto, assi, bordi, centroForma, dritto, eChiusa, lato, quantiLati, scarto, spingiLato, spostaParete, trascinaAngolo, trasformaParete, type Cambiata } from './stanze'
+import { accosta, accostaPunto, angoloRetto, assi, bordi, centroForma, dritto, eChiusa, lato, quantiLati, scarto, spingiLato, spostaParete, trascinaAngolo, trasformaParete, type Bordi, type Cambiata } from './stanze'
 import {
   APERTURE,
   distanza,
@@ -42,8 +42,14 @@ export type Guida = 'vertice' | 'angolo' | 'griglia' | 'muro' | null
 type OpzioniAggancio = {
   k: number
   griglia: boolean
-  /** punto da cui parte il segmento in disegno (per gli angoli a 45°) */
+  /** punto da cui parte il segmento in disegno (per tenerlo dritto) */
   da?: Punto | null
+  /** punto prima di «da»: il tratto nuovo si tiene anche a squadra con quello di prima */
+  prima?: Punto | null
+  /** linee a cui allinearsi (assi dei muri) */
+  linee?: Bordi
+  /** niente aiuti (Maiusc): il punto va dove lo si mette */
+  libero?: boolean
   /** elemento da non considerare (quello che si sta modificando) */
   escludi?: string
   /** punti in più da agganciare (es. quelli del disegno in corso) */
@@ -82,35 +88,93 @@ export function filaTra(o: Oggetto, a: Punto, b: Punto): Oggetto {
   return { ...o, ...m, x: a.x + (u.x * m.larghezza) / 2, y: a.y + (u.y * m.larghezza) / 2, rotazione: Math.round(gradi(Math.atan2(u.y, u.x)) * 100) / 100 }
 }
 
+const RAD = Math.PI / 180
+/** Entro quanti gradi una linea diventa orizzontale o verticale (con la griglia spenta: 3) */
+const TOLLERANZA_ASSE = 12
+/** Da vicino conta il dito, non l'angolo: su una linea corta 12 px sono tanti gradi */
+const TOLLERANZA_MASSIMA = 20
+
+/**
+ * Direzione a cui si raddrizza il tratto da «da» a p (null = resta libero).
+ * Gli assi attirano più dei 45° e della squadra col tratto di prima.
+ */
+function direzioneDritta(p: Punto, o: OpzioniAggancio & { da: Punto }): Punto | null {
+  const { da, prima } = o
+  const l = distanza(da, p)
+  if (l < 1e-9) return null
+  const ang = Math.atan2(p.y - da.y, p.x - da.x)
+  const corta = Math.asin(Math.min(1, 12 / (l * o.k))) / RAD
+  const asse = o.griglia ? Math.min(TOLLERANZA_MASSIMA, Math.max(TOLLERANZA_ASSE, corta)) : 3
+  const altre = o.griglia ? 6 : 3
+  const prove = Array.from({ length: 8 }, (_, i) => ({ a: i * 45, tol: i % 2 ? altre : asse }))
+  if (prima && distanza(prima, da) > 1e-6) {
+    const g = Math.atan2(da.y - prima.y, da.x - prima.x) / RAD
+    for (const x of [0, 90, 180, 270]) prove.push({ a: g + x, tol: altre })
+  }
+  let best: { a: number; voto: number } | null = null
+  for (const { a, tol } of prove) {
+    const d = Math.abs(Math.atan2(Math.sin(ang - a * RAD), Math.cos(ang - a * RAD))) / RAD
+    if (d <= tol && (!best || d / tol < best.voto - 1e-9)) best = { a, voto: d / tol }
+  }
+  if (!best) return null
+  // gli zeri di cos e sin non sono esatti: si ripuliscono
+  const pulito = (n: number) => (Math.abs(n) < 1e-12 ? 0 : n)
+  return { x: pulito(Math.cos(best.a * RAD)), y: pulito(Math.sin(best.a * RAD)) }
+}
+
+/**
+ * Dove va il punto p: sui vertici, dritto rispetto a «da», in linea con gli
+ * altri muri, sulla griglia. Un vertice un po' fuori asse non piega la linea:
+ * si resta dritti e ci si ferma alla sua altezza.
+ */
 export function aggancia(doc: Documento, p: Punto, o: OpzioniAggancio): { p: Punto; guida: Guida } {
-  const raggio = 14 / o.k
+  if (o.libero) return { p, guida: null }
+  const { da, linee } = o
+  const u = da ? direzioneDritta(p, { ...o, da }) : null
+  const primo = o.extra && o.extra.length > 2 ? o.extra[0] : null
   let migliore: Punto | null = null
-  let dMin = raggio
+  let dMin = 14 / o.k
   for (const v of [...vertici(doc, o.escludi, o.livello), ...(o.extra ?? [])]) {
     const d = distanza(p, v)
-    if (d < dMin) {
-      dMin = d
-      migliore = v
-    }
+    if (d >= dMin) continue
+    // di quanto è fuori dalla linea dritta (il primo punto va preso sempre: chiude la forma)
+    const fuori = da && u ? Math.abs((v.x - da.x) * u.y - (v.y - da.y) * u.x) : 0
+    if (fuori > 1e-6 && v !== primo) continue
+    dMin = d
+    migliore = v
   }
   if (migliore) return { p: { ...migliore }, guida: 'vertice' }
 
   const { passo } = passoGriglia(o.k)
-  if (o.da) {
-    const l = distanza(o.da, p)
-    if (l > 0) {
-      const ang = Math.atan2(p.y - o.da.y, p.x - o.da.x)
-      const a45 = Math.round(ang / (Math.PI / 4)) * (Math.PI / 4)
-      if (Math.abs(ang - a45) < (6 * Math.PI) / 180) {
-        const len = o.griglia ? Math.max(passo, arrotonda(l, passo)) : l
-        const q = { x: o.da.x + Math.cos(a45) * len, y: o.da.y + Math.sin(a45) * len }
-        // gli zeri di cos/sin non sono esatti: si ripuliscono
-        return { p: { x: Math.abs(q.x - o.da.x) < 1e-9 ? o.da.x : q.x, y: Math.abs(q.y - o.da.y) < 1e-9 ? o.da.y : q.y }, guida: 'angolo' }
-      }
+  if (da && u) {
+    const l = (p.x - da.x) * u.x + (p.y - da.y) * u.y
+    let len = o.griglia ? Math.max(passo, arrotonda(l, passo)) : l
+    // su un asse ci si ferma in linea con gli altri muri e con i punti già messi
+    if (!u.x || !u.y) {
+      const x = !u.y
+      const s = scarto([x ? p.x : p.y], [...(linee ? (x ? linee.x : linee.y) : []), ...(o.extra ?? []).map((q) => (x ? q.x : q.y))], 8 / o.k)
+      const fino = s === null ? 0 : (x ? (p.x + s - da.x) * u.x : (p.y + s - da.y) * u.y)
+      if (fino > 1e-3) len = fino
     }
+    const netto = (n: number) => Math.round(n * 1e9) / 1e9
+    return { p: { x: u.x ? netto(da.x + u.x * len) : da.x, y: u.y ? netto(da.y + u.y * len) : da.y }, guida: 'angolo' }
   }
-  if (o.griglia) return { p: { x: arrotonda(p.x, passo), y: arrotonda(p.y, passo) }, guida: 'griglia' }
-  return { p, guida: null }
+  const a = linee ? accostaPunto(p, linee, 8 / o.k) : { p, x: false, y: false }
+  const asse = (v: number, preso: boolean) => (!preso && o.griglia ? arrotonda(v, passo) : v)
+  return { p: { x: asse(a.p.x, a.x), y: asse(a.p.y, a.y) }, guida: a.x || a.y ? 'muro' : o.griglia ? 'griglia' : null }
+}
+
+/** Il punto trascinato torna in linea con i punti accanto, se lo è quasi */
+function inLinea(q: Punto, vicini: Punto[], k: number): { x: number | null; y: number | null } {
+  const r: { x: number | null; y: number | null } = { x: null, y: null }
+  for (const v of vicini) {
+    const dx = Math.abs(q.x - v.x)
+    const dy = Math.abs(q.y - v.y)
+    const entro = (d: number, lungo: number) => d < Math.max(10 / k, Math.tan(8 * RAD) * lungo) && d < lungo
+    if (entro(dx, dy) && (r.x === null || dx < Math.abs(q.x - r.x))) r.x = v.x
+    if (entro(dy, dx) && (r.y === null || dy < Math.abs(q.y - r.y))) r.y = v.y
+  }
+  return r
 }
 
 /** Muro più vicino a p (per porte, finestre, uscite e accessi) */
@@ -295,7 +359,14 @@ export function tiraForma(doc: Documento, e: Poligonale, m: Maniglia, p: Punto, 
   if (m.tipo === 'vertice') {
     const g = aggancia(doc, p, { k: o.k, griglia: o.griglia, escludi: e.id })
     const a = accostaPunto(p, linee, tol)
-    const q = g.guida === 'vertice' ? g.p : { x: a.x ? a.p.x : g.p.x, y: a.y ? a.p.y : g.p.y }
+    let q = g.guida === 'vertice' ? g.p : { x: a.x ? a.p.x : g.p.x, y: a.y ? a.p.y : g.p.y }
+    if (!o.libero && !angoloRetto(e, m.i)) {
+      // un estremo, o un angolo storto: si rimette dritto rispetto ai punti accanto
+      const n = e.punti.length
+      const vicini = [m.i - 1, m.i + 1].flatMap((j) => (j >= 0 && j < n ? [e.punti[j]] : eChiusa(e) ? [e.punti[(j + n) % n]] : []))
+      const d = inLinea(p, vicini, o.k)
+      q = { x: d.x ?? q.x, y: d.y ?? q.y }
+    }
     return cambiaForma(doc, e, trascinaAngolo(e, m.i, q, o.libero))
   }
   return spostaForma(doc, e, p.x - m.p.x, p.y - m.p.y, o)

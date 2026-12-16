@@ -244,6 +244,65 @@ export function spostaParete(doc: Documento, p: Parete, dx: number, dy: number):
 }
 
 // ---------------------------------------------------------------------
+// Raddrizzare i muri quasi dritti
+// ---------------------------------------------------------------------
+
+/** Oltre questi gradi un muro è inclinato apposta */
+const QUASI_DRITTO = 10
+
+/** Di quanti gradi il lato è fuori dall'asse più vicino (0 = dritto) */
+function fuoriAsse(a: Punto, b: Punto): number {
+  const dx = Math.abs(b.x - a.x)
+  const dy = Math.abs(b.y - a.y)
+  return (Math.atan2(Math.min(dx, dy), Math.max(dx, dy)) * 180) / Math.PI
+}
+
+/** Il lato più storto tra quelli quasi dritti, in gradi (0 = niente da raddrizzare) */
+export function quantoStorto(e: Poligonale): number {
+  // una stanza tonda ha tanti lati corti: non è storta
+  if (e.punti.length > 12) return 0
+  return Math.max(0, ...Array.from({ length: quantiLati(e) }, (_, i) => fuoriAsse(lato(e, i).a, lato(e, i).b)).filter((g) => g > 0.02 && g <= QUASI_DRITTO))
+}
+
+/**
+ * Lati quasi orizzontali o verticali messi proprio dritti. Quelli inclinati
+ * davvero restano. solo = raddrizza solo quel lato (gli altri già dritti restano tali).
+ */
+export function raddrizza<T extends Poligonale>(e: T, solo?: number): T {
+  const n = e.punti.length
+  const gx = e.punti.map((_, i) => i)
+  const gy = [...gx]
+  const unisci = (g: number[], a: number, b: number) => {
+    const da = Math.max(g[a], g[b])
+    const verso = Math.min(g[a], g[b])
+    g.forEach((v, i) => v === da && (g[i] = verso))
+  }
+  for (let i = 0; i < quantiLati(e); i++) {
+    const { a, b } = lato(e, i)
+    if (fuoriAsse(a, b) > (solo === undefined || solo === i ? QUASI_DRITTO : 0.02)) continue
+    unisci(Math.abs(b.x - a.x) >= Math.abs(b.y - a.y) ? gy : gx, i, (i + 1) % n)
+  }
+  const dopo = { ...e, punti: e.punti.map((_, i) => pulito({ x: e.punti[gx[i]].x, y: e.punti[gy[i]].y })) }
+  return sana(e, dopo, uguale(e).da) ? dopo : e
+}
+
+/** Raddrizza il muro (o la zona) nel disegno: porte e finestre seguono, e i muri attaccati ai suoi punti restano attaccati */
+export function raddrizzaNelDisegno(doc: Documento, e: Poligonale): Documento {
+  const dopo = raddrizza(e)
+  if (dopo === e) return doc
+  const cambia = (d: Documento, prima: Poligonale, poi: Poligonale): Documento =>
+    prima.tipo === 'parete' && poi.tipo === 'parete' ? trasformaParete(d, prima, poi) : { ...d, elementi: d.elementi.map((x) => (x.id === prima.id ? poi : x)) }
+  let d = cambia(doc, e, dopo)
+  if (e.tipo !== 'parete') return d
+  for (const x of doc.elementi) {
+    if (x.id === e.id || x.tipo !== 'parete') continue
+    const punti = x.punti.map((q) => dopo.punti[e.punti.findIndex((v) => distanza(v, q) < 0.001)] ?? q)
+    if (punti.some((q, i) => q !== x.punti[i])) d = cambia(d, x, { ...x, punti })
+  }
+  return d
+}
+
+// ---------------------------------------------------------------------
 // Forme pronte
 // ---------------------------------------------------------------------
 

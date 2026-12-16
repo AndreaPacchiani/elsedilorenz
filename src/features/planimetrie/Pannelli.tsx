@@ -92,7 +92,7 @@ import { Azione, CampoNumero, CampoTesto } from './Campi'
 import { arredo, ARREDI, GRUPPI_ARREDI, ID_ARREDI, misuraArredo, pezziArredo, testoPezzi, type GruppoArredi, type IdArredo } from './arredi'
 import { Simbolo } from './Disegno'
 import { IconaArredo } from './SimboloArredo'
-import { FORME_STANZA, lato as latoDi, nicchia, puntiForma, quantiLati, rettangolo, scriviLato, spezza, togliLato, type Cambiata, type FormaStanza } from './stanze'
+import { FORME_STANZA, lato as latoDi, nicchia, puntiForma, quantiLati, quantoStorto, rettangolo, scriviLato, spezza, togliLato, type Cambiata, type FormaStanza } from './stanze'
 import { SceltaImmagine } from './SceltaImmagine'
 import { PezziTorre } from './PezziTorre'
 import { ProprietaStruttura, type AzioniStruttura } from './ProprietaStruttura'
@@ -771,6 +771,8 @@ type PropsProprieta = {
     lato: number | null
     setLato: (i: number | null) => void
     liberi: boolean
+    /** mette dritti i lati quasi dritti */
+    raddrizza: (el: Poligonale) => void
     setLiberi: (s: boolean) => void
     cambia: (prima: Poligonale, r: Cambiata) => void
     apri: (p: Poligonale, lato: number, tipo: 'porta' | 'finestra') => void
@@ -939,6 +941,14 @@ function ProprietaElemento({ el, doc, vertice, verificata, modificabile, cambia,
       azioni.push(
         <Azione key="an" icona={<Square className="size-4" />} onClick={() => forma.setLiberi(!forma.liberi)}>
           {forma.liberi ? 'Angoli liberi: rimetti a squadra' : 'Muovi gli angoli liberamente'}
+        </Azione>,
+      )
+    }
+    const storto = ePoligonale(el) ? quantoStorto(el) : 0
+    if (ePoligonale(el) && storto > 0) {
+      azioni.push(
+        <Azione key="dr" icona={<Ruler className="size-4" />} onClick={() => forma.raddrizza(el)}>
+          Raddrizza ({storto < 0.1 ? 'meno di 0,1' : formatta(storto, 1)}°)
         </Azione>,
       )
     }

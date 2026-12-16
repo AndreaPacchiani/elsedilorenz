@@ -50,7 +50,7 @@ import {
 } from './aggancio'
 import { arredo, misuraArredo, pezziArredo, testoPezzi } from './arredi'
 import { MisureVive } from './MisureVive'
-import { accosta, accostaPunto, apertureDi, assi, bordi, lato as latoDi, puntiForma, quantiLati, spostaParete, trasformaParete, type Cambiata } from './stanze'
+import { accosta, accostaPunto, apertureDi, assi, bordi, lato as latoDi, puntiForma, quantiLati, raddrizza, raddrizzaNelDisegno, spostaParete, trasformaParete, type Cambiata } from './stanze'
 import { bloccato, conSeguito, nelRiquadro, passoGruppo, riassunto, riquadroGruppo, sceglibili, spostaGruppo, togliGruppo } from './gruppo'
 import { PannelloAllestimento, type VistaPannello } from './PannelloAllestimento'
 import { AFFIANCATA_DA, creaColonna, Laterale, spazioCoperto } from './contestoLaterale'
@@ -424,6 +424,8 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
   const coperto = spazioCoperto(statoColonna)
   const gesto = useRef<Gesto | null>(null)
   const puntatori = useRef(new Map<number, Punto>())
+  /** Maiusc premuto: si disegna senza raddrizzare */
+  const maiusc = useRef(false)
 
   const el = selezione ? (doc.elementi.find((e) => e.id === selezione) ?? null) : null
   /** struttura bloccata: non si sposta e non ha maniglie */
@@ -775,7 +777,17 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
           ? (inizio ?? bozza[0] ?? null)
           : null
     // calibrando sull'immagine non si aggancia alla griglia (conta il punto preciso)
-    return aggancia(doc, m, { k: v.k, griglia: griglia && strumento.tipo !== 'scala', da, extra: bozza, livello })
+    const muri = strumento.tipo === 'parete' || strumento.tipo === 'zona' || strumento.tipo === 'quota'
+    return aggancia(doc, m, {
+      k: v.k,
+      griglia: griglia && strumento.tipo !== 'scala',
+      da,
+      prima: bozza[bozza.length - 2],
+      linee: muri ? assi(doc, '') : undefined,
+      libero: maiusc.current && strumento.tipo !== 'scala',
+      extra: bozza,
+      livello,
+    })
   }
 
   /** Mette una struttura con i punti disegnati (e un sostegno su ogni angolo, se scelto) */
@@ -825,9 +837,10 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
   const concludi = useCallback(
     (chiudi: boolean) => {
       if (strumento.tipo === 'parete') {
-        if (bozza.length >= 2) aggiungi(nuovaParete(bozza, chiudi && bozza.length >= 3))
+        const chiusa = chiudi && bozza.length >= 3
+        if (bozza.length >= 2) aggiungi(chiusa ? chiusaDritta(nuovaParete(bozza, true)) : nuovaParete(bozza, false))
       } else if (strumento.tipo === 'zona') {
-        if (bozza.length >= 3) aggiungi(nuovaZona(bozza, strumento.genere))
+        if (bozza.length >= 3) aggiungi(chiusaDritta(nuovaZona(bozza, strumento.genere)))
         else toast.error('Una zona ha almeno 3 punti')
       } else if (strumento.tipo === 'struttura') {
         if (bozza.length >= 2) mettiStruttura(bozza, chiudi && bozza.length >= 3)
@@ -853,9 +866,9 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
         const ultimo = bozza[bozza.length - 1]
         if (ultimo && distanza(ultimo, q) < 1e-6) return
         if (bozza.length >= 3 && distanza(bozza[0], q) < 1e-6) {
-          if (strumento.tipo === 'parete') aggiungi(nuovaParete(bozza, true))
+          if (strumento.tipo === 'parete') aggiungi(chiusaDritta(nuovaParete(bozza, true)))
           else if (strumento.tipo === 'struttura') mettiStruttura(bozza, true)
-          else aggiungi(nuovaZona(bozza, strumento.genere))
+          else aggiungi(chiusaDritta(nuovaZona(bozza, strumento.genere)))
           setBozza([])
           return
         }
@@ -1035,6 +1048,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
   function giu(e: PE<SVGSVGElement>) {
     if (e.pointerType === 'mouse' && e.button > 2) return
     svg.current?.setPointerCapture(e.pointerId)
+    maiusc.current = e.shiftKey
     const s = posizione(e)
     puntatori.current.set(e.pointerId, s)
 
@@ -1085,6 +1099,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
   }
 
   function muovi(e: PE<SVGSVGElement>) {
+    maiusc.current = e.shiftKey
     const s = posizione(e)
     const g = gesto.current
     if (puntatori.current.has(e.pointerId)) puntatori.current.set(e.pointerId, s)
@@ -1220,7 +1235,15 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
         anteprima(trasformaOggetto(g.prima, g.el, tiraBordo(g.prima, g.el, g.maniglia, m, { k: v.k, griglia, libero: false })))
         return
       }
-      const agganciato = g.maniglia.tipo === 'vertice' || g.maniglia.tipo === 'estremo' ? aggancia(g.prima, m, { k: v.k, griglia, escludi: g.el.id }).p : m
+      // una quota o la punta di un'americana restano dritte rispetto all'altro capo
+      const man = g.maniglia
+      let da: Punto | null = null
+      if (man.tipo === 'estremo' && g.el.tipo === 'quota') da = man.quale === 'a' ? g.el.b : g.el.a
+      else if (man.tipo === 'vertice' && g.el.tipo === 'struttura') {
+        const suoi = g.el.lati.filter((l) => l.a === man.i || l.b === man.i)
+        if (suoi.length === 1) da = g.el.nodi[suoi[0].a === man.i ? suoi[0].b : suoi[0].a]
+      }
+      const agganciato = man.tipo === 'vertice' || man.tipo === 'estremo' ? aggancia(g.prima, m, { k: v.k, griglia, da, libero: e.shiftKey, escludi: g.el.id }).p : m
       if (g.el.tipo === 'struttura' && g.maniglia.tipo === 'vertice') {
         // gli angoli scattano sulle misure che si fanno con i pezzi; un anello a squadra resta a squadra
         const r = trascinaNodo(g.el, doc.voci, g.maniglia.i, agganciato, e.shiftKey)
@@ -1246,6 +1269,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
   }
 
   function su(e: PE<SVGSVGElement>, annullato = false) {
+    maiusc.current = e.shiftKey
     puntatori.current.delete(e.pointerId)
     const g = gesto.current
     if (!g) return
@@ -1436,7 +1460,10 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
       const d = distanza(a, b)
       const len = strumento.tipo === 'struttura' ? lunghezzeDritte(voceAttiva) : []
       const pezzi = len.length && d > 0.3 ? pezziVicini(d, len) : null
-      misuraCorrente = { testo: metri(d, doc.scalaVerificata || strumento.tipo === 'scala') + (pezzi ? ` → ${pezzi.map((x) => formatta(x)).join(' + ')}` : ''), dove: { x: sb.x, y: sb.y - 44 } }
+      // una linea non dritta dice di quanti gradi è inclinata
+      const g = Math.abs((Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI)
+      const storta = strumento.tipo !== 'scala' && d > 1e-6 && Math.abs(g / 45 - Math.round(g / 45)) * 45 > 0.05 ? ` · ${formatta(Math.min(g, 180 - g), 1)}°` : ''
+      misuraCorrente = { testo: metri(d, doc.scalaVerificata || strumento.tipo === 'scala') + storta + (pezzi ? ` → ${pezzi.map((x) => formatta(x)).join(' + ')}` : ''), dove: { x: sb.x, y: sb.y - 44 } }
     }
   }
 
@@ -1459,7 +1486,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
         verificata={doc.scalaVerificata}
         modificabile={modificabile}
         cambia={cambiaElemento}
-        forma={{ lato, setLato, liberi, setLiberi, cambia: cambiaStanza, apri: apriNelMuro }}
+        forma={{ lato, setLato, liberi, setLiberi, cambia: cambiaStanza, apri: apriNelMuro, raddrizza: (x) => applica(raddrizzaNelDisegno(doc, x)) }}
         suMuro={(o) => suMuro(o, doc, v.k)}
         suStruttura={(a) => suStruttura(a, docVisibile, v.k)}
         aTerra={aTerra}
@@ -2039,6 +2066,9 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
     </Laterale.Provider>
   )
 }
+
+/** Forma appena chiusa: il lato che torna al primo punto, se è quasi dritto, si raddrizza */
+const chiusaDritta = <T extends Poligonale>(e: T): T => raddrizza(e, e.punti.length - 1)
 
 function linea(a: Punto, b: Punto) {
   return { x1: a.x, y1: a.y, x2: b.x, y2: b.y }

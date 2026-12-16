@@ -825,6 +825,14 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
     finestre, uscite e accessi si scelgono nella barra, senza catalogo.
     L'utente cambia strumento con `scegliStrumento`, che prima tiene il
     disegno a metà (`tieniBozza`); `setStrumento` da solo lo butta;
+  - **linee dritte** (`aggancia` in `aggancio.ts`): il tratto va sull'asse
+    entro 12° (fino a 20° se è corto, 3° con la griglia spenta), sui 45° e a
+    squadra col tratto prima entro 6°. Un vertice vicino ma fuori asse non
+    piega più la linea: ci si ferma alla sua altezza; solo il primo punto del
+    disegno si prende sempre, e chiudendo si raddrizza l'ultimo lato
+    (`raddrizza` in `stanze.ts`). «Raddrizza» nella scheda mette dritti i lati
+    entro 10°, con porte e muri attaccati che seguono. Prove: 5000 linee tirate
+    con 10° di errore, tutte dritte; editor in Chrome col mouse e a 390 px;
   - **immagine sostituita o tolta**: il file vecchio si cancella, quindi
     `cambiaImmagine` mette l'immagine nuova anche nei disegni della storia:
     «Annulla» non la riporta indietro;
