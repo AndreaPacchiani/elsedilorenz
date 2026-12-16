@@ -1,3 +1,6 @@
+import { articoloDi, correntiIn, cuboDi, eDaMisure, largoCubo, serieDi } from './americane/catalogo'
+import { articoloIncastro, braccio, incastri, mancante, scegli, type Incastro, type Via } from './americane/giunti'
+import { attorno, GIU, gradiTra, SU, type V3 } from './americane/spazio'
 import { arredo } from './arredi'
 import {
   COLORI,
@@ -26,6 +29,7 @@ import {
   type Elemento,
   type Famiglia,
   type Lato,
+  type Nodo,
   type Oggetto,
   type Pezzo,
   type Punto,
@@ -138,6 +142,8 @@ export function radiceNome(nome: string): string {
 
 /** Sezione scritta nel nome: «Americana quadra 29 cm» → 0,29 m */
 export function sezioneDaNome(nome: string): number | null {
+  // «76x50 cm»: due misure, non si sa quale delle due
+  if (/\d\s*[x×]\s*\d+(?:[.,]\d+)?\s*cm/i.test(nome)) return null
   const m = /(\d+(?:[.,]\d+)?)\s*cm(?![a-z])/i.exec(nome)
   if (!m) return null
   const n = Number(m[1].replace(',', '.')) / 100
@@ -692,14 +698,14 @@ export function trasforma(doc: Documento, prima: Struttura, dopo: Struttura, map
 
 export function spostaStruttura(s: Struttura, dx: number, dy: number): Struttura {
   const sp = (p: Punto) => ({ x: p.x + dx, y: p.y + dy })
-  return { ...s, nodi: s.nodi.map(sp), modello: s.modello && { ...s.modello, centro: sp(s.modello.centro) } }
+  return { ...s, nodi: s.nodi.map((p) => ({ ...p, ...sp(p) })), modello: s.modello && { ...s.modello, centro: sp(s.modello.centro) } }
 }
 
 /** Ruota la struttura attorno a un centro (gradi, senso orario come la pianta) */
 export function ruotaStruttura(s: Struttura, g: number, centro: Punto = centroStruttura(s)): Struttura {
   return {
     ...s,
-    nodi: s.nodi.map((p) => ruota(p, centro, g)),
+    nodi: s.nodi.map((p) => ({ ...p, ...ruota(p, centro, g) })),
     modello: s.modello && { ...s.modello, centro: ruota(s.modello.centro, centro, g), rotazione: angoloNormale(s.modello.rotazione + g) },
   }
 }
@@ -734,7 +740,7 @@ function nomeCopia(doc: Documento, nome: string): string {
 }
 
 /** Sostegni portati sui lati nuovi (quelli che non hanno più un posto si tolgono) */
-function conSostegni(s: Struttura, lati: Lato[], nodi: Punto[], mappa: MappaLati): Struttura {
+function conSostegni(s: Struttura, lati: Lato[], nodi: Nodo[], mappa: MappaLati): Struttura {
   const sostegni = s.sostegni.flatMap((x) => {
     const m = mappa(x.lato, x.t)
     return m ? [{ ...x, lato: m.lato, t: m.t }] : []
@@ -770,8 +776,8 @@ function spezzaLatoIn(s: Struttura, i: number, t: number): { struttura: Struttur
   }
   const nuovo = s.nodi.length
   const n = s.lati.length
-  const lati: Lato[] = s.lati.map((x, k) => (k === i ? { a: l.a, b: nuovo, curva: c1 } : x))
-  lati.push({ a: nuovo, b: l.b, curva: c2 })
+  const lati: Lato[] = s.lati.map((x, k) => (k === i ? { a: l.a, b: nuovo, curva: c1, ...(l.giro ? { giro: l.giro } : {}) } : x))
+  lati.push({ a: nuovo, b: l.b, curva: c2, ...(l.giro ? { giro: l.giro } : {}) })
   const mappa: MappaLati = (lato, u) => (lato !== i ? { lato, t: u } : u < t ? { lato: i, t: u / t } : { lato: n, t: (u - t) / (1 - t) })
   return { struttura: conSostegni(s, lati, [...s.nodi, m], mappa), mappa, nodo: nuovo }
 }
@@ -882,7 +888,7 @@ export function apriAnello(s: Struttura): { struttura: Struttura; mappa: MappaLa
 
 /** Sposta un nodo (la struttura diventa «forma libera») */
 export function spostaNodo(s: Struttura, i: number, p: Punto): Struttura {
-  return { ...s, nodi: s.nodi.map((q, k) => (k === i ? p : q)), modello: null }
+  return { ...s, nodi: s.nodi.map((q, k) => (k === i ? { ...q, x: p.x, y: p.y } : q)), modello: null }
 }
 
 /** Raggio dell'arco di un lato (0 = dritto) */
@@ -925,7 +931,7 @@ export function lunghezzaLatoDa(s: Struttura, i: number, da: number, lunghezza: 
   const attuale = lunghezzaLato(s.nodi[l.a], s.nodi[l.b], l.curva)
   if (attuale < 1e-6) return s
   const f = lunghezza / attuale
-  const nodi = s.nodi.map((x, k) => (k === altro ? { x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f } : x))
+  const nodi = s.nodi.map((x, k) => (k === altro ? { ...x, x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f } : x))
   return { ...s, nodi, lati: s.lati.map((x, k) => (k === i ? { ...x, curva: x.curva * f } : x)), modello: null }
 }
 
@@ -1057,44 +1063,215 @@ function pezziScelti(scelti: number[] | undefined, L: number, disponibili: Pezzo
   return conta
 }
 
-export type TipoGiunto = 'cubo' | 'angolo' | null
-
-/** Quanto un giunto «mangia» del lato, dal nodo: mezzo cubo o il braccio dell'angolo */
-export function ingombroGiunto(g: TipoGiunto, voce: Pick<Voce, 'larghezza' | 'braccio'> | null): number {
-  return g === 'cubo' ? (voce?.larghezza ?? 0.29) / 2 : g === 'angolo' ? (voce?.braccio ?? 0.5) : 0
+/**
+ * Cosa c'è su un nodo. tipo «manca» = nessun pezzo del catalogo va bene lì;
+ * «vecchio» = disegno di prima, si conta ancora il pezzo di allora anche se non
+ * va bene. cubo = si monta (o si contava) come un cubo.
+ */
+export type GiuntoNodo = {
+  nodo: number
+  tipo: 'pezzo' | 'vecchio' | 'manca'
+  cubo: boolean
+  nome: string
+  articolo: ArticoloRif | null
+  /** pezzo del catalogo, come è girato e quale attacco prende ogni lato */
+  incastro: Incastro | null
+  /** i lati che arrivano qui (capo 0 = cominciano qui, 1 = finiscono qui), e quanto il giunto «mangia» di ognuno */
+  lati: { lato: number; capo: 0 | 1; ingombro: number }[]
+  /** gli altri pezzi della serie che andrebbero bene */
+  altri: Incastro[]
+  /** cosa manca, e cosa c'è di più vicino */
+  testo: string
+  vicini: string
 }
 
+type OpzioniGiunti = {
+  /** pezzi liberi in magazzino: si preferiscono */
+  liberi?: ReadonlyMap<string, number> | null
+  /** direzione di un lato al posto di quella disegnata (mentre lo si raddrizza) */
+  direzioni?: (lato: number) => Punto | null
+}
+
+/** Direzione di un lato nello spazio uscendo da un capo, e dove guarda il «su» della sua sezione */
+export function viaLato(s: Pick<Struttura, 'nodi' | 'lati'>, i: number, capo: 0 | 1, o: OpzioniGiunti = {}): Via {
+  const l = s.lati[i]
+  const dritta = l.curva === 0 ? o.direzioni?.(i) : null
+  const g = dritta ? Math.atan2(dritta.y, dritta.x) : (direzioneLato(s.nodi[l.a], s.nodi[l.b], l.curva, capo) * Math.PI) / 180
+  const avanti: V3 = [Math.cos(g), -Math.sin(g), 0]
+  return { d: capo ? [-avanti[0], -avanti[1], 0] : avanti, su: l.giro ? attorno(SU, avanti, l.giro) : SU }
+}
+
+/** Angoli tra un lato e l'altro attorno al nodo, in ordine: dicono se i lati sono ancora messi come prima */
+export function gradiAttorno(vie: Via[]): number[] {
+  const v = vie.filter((x) => Math.abs(x.d[2]) < 0.2).map((x) => (Math.atan2(x.d[1], x.d[0]) * 180) / Math.PI).sort((a, b) => a - b)
+  return v.map((g, i) => Math.round((i ? g - v[i - 1] : g + 360 - v[v.length - 1]) * 10) / 10).sort((a, b) => a - b)
+}
+
+const giaFatti = new WeakMap<Struttura, { voce: Voce | null; voci: Voce[]; r: (GiuntoNodo | null)[] }>()
+
 /**
- * Cosa c'è su ogni nodo: dove si incontrano tre o più lati un cubo; dove
- * l'americana gira il giunto scelto nel tipo (cubo o angolo a 2 vie, quello
- * che c'è se manca l'altro). Una torre in americana su un nodo vuole sempre un
- * cubo: sta in cima alla torre e la unisce ai lati; e se c'è anche una sola
- * torre tutti gli angoli sono cubi, o l'anello non si chiude. In linea, tra due
- * lati già montati a pezzi, un punto è un cubo (serve a chiudere l'anello).
+ * Cosa c'è su ogni nodo: il pezzo del catalogo i cui attacchi combaciano con i
+ * lati che ci arrivano (americane/giunti.ts). Dove l'americana gira si preferisce
+ * il giunto scelto nel tipo; con una torre in americana tutti cubi, se ci sono:
+ * il cubo sta in cima alla torre e l'anello si chiude. In linea, tra due lati già
+ * montati a pezzi, un punto è un cubo (serve a chiudere l'anello). Un pezzo scelto
+ * a mano resta finché va bene.
  */
-export function giunti(s: Struttura, voce: Voce | null, voci: Voce[]): TipoGiunto[] {
-  const dirs: number[][] = s.nodi.map(() => [])
+export function giunti(s: Struttura, voce: Voce | null, voci: Voce[], o: OpzioniGiunti = {}): (GiuntoNodo | null)[] {
+  const semplice = !o.liberi && !o.direzioni
+  const fatto = semplice ? giaFatti.get(s) : undefined
+  if (fatto && fatto.voce === voce && fatto.voci === voci) return fatto.r
+  const arrivano: { lato: number; capo: 0 | 1 }[][] = s.nodi.map(() => [])
   const montati = s.nodi.map(() => true)
-  s.lati.forEach((l) => {
+  s.lati.forEach((l, lato) => {
     if (l.curva !== 0 || !l.pezzi) montati[l.a] = montati[l.b] = false
-    const a = s.nodi[l.a]
-    const b = s.nodi[l.b]
-    dirs[l.a].push(direzioneLato(a, b, l.curva, 0))
-    dirs[l.b].push(direzioneLato(a, b, l.curva, 1) + 180)
+    arrivano[l.a].push({ lato, capo: 0 })
+    arrivano[l.b].push({ lato, capo: 1 })
   })
   const torri = new Set<number>()
   for (const x of s.sostegni) {
     const n = nodoSostegno(s, x)
     if (n !== null && voci.find((v) => v.id === x.voce)?.simbolo === 'torre') torri.add(n)
   }
-  const preferito: 'cubo' | 'angolo' = !voce || (torri.size > 0 && voce.cubo) ? 'cubo' : voce.giunto === 'angolo' ? (voce.angolo || !voce.cubo ? 'angolo' : 'cubo') : voce.cubo || !voce.angolo ? 'cubo' : 'angolo'
-  return dirs.map((d, i) => {
-    if (d.length >= 3 || torri.has(i)) return d.length ? 'cubo' : null
-    if (d.length < 2) return null
-    const diff = Math.abs(angoloNormale(d[0] - d[1]))
-    return Math.abs(diff - 180) < 5 ? (montati[i] ? 'cubo' : null) : preferito
+  const serie = voce && serieDi(voce)
+  // un tipo fatto con le misure a mano ha solo il cubo e l'angolo a 90°: lì vale la regola di sempre
+  const aMano = !serie || eDaMisure(serie)
+  const preferito: 'cubo' | 'angolo' = !voce || (torri.size > 0 && voce.cubo && aMano) ? 'cubo' : voce.giunto === 'angolo' ? (voce.angolo || !voce.cubo ? 'angolo' : 'cubo') : voce.cubo || !voce.angolo ? 'cubo' : 'angolo'
+  const mezzo = (voce?.larghezza ?? 0.29) / 2
+
+  const r = arrivano.map((lati, nodo): GiuntoNodo | null => {
+    const torre = torri.has(nodo)
+    if (!lati.length || (lati.length === 1 && !torre)) return null
+    const vie: Via[] = lati.map((x) => viaLato(s, x.lato, x.capo, o))
+    const scelto = s.nodi[nodo].giunto
+    const base = { nodo, altri: [] as Incastro[], testo: '', vicini: '' }
+    const uguali = (k: number) => lati.map((x) => ({ ...x, ingombro: k }))
+    if (scelto && 'vecchio' in scelto && voce) {
+      const ora = gradiAttorno(vie)
+      if (ora.length === scelto.gradi.length && ora.every((g, i) => Math.abs(g - scelto.gradi[i]) < 0.5)) {
+        const cubo = scelto.vecchio === 'cubo'
+        const articolo = cubo ? voce.cubo : voce.angolo
+        const m = mancante(serie!, torre ? [...vie, { d: GIU, su: null }] : vie)
+        return { ...base, tipo: 'vecchio', cubo, nome: articolo?.nome ?? (cubo ? 'Cubo' : 'Angolo 2 vie 90°'), articolo, incastro: null, lati: uguali(cubo ? mezzo : voce.braccio), testo: m.testo, vicini: m.vicini }
+      }
+    }
+    // nei disegni fatti con le misure a mano vale la larghezza di sempre (5°)
+    const inLinea = lati.length === 2 && gradiTra(vie[0].d, vie[1].d) > (aMano ? 175 : 179)
+    if (inLinea && !torre && !montati[nodo]) return null
+    if (torre) vie.push({ d: GIU, su: null })
+    if (!serie) return { ...base, tipo: 'pezzo', cubo: true, nome: 'Cubo', articolo: null, incastro: null, lati: uguali(mezzo) }
+    const qui = lati.length >= 3 || torre || inLinea ? 'cubo' : preferito
+    let tutti = incastri(serie, vie, inLinea && aMano ? 5 : undefined)
+    if (aMano) tutti = tutti.filter((i) => (i.pezzo.tipo === 'cubo') === (qui === 'cubo'))
+    const i = scegli(serie, tutti, { mano: scelto && 'pezzo' in scelto ? scelto.pezzo : undefined, preferito: inLinea ? 'cubo' : preferito, liberi: o.liberi })
+    if (i) return { ...base, tipo: 'pezzo', cubo: i.pezzo.tipo === 'cubo', nome: i.pezzo.nome, articolo: articoloIncastro(serie, i), incastro: i, lati: lati.map((x, k) => ({ ...x, ingombro: braccio(i, k) })), altri: tutti.filter((x) => x !== i) }
+    // in linea e senza niente da reggere i due pezzi si attaccano tra loro
+    if (inLinea && !torre) return null
+    const m = mancante(serie, vie)
+    return {
+      ...base,
+      tipo: 'manca',
+      cubo: false,
+      nome: 'Manca',
+      articolo: null,
+      incastro: null,
+      // quanto serve perché i lati non si tocchino tra loro
+      lati: lati.map((x, k) => ({ ...x, ingombro: Math.min(0.6, Math.max(0, ...vie.flatMap((v, q) => (q === k ? [] : [mezzo / Math.tan(Math.max(0.1, (gradiTra(v.d, vie[k].d) * Math.PI) / 360))])))) })),
+      testo: m.testo,
+      vicini: m.vicini,
+    }
   })
+  if (semplice) giaFatti.set(s, { voce, voci, r })
+  return r
 }
+
+/** Quanto i giunti «mangiano» di ogni lato, dal nodo a e dal nodo b */
+export function ingombri(s: Struttura, voci: Voce[], o: OpzioniGiunti = {}): { a: number[]; b: number[] } {
+  const r = { a: s.lati.map(() => 0), b: s.lati.map(() => 0) }
+  for (const g of giunti(s, voci.find((v) => v.id === s.voce) ?? null, voci, o)) for (const l of g?.lati ?? []) r[l.capo ? 'b' : 'a'][l.lato] = l.ingombro
+  return r
+}
+
+/** Sceglie a mano il pezzo di un nodo (null = torna a deciderlo l'app) */
+export const scegliGiunto = (s: Struttura, nodo: number, pezzo: string | null): Struttura => ({
+  ...s,
+  nodi: s.nodi.map((p, i) => {
+    if (i !== nodo) return p
+    const { giunto: _, ...resto } = p
+    return pezzo ? { ...resto, giunto: { pezzo } } : resto
+  }),
+})
+
+export type VersoSezione = 'su' | 'giu' | 'dentro' | 'fuori'
+
+/** Da che parte guarda la sezione (l'apice di una triangolare) in tutta la struttura. Dentro = verso il centro */
+export function giraSezione(s: Struttura, verso: VersoSezione): Struttura {
+  const c = centroStruttura(s)
+  const lati = s.lati.map((l) => {
+    const { giro: _, ...resto } = l
+    if (verso === 'su') return resto
+    if (verso === 'giu') return { ...resto, giro: 180 }
+    const a = s.nodi[l.a]
+    const b = s.nodi[l.b]
+    // il centro sta a destra andando da a verso b? (y in giù)
+    const destra = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) >= 0
+    return { ...resto, giro: destra === (verso === 'dentro') ? 90 : 270 }
+  })
+  return { ...s, lati }
+}
+
+/** Come guarda adesso (null = lati messi in modi diversi) */
+export function versoSezione(s: Struttura): VersoSezione | null {
+  const uguale = (x: Struttura) => x.lati.every((l, i) => (l.giro ?? 0) === (s.lati[i].giro ?? 0))
+  return (['su', 'giu', 'dentro', 'fuori'] as const).find((v) => uguale(giraSezione(s, v))) ?? null
+}
+
+const elencoPunti = (n: number[]) => (n.length === 1 ? `punto ${n[0]}` : `punti ${n.slice(0, -1).join(', ')} e ${n[n.length - 1]}`)
+
+/**
+ * Sopra una torre un cubo arriva a filo del fondo dell'americana; un angolo con
+ * la gamba in giù invece scende più in basso, e l'americana sta più in alto.
+ */
+function avvisiGambe(s: Struttura, g: (GiuntoNodo | null)[], voce: Voce): string[] {
+  const sez = serieDi(voce).sezione
+  const r = new Set<string>()
+  for (const x of g) {
+    const i = x?.incastro
+    // la gamba è la via in più, dopo quelle dei lati
+    if (!x || !i || x.cubo || i.vie.length <= x.lati.length) continue
+    const l = x.lati[0]
+    const via = viaLato(s, l.lato, l.capo)
+    const fondo = Math.max(...sez.correnti.map((c, k) => c.diametro / 2 - correntiIn(sez, via.d, via.su!)[k][2]))
+    const piu = braccio(i, x.lati.length) - fondo
+    if (piu > 0.01) r.add(`Sopra le torri «${x.nome}» ha la gamba in giù: il fondo dell’americana sta ${fmt.format(Math.round(piu * 100))} cm più in alto della cima della torre`)
+  }
+  return [...r]
+}
+
+/** «Manca un angolo a 2 vie da 100° (punti 2 e 5). I più vicini: 90° e 120°» */
+function avvisiGiunti(g: (GiuntoNodo | null)[]): string[] {
+  const gruppi = new Map<string, { g: GiuntoNodo; punti: number[] }>()
+  for (const x of g) {
+    if (!x || x.tipo === 'pezzo') continue
+    const k = `${x.tipo}|${x.nome}|${x.testo}`
+    const r = gruppi.get(k) ?? { g: x, punti: [] }
+    r.punti.push(x.nodo + 1)
+    gruppi.set(k, r)
+  }
+  return [...gruppi.values()].map(({ g: x, punti }) =>
+    x.tipo === 'manca'
+      ? `${x.testo} (${elencoPunti(punti)}). ${x.vicini}`
+      : `${x.testo} (${elencoPunti(punti)}). ${x.vicini}. ${x.articolo ? `Nel materiale c’è ancora «${x.articolo.nome}», contato prima: qui non va bene` : 'Le misure sono ancora quelle di prima'}`,
+  )
+}
+
+/** Strutture con giunti che mancano o contati male: la lista del materiale da sola non lo direbbe */
+export const problemiGiunti = (doc: Documento): { id: string; nome: string; testi: string[] }[] =>
+  doc.elementi.flatMap((e) => {
+    if (e.tipo !== 'struttura') return []
+    const testi = avvisiGiunti(giunti(e, trovaVoce(doc, e.voce), doc.voci))
+    return testi.length ? [{ id: e.id, nome: e.nome, testi }] : []
+  })
 
 export type RigaStruttura = { articolo: ArticoloRif; quantita: number; sigla: string }
 
@@ -1116,9 +1293,8 @@ export type TrattiLato = { tratti: Tratto[]; /** torri a metà lato: lì va un c
  */
 export function trattiStruttura(s: Struttura, voci: Voce[]): TrattiLato[] {
   const voce = voci.find((v) => v.id === s.voce) ?? null
-  const sezione = voce?.larghezza ?? 0.29
-  const g = giunti(s, voce, voci)
-  const ingombro = (n: number) => ingombroGiunto(g[n], voce)
+  const mezzo = voce ? largoCubo(voce) / 2 : 0.145
+  const ing = ingombri(s, voci)
   return latiStruttura(s).map((l) => {
     const lato = s.lati[l.i]
     const tagli = s.sostegni
@@ -1131,8 +1307,8 @@ export function trattiStruttura(s: Struttura, voci: Voce[]): TrattiLato[] {
     const tratti: Tratto[] = []
     let corto = false
     for (let k = 0; k < punti.length - 1; k++) {
-      const prima = k === 0 ? ingombro(lato.a) : sezione / 2
-      const dopo = k === punti.length - 2 ? ingombro(lato.b) : sezione / 2
+      const prima = k === 0 ? ing.a[l.i] : mezzo
+      const dopo = k === punti.length - 2 ? ing.b[l.i] : mezzo
       const L = (punti[k + 1] - punti[k]) * l.lunghezza - prima - dopo
       if (L < -0.01) corto = true
       if (L < PASSO / 2) continue
@@ -1261,6 +1437,8 @@ export type DettaglioStruttura = {
   righe: RigaStruttura[]
   cubi: number
   angoli: number
+  /** nodi dove nessun pezzo del catalogo va bene */
+  mancanti: number
   /** sostegni per tipo */
   sostegni: { voce: Voce; numeri: number[]; /** torri in americana: come è fatta ognuna */ torre: Torre | null }[]
   /** composizione di ogni lato («3 × 3 m + 1 × 1 m») */
@@ -1294,12 +1472,13 @@ export function dettaglioStruttura(s: Struttura, voci: Voce[]): DettaglioStruttu
 
   // giunti sui nodi e quanto «mangiano» del lato
   const g = giunti(s, voce, voci)
-  const cubi = g.filter((x) => x === 'cubo').length
-  const angoli = g.filter((x) => x === 'angolo').length
-  if (voce) {
-    aggiungi(voce.cubo, cubi, sigla)
-    aggiungi(voce.angolo, angoli, sigla)
-  }
+  const serie = voce && serieDi(voce)
+  const cubi = g.filter((x) => x?.cubo).length
+  const angoli = g.filter((x) => x && !x.cubo && x.tipo !== 'manca').length
+  const mancanti = g.filter((x) => x?.tipo === 'manca').length
+  if (voce) for (const x of g) aggiungi(x?.articolo, 1, sigla)
+  avvisi.push(...avvisiGiunti(g))
+  if (voce) avvisi.push(...avvisiGambe(s, g, voce))
   const tipoDi = (id: string) => voci.find((v) => v.id === id) ?? null
 
   // lati: spezzati dalle torri in americana a metà lato (lì va un cubo)
@@ -1326,8 +1505,12 @@ export function dettaglioStruttura(s: Struttura, voci: Voce[]): DettaglioStruttu
     }
     perLato.push(testi.join(' | '))
   })
-  if (voce && cubiInLinea) aggiungi(voce.cubo ?? voce.angolo, cubiInLinea, sigla)
-  if (voce && !voce.cubo && s.sostegni.some((x) => tipoDi(x.voce)?.simbolo === 'torre')) avvisi.push(`${sigla}: cubo da scegliere, unisce le torri all’americana e nel materiale non c’è`)
+  if (serie && cubiInLinea) {
+    const c = cuboDi(serie)
+    aggiungi(c && articoloDi(serie, c), cubiInLinea, sigla)
+  }
+  if (serie && !eDaMisure(serie) && cubiInLinea && !cuboDi(serie)) avvisi.push(`${sigla}: in questa serie non c’è un cubo per le torri a metà lato`)
+  if (voce && serie && eDaMisure(serie) && !voce.cubo && s.sostegni.some((x) => tipoDi(x.voce)?.simbolo === 'torre')) avvisi.push(`${sigla}: cubo da scegliere, unisce le torri all’americana e nel materiale non c’è`)
   if (voce && !voce.pezzi.length) avvisi.push(`Scegli i pezzi del magazzino nel tipo ${sigla} per contarli`)
 
   // sostegni
@@ -1363,6 +1546,7 @@ export function dettaglioStruttura(s: Struttura, voci: Voce[]): DettaglioStruttu
   const parti = [m(lunghezza)]
   if (cubi + cubiInLinea) parti.push(`${cubi + cubiInLinea} ${cubi + cubiInLinea === 1 ? 'cubo' : 'cubi'}`)
   if (angoli) parti.push(`${angoli} ${angoli === 1 ? 'angolo' : 'angoli'}`)
+  if (mancanti) parti.push(`${mancanti} ${mancanti === 1 ? 'giunto manca' : 'giunti mancano'}`)
   for (const { voce: t, numeri, torre } of sostegni) {
     const [uno, tanti] = NOMI_SOSTEGNI[t.simbolo] ?? ['sostegno', 'sostegni']
     parti.push(`${numeri.length} ${numeri.length === 1 ? uno : tanti} ${t.sigla}${torre?.pezzi.length ? ` da ${m(torre.alta)}` : ''}`)
@@ -1374,6 +1558,7 @@ export function dettaglioStruttura(s: Struttura, voci: Voce[]): DettaglioStruttu
     righe: [...righe.values()],
     cubi: cubi + cubiInLinea,
     angoli,
+    mancanti,
     sostegni,
     perLato,
     approssimata,
@@ -1624,19 +1809,19 @@ function dividi(totale: number, n: number, len: number[]): number[] | null {
  * quanto prende il giunto su ognuno (ing). I metri d'americana di ogni lato
  * vengono poi dalla geometria: distanza dei nodi meno i giunti.
  */
-type Schema = { coppie: [number, number][]; nodi: (ing: number[]) => Punto[] }
+type Schema = { coppie: [number, number][]; nodi: (ing: (da: number, verso: number) => number) => Punto[] }
 
 function schema(r: Pick<RichiestaStruttura, 'forma' | 'traversi' | 'inCorto'>, L: number, P: number, len: number[]): Schema | null {
   const f = r.forma
   if (f === 'dritta' || f === 'portale') {
-    return { coppie: [[0, 1]], nodi: (ing) => [{ x: -(L + ing[0] + ing[1]) / 2, y: 0 }, { x: (L + ing[0] + ing[1]) / 2, y: 0 }] }
+    return { coppie: [[0, 1]], nodi: (ing) => [{ x: -(L + ing(0, 1) + ing(1, 0)) / 2, y: 0 }, { x: (L + ing(0, 1) + ing(1, 0)) / 2, y: 0 }] }
   }
   if (f === 'ring' || f === 'ground4') {
     return {
       coppie: [[0, 1], [1, 2], [2, 3], [3, 0]],
       nodi: (ing) => {
-        const W = L + ing[0] + ing[1]
-        const D = P + ing[1] + ing[2]
+        const W = L + ing(0, 1) + ing(1, 0)
+        const D = P + ing(1, 2) + ing(2, 1)
         return [{ x: -W / 2, y: -D / 2 }, { x: W / 2, y: -D / 2 }, { x: W / 2, y: D / 2 }, { x: -W / 2, y: D / 2 }]
       },
     }
@@ -1649,9 +1834,9 @@ function schema(r: Pick<RichiestaStruttura, 'forma' | 'traversi' | 'inCorto'>, L
     return {
       coppie: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0]],
       nodi: (ing) => {
-        const a0 = h1 + ing[0] + ing[1]
-        const W = a0 + h2 + ing[1] + ing[2]
-        const D = P + ing[2] + ing[3]
+        const a0 = h1 + ing(0, 1) + ing(1, 0)
+        const W = a0 + h2 + ing(1, 2) + ing(2, 1)
+        const D = P + ing(2, 3) + ing(3, 2)
         return [
           { x: -W / 2, y: -D / 2 },
           { x: -W / 2 + a0, y: -D / 2 },
@@ -1683,9 +1868,9 @@ function schema(r: Pick<RichiestaStruttura, 'forma' | 'traversi' | 'inCorto'>, L
   return {
     coppie,
     nodi: (ing) => {
-      const W = lungo + ing[0] + ing[1]
+      const W = lungo + ing(0, 1) + ing(1, 0)
       const y = [0]
-      for (let j = 0; j < destra.length - 1; j++) y.push(y[j] + parti[j] + ing[destra[j]] + ing[destra[j + 1]])
+      for (let j = 0; j < destra.length - 1; j++) y.push(y[j] + parti[j] + ing(destra[j], destra[j + 1]) + ing(destra[j + 1], destra[j]))
       const D = y[y.length - 1]
       const nodi: Punto[] = new Array(3 + 2 * n + 1)
       nodi[0] = { x: -W / 2, y: -D / 2 }
@@ -1820,7 +2005,7 @@ function costruisci(r: RichiestaStruttura, L: number, P: number): PropostaStrutt
     voce: voce.id,
     nome: '',
     quota: r.quota,
-    nodi: sch.nodi(new Array(nNodi).fill(0)),
+    nodi: sch.nodi(() => 0),
     lati: coppie.map(([a, b]) => ({ a, b, curva: 0 })),
     sostegni: [],
     ...(r.torri ? { torri: r.torri } : {}),
@@ -1829,12 +2014,21 @@ function costruisci(r: RichiestaStruttura, L: number, P: number): PropostaStrutt
     nascosta: false,
   }
   if (torre) base.sostegni = base.nodi.map((_, i) => ({ id: nuovoId(), voce: torre.id, numero: 0, ...suNodo(base, i)! }))
-  const ing = giunti(base, voce, voci).map((g) => ingombroGiunto(g, voce))
-  const nodi = sch.nodi(ing)
+  // prima i giunti liberi in magazzino: se non sono quelli che si prenderebbero da soli, si segnano
+  const daSoli = giunti(base, voce, voci)
+  giunti(base, voce, voci, { liberi: r.scorte }).forEach((g, i) => {
+    if (g?.incastro && g.incastro.pezzo.id !== daSoli[i]?.incastro?.pezzo.id) base.nodi[i] = { ...base.nodi[i], giunto: { pezzo: g.incastro.pezzo.id } }
+  })
+  const ing = ingombri({ ...base }, voci)
+  const ingombro = (da: number, verso: number) => {
+    const i = coppie.findIndex(([a, b]) => (a === da && b === verso) || (a === verso && b === da))
+    return i < 0 ? 0 : coppie[i][0] === da ? ing.a[i] : ing.b[i]
+  }
+  const nodi: Nodo[] = sch.nodi(ingombro).map((p, i) => ({ ...base.nodi[i], ...p }))
   // metri d'americana di ogni lato: distanza dei nodi meno i giunti. Un traverso tra
   // giunti diversi (angoli a 2 vie e cubi a T) può non tornare esatto: lì si arrotonda
   // per eccesso come nei lati disegnati a mano
-  const lunghe = coppie.map(([a, b]) => Math.round((distanza(nodi[a], nodi[b]) - ing[a] - ing[b]) / PASSO) * 5 / 100)
+  const lunghe = coppie.map(([a, b]) => Math.round((distanza(nodi[a], nodi[b]) - ingombro(a, b) - ingombro(b, a)) / PASSO) * 5 / 100)
   const esatti = lunghe.map((x) => !!componiLimitato(x, len, len.map(() => null)))
   const sub = componiLati(lunghe.filter((_, i) => esatti[i]), dritti, resto)
   if (!sub) return null
@@ -1872,7 +2066,7 @@ function costruisci(r: RichiestaStruttura, L: number, P: number): PropostaStrutt
   const g = giunti(s, voce, voci)
   const estremi = info.rettangolo ? sez : (g[0] ? sez / 2 : 0) + (g[1] ? sez / 2 : 0)
   const mancano = righe.filter((x) => x.liberi !== null && x.quantita > x.liberi)
-  const propri = new Set([...dritti.map((p) => p.articolo.id), voce.cubo?.id, voce.angolo?.id])
+  const propri = new Set([...dritti.map((p) => p.articolo.id), voce.cubo?.id, voce.angolo?.id, ...g.map((x) => x?.articolo?.id)])
   return {
     larghezza: L,
     profondita: P,

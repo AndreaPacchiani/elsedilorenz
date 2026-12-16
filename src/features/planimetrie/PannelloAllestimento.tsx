@@ -23,6 +23,7 @@ import {
   materiale,
   nuovaVoce,
   pezzoDaNome,
+  problemiGiunti,
   quantitaVoce,
   radiceNome,
   rinumera,
@@ -39,6 +40,10 @@ import { Azione, CampoNumero, CampoTesto } from './Campi'
 import { COLORI, FAMIGLIE, ORDINE_FAMIGLIE, SIMBOLI, SOSTEGNI, campataPredefinita, formatta, type ArticoloRif, type Documento, type Famiglia, type Pezzo, type Simbolo, type Struttura, type Voce } from './modello'
 import { NuovaStruttura, Subnoleggia } from './NuovaStruttura'
 import { leggiStatoNuova, salvaStatoNuova, type StatoNuova } from './scorte'
+import { PezziSerie, ScegliSerie } from './CatalogoTipo'
+import { soloCatalogo } from './americane/catalogo'
+import { useRicordaCollegamenti } from './americane/dati'
+import { collega, conProprio, serieIntera } from './americane/tipo'
 import { IconaVoce } from './Simboli'
 import { Segmenti } from './Segmenti'
 
@@ -82,9 +87,11 @@ type Props = {
 }
 
 type Bozza = { voce: Voce; nuova: boolean; ritorno: VistaPannello | null }
-type Scopo = 'articolo' | 'pezzo' | 'angolo' | 'cubo' | 'base' | 'accessorio'
+type ScopoBase = 'articolo' | 'pezzo' | 'angolo' | 'cubo' | 'base' | 'accessorio'
+/** «catalogo:…» = l'articolo che corrisponde a quel pezzo del catalogo */
+type Scopo = ScopoBase | `catalogo:${string}`
 
-const TITOLI_SCOPO: Record<Scopo, string> = {
+const TITOLI_SCOPO: Record<ScopoBase, string> = {
   articolo: 'Articolo del magazzino',
   pezzo: 'Pezzo di americana',
   angolo: 'Angolo a 2 vie',
@@ -132,6 +139,7 @@ export function PannelloAllestimento({ iniziale, inVista, doc, modificabile, lav
     return v ? { voce: v, nuova: false, ritorno: null } : null
   })
   const [scopo, setScopo] = useState<Scopo | null>(null)
+  const ricorda = useRicordaCollegamenti()
 
   // aperto di nuovo da fuori (es. «Tipo L3» dall'elemento scelto mentre è già aperto): si va lì
   const [richiesta, setRichiesta] = useState(iniziale)
@@ -162,12 +170,16 @@ export function PannelloAllestimento({ iniziale, inVista, doc, modificabile, lav
           return (
             <SceltaArticolo
               famiglia={scopo === 'articolo' ? bozza.voce.famiglia : 'struttura'}
-              titolo={TITOLI_SCOPO[scopo]}
+              titolo={daCatalogo(scopo) ? (bozza.voce.serie && serieIntera(bozza.voce.serie).pezzi.find((p) => p.id === daCatalogo(scopo))?.nome) || 'Pezzo del catalogo' : TITOLI_SCOPO[scopo as ScopoBase]}
               indietro={() => setScopo(null)}
               scegli={(a, tutti) => {
                 const voce = conArticolo(bozza.voce, a, scopo, tutti)
                 const altri = voce.pezzi.length - bozza.voce.pezzi.length - 1
-                if (scopo === 'pezzo' && altri > 0) toast.success(`Aggiunti anche gli altri ${altri} pezzi della stessa americana: togli quelli che non vuoi`)
+                if (scopo === 'pezzo' && !bozza.voce.pezzi.length && !voce.serie && sezioneDaNome(a.nome) === null) toast.info('Dal nome non si capisce quanto è larga la sezione: controllala qui sotto')
+                if (scopo === 'pezzo' && voce.serie) {
+                  const p = pezzoDaNome(a.nome)
+                  if (!p) toast.warning('Dal nome non si capisce quanto è lungo: l’ho contato 1 m. Scrivi la misura nel nome dell’articolo e riprova')
+                } else if (scopo === 'pezzo' && altri > 0) toast.success(`Aggiunti anche gli altri ${altri} pezzi della stessa americana: togli quelli che non vuoi`)
                 setBozza({ ...bozza, voce })
                 setScopo(null)
               }}
@@ -184,6 +196,7 @@ export function PannelloAllestimento({ iniziale, inVista, doc, modificabile, lav
               scegliArticolo={setScopo}
               indietro={torna}
               salva={(voce) => {
+                ricorda(voce).catch((e) => toast.warning(`Il tipo è salvato in questa planimetria, ma i collegamenti col magazzino non sono stati ricordati per le altre: ${messaggioErrore(e)}`))
                 if (bozza.nuova) {
                   const d = { ...doc, voci: [...doc.voci, voce] }
                   applica(d)
@@ -295,9 +308,14 @@ export function PannelloAllestimento({ iniziale, inVista, doc, modificabile, lav
   )
 }
 
+const daCatalogo = (s: Scopo) => (s.startsWith('catalogo:') ? s.slice(9) : null)
+
 /** Articolo scelto dal magazzino: dove va dipende da cosa si stava scegliendo */
 function conArticolo(v: Voce, a: ArticoloConPezzi, scopo: Scopo, tutti: ArticoloConPezzi[]): Voce {
   const rif = (x: ArticoloConPezzi): ArticoloRif => ({ id: x.id, nome: x.nome, codice: x.codice_interno })
+  const pezzoCatalogo = daCatalogo(scopo)
+  if (pezzoCatalogo) return collega(v, pezzoCatalogo, rif(a))
+  if (scopo === 'pezzo' && v.serie) return conProprio(v, rif(a), pezzoDaNome(a.nome) ?? { lunghezza: 1, raggio: 0 })
   if (scopo === 'angolo') return { ...v, angolo: rif(a) }
   if (scopo === 'cubo') return { ...v, cubo: rif(a) }
   if (scopo === 'base') return { ...v, base: rif(a) }
@@ -762,12 +780,36 @@ function ElencoPezzi({ v, cambia, aggiungi, titolo, aiuto, curvi }: { v: Voce; c
 
 /** Campi di un tipo di struttura: americana, torre, torre elevatrice o motore */
 function CampiStruttura({ v, cambia, scegliArticolo }: { v: Voce; cambia: (v: Voce) => void; scegliArticolo: (s: Scopo) => void }) {
+  if (v.simbolo === 'americana' && v.serie) {
+    return (
+      <>
+        <PezziSerie v={v} cambia={cambia} scegli={(p) => scegliArticolo(`catalogo:${p.id}`)} aggiungi={() => scegliArticolo('pezzo')} />
+        {v.serie.pezzi.some((p) => p.tipo === 'cubo') && (
+          <div>
+            <Chips
+              etichetta="Dove vanno bene tutti e due"
+              opzioni={[
+                { valore: 'cubo', etichetta: 'Cubi' },
+                { valore: 'angolo', etichetta: 'Angoli' },
+              ]}
+              valore={v.giunto}
+              cambia={(g) => cambia({ ...v, giunto: g })}
+            />
+            <p className="mt-1 ml-1 text-nota text-testo-tenue">Prima conto i pezzi che hai collegato al magazzino. Su ogni punto puoi sempre scegliere a mano dalla scheda della struttura.</p>
+          </div>
+        )}
+        <CampoNumero etichetta="Campata indicativa" unita="m" valore={v.campata} min={1} max={40} cambia={(n) => cambia({ ...v, campata: n })} />
+        <p className="text-nota text-testo-tenue">La campata serve solo per gli avvisi sui tratti liberi troppo lunghi: non è un calcolo. Per carichi e campate valgono le tabelle del costruttore.</p>
+      </>
+    )
+  }
   const sezione = (
     <CampoNumero etichetta="Sezione (lato del traliccio)" unita="cm" cifre={0} valore={v.larghezza * 100} min={5} max={200} cambia={(n) => cambia({ ...v, larghezza: n / 100, profondita: n / 100, alto: n / 100 })} />
   )
   if (v.simbolo === 'americana') {
     return (
       <>
+        <ScegliSerie v={v} cambia={cambia} />
         {sezione}
         <ElencoPezzi
           v={v}
@@ -787,7 +829,7 @@ function CampiStruttura({ v, cambia, scegliArticolo }: { v: Voce; cambia: (v: Vo
             valore={v.giunto}
             cambia={(g) => cambia({ ...v, giunto: g })}
           />
-          <p className="mt-1 ml-1 text-nota text-testo-tenue">Dove gira l’americana: {v.giunto === 'cubo' ? 'un cubo' : 'un angolo a 2 vie'} (se c’è l’articolo). Dove si incontrano tre lati o c’è una torre va sempre un cubo.</p>
+          <p className="mt-1 ml-1 text-nota text-testo-tenue">Dove gira l’americana: {v.giunto === 'cubo' ? 'un cubo' : 'un angolo a 2 vie'} (se c’è l’articolo). Qui l’app conosce solo il cubo e l’angolo a 90°: dove i lati girano in un altro modo segna che manca il pezzo.</p>
         </div>
         <RigaArticolo etichetta="Cubo (box corner)" articolo={v.cubo} scegli={() => scegliArticolo('cubo')} togli={() => cambia({ ...v, cubo: null })} />
         <RigaArticolo etichetta="Angolo a 2 vie" articolo={v.angolo} scegli={() => scegliArticolo('angolo')} togli={() => cambia({ ...v, angolo: null })} />
@@ -1012,7 +1054,11 @@ function Legenda({ doc, modificabile, modifica, crea, rinumera }: { doc: Documen
 function ListaMateriale({ doc, lavoro, modificabile, modifica }: { doc: Documento; lavoro: LavoroCompleto | null; modificabile: boolean; modifica: (v: Voce) => void }) {
   const naviga = useNavigate()
   const online = useOnline()
-  const righe = useMemo(() => materiale(doc), [doc])
+  const tutte = useMemo(() => materiale(doc), [doc])
+  // i pezzi del catalogo non ancora collegati si contano, ma non sono cose del magazzino
+  const righe = tutte.filter((r) => !soloCatalogo(r.articolo.id))
+  const daCollegare = tutte.filter((r) => soloCatalogo(r.articolo.id))
+  const mancano = useMemo(() => problemiGiunti(doc), [doc])
   const mancanti = contaVoci(doc).filter((c) => c.elementi > 0 && c.senzaArticolo)
   const pronto = !!lavoro && !lavoro.parziale
   const periodo = useMemo(
@@ -1078,6 +1124,36 @@ function ListaMateriale({ doc, lavoro, modificabile, modifica }: { doc: Document
                     Scegli
                   </button>
                 )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {mancano.length > 0 && (
+        <div className="mb-3 rounded-xl bg-guasto/10 p-3 text-sm">
+          <p className="flex items-center gap-1.5 font-semibold text-guasto">
+            <TriangleAlert className="size-4" /> Giunti da sistemare
+          </p>
+          <ul className="mt-1.5 space-y-1">
+            {mancano.map((x) => (
+              <li key={x.id}>
+                <b>{x.nome}</b>: {x.testi.join('. ')}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {daCollegare.length > 0 && (
+        <div className="mb-3 rounded-xl bg-fuori/12 p-3 text-sm">
+          <p className="flex items-center gap-1.5 font-semibold text-fuori">
+            <TriangleAlert className="size-4" /> Pezzi del catalogo da collegare al magazzino
+          </p>
+          <p className="mt-0.5">Servono, ma non so a quale articolo corrispondono: collegali dal tipo dell’americana.</p>
+          <ul className="mt-1.5 space-y-1">
+            {daCollegare.map((r) => (
+              <li key={r.articolo.id} className="tabular-nums">
+                {r.quantita} × {r.articolo.nome} · {r.voci.join(', ')}
               </li>
             ))}
           </ul>

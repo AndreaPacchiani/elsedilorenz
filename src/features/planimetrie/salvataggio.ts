@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ConflittoRevisione, chiaviPlanimetrie, salvaPlanimetria, type Planimetria } from './dati'
+import { apriDocumento } from './americane/converti'
 import { leggiDocumento, type Documento } from './modello'
 
 /**
@@ -24,7 +25,7 @@ export function leggiBozza(id: string): Bozza | null {
     if (!testo) return null
     const b = JSON.parse(testo) as Partial<Bozza>
     if (typeof b.revisione !== 'number' || typeof b.nome !== 'string') return null
-    return { revisione: b.revisione, nome: b.nome, documento: leggiDocumento(b.documento), quando: Number(b.quando) || 0 }
+    return { revisione: b.revisione, nome: b.nome, documento: apriDocumento(b.documento), quando: Number(b.quando) || 0 }
   } catch {
     return null
   }

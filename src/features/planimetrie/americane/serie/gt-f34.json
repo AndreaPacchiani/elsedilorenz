@@ -1,0 +1,538 @@
+{
+ "id": "gt-f34",
+ "produttore": "Global Truss",
+ "serie": "F34",
+ "sezione": {
+  "forma": "quadrata",
+  "larghezza": 0.29,
+  "altezza": 0.29,
+  "correnti": [
+   { "x": 0.12, "y": 0.12, "diametro": 0.05, "spessore": 0.002 },
+   { "x": -0.12, "y": 0.12, "diametro": 0.05, "spessore": 0.002 },
+   { "x": -0.12, "y": -0.12, "diametro": 0.05, "spessore": 0.002 },
+   { "x": 0.12, "y": -0.12, "diametro": 0.05, "spessore": 0.002 }
+  ],
+  "diagonali": {
+   "schema": "zigzag",
+   "diametro": 0.02,
+   "spessore": 0.002
+  },
+  "connessione": "cono-50"
+ },
+ "fonte": "Disegni DWG e scheda del produttore (globaltruss.de, F34, 08.09.2026)",
+ "stato": "verificato",
+ "pezzi": [
+  {
+   "id": "gt-f34-017",
+   "tipo": "dritto",
+   "codice": "F34017",
+   "nome": "Dritto 0,17 m",
+   "lunghezza": 0.17,
+   "peso": 2.1
+  },
+  {
+   "id": "gt-f34-018",
+   "tipo": "dritto",
+   "codice": "F34018",
+   "nome": "Dritto 0,18 m",
+   "lunghezza": 0.18,
+   "peso": 2.2
+  },
+  {
+   "id": "gt-f34-019",
+   "tipo": "dritto",
+   "codice": "F34019",
+   "nome": "Dritto 0,19 m",
+   "lunghezza": 0.19,
+   "peso": 2.3
+  },
+  {
+   "id": "gt-f34-020",
+   "tipo": "dritto",
+   "codice": "F34020",
+   "nome": "Dritto 0,2 m",
+   "lunghezza": 0.2,
+   "peso": 2.4
+  },
+  {
+   "id": "gt-f34-021",
+   "tipo": "dritto",
+   "codice": "F34021",
+   "nome": "Dritto 0,21 m",
+   "lunghezza": 0.21,
+   "peso": 2.5
+  },
+  {
+   "id": "gt-f34-022",
+   "tipo": "dritto",
+   "codice": "F34022",
+   "nome": "Dritto 0,22 m",
+   "lunghezza": 0.22,
+   "peso": 2.7
+  },
+  {
+   "id": "gt-f34-023",
+   "tipo": "dritto",
+   "codice": "F34023",
+   "nome": "Dritto 0,23 m",
+   "lunghezza": 0.23,
+   "peso": 2.7
+  },
+  {
+   "id": "gt-f34-024",
+   "tipo": "dritto",
+   "codice": "F34024",
+   "nome": "Dritto 0,24 m",
+   "lunghezza": 0.24,
+   "peso": 2.8
+  },
+  {
+   "id": "gt-f34-025",
+   "tipo": "dritto",
+   "codice": "F34025",
+   "nome": "Dritto 0,25 m",
+   "lunghezza": 0.25,
+   "peso": 2.9
+  },
+  {
+   "id": "gt-f34-029",
+   "tipo": "dritto",
+   "codice": "F34029",
+   "nome": "Dritto 0,29 m",
+   "lunghezza": 0.29,
+   "peso": 3
+  },
+  {
+   "id": "gt-f34-040",
+   "tipo": "dritto",
+   "codice": "F34040",
+   "nome": "Dritto 0,4 m",
+   "lunghezza": 0.4,
+   "peso": 4.3
+  },
+  {
+   "id": "gt-f34-042",
+   "tipo": "dritto",
+   "codice": "F34042",
+   "nome": "Dritto 0,42 m",
+   "lunghezza": 0.42,
+   "peso": 4.4
+  },
+  {
+   "id": "gt-f34-050",
+   "tipo": "dritto",
+   "codice": "F34050",
+   "nome": "Dritto 0,5 m",
+   "lunghezza": 0.5,
+   "peso": 4.9
+  },
+  {
+   "id": "gt-f34-055",
+   "tipo": "dritto",
+   "codice": "F34055",
+   "nome": "Dritto 0,55 m",
+   "lunghezza": 0.55,
+   "peso": 6.2
+  },
+  {
+   "id": "gt-f34-060",
+   "tipo": "dritto",
+   "codice": "F34060",
+   "nome": "Dritto 0,6 m",
+   "lunghezza": 0.6,
+   "peso": 6.4
+  },
+  {
+   "id": "gt-f34-065",
+   "tipo": "dritto",
+   "codice": "F34065",
+   "nome": "Dritto 0,65 m",
+   "lunghezza": 0.65,
+   "peso": 6.6
+  },
+  {
+   "id": "gt-f34-070",
+   "tipo": "dritto",
+   "codice": "F34070",
+   "nome": "Dritto 0,7 m",
+   "lunghezza": 0.7,
+   "peso": 6.8
+  },
+  {
+   "id": "gt-f34-075",
+   "tipo": "dritto",
+   "codice": "F34075",
+   "nome": "Dritto 0,75 m",
+   "lunghezza": 0.75,
+   "peso": 7
+  },
+  {
+   "id": "gt-f34-080",
+   "tipo": "dritto",
+   "codice": "F34080",
+   "nome": "Dritto 0,8 m",
+   "lunghezza": 0.8,
+   "peso": 7.2
+  },
+  {
+   "id": "gt-f34-100",
+   "tipo": "dritto",
+   "codice": "F34100",
+   "nome": "Dritto 1 m",
+   "lunghezza": 1,
+   "peso": 7.5
+  },
+  {
+   "id": "gt-f34-150",
+   "tipo": "dritto",
+   "codice": "F34150",
+   "nome": "Dritto 1,5 m",
+   "lunghezza": 1.5,
+   "peso": 9.7
+  },
+  {
+   "id": "gt-f34-200",
+   "tipo": "dritto",
+   "codice": "F34200",
+   "nome": "Dritto 2 m",
+   "lunghezza": 2,
+   "peso": 12
+  },
+  {
+   "id": "gt-f34-250",
+   "tipo": "dritto",
+   "codice": "F34250",
+   "nome": "Dritto 2,5 m",
+   "lunghezza": 2.5,
+   "peso": 14
+  },
+  {
+   "id": "gt-f34-300",
+   "tipo": "dritto",
+   "codice": "F34300",
+   "nome": "Dritto 3 m",
+   "lunghezza": 3,
+   "peso": 16
+  },
+  {
+   "id": "gt-f34-350",
+   "tipo": "dritto",
+   "codice": "F34350",
+   "nome": "Dritto 3,5 m",
+   "lunghezza": 3.5,
+   "peso": 19
+  },
+  {
+   "id": "gt-f34-400",
+   "tipo": "dritto",
+   "codice": "F34400",
+   "nome": "Dritto 4 m",
+   "lunghezza": 4,
+   "peso": 21
+  },
+  {
+   "id": "gt-f34-450",
+   "tipo": "dritto",
+   "codice": "F34450",
+   "nome": "Dritto 4,5 m",
+   "lunghezza": 4.5,
+   "peso": 23.6
+  },
+  {
+   "id": "gt-f34-500",
+   "tipo": "dritto",
+   "codice": "F34500",
+   "nome": "Dritto 5 m",
+   "lunghezza": 5,
+   "peso": 25.9
+  },
+  {
+   "id": "gt-f34-r10-180",
+   "tipo": "curvo",
+   "codice": "F34R10-180",
+   "nome": "Curvo Ø 2 m, 180°",
+   "raggio": 0.855,
+   "angolo": 180,
+   "peso": 17
+  },
+  {
+   "id": "gt-f34-r15-45",
+   "tipo": "curvo",
+   "codice": "F34R15-45",
+   "nome": "Curvo Ø 3 m, 45°",
+   "raggio": 1.355,
+   "angolo": 45,
+   "peso": 7
+  },
+  {
+   "id": "gt-f34-r15-90",
+   "tipo": "curvo",
+   "codice": "F34R15-90",
+   "nome": "Curvo Ø 3 m, 90°",
+   "raggio": 1.355,
+   "angolo": 90,
+   "peso": 13
+  },
+  {
+   "id": "gt-f34-r20-90",
+   "tipo": "curvo",
+   "codice": "F34R20-90",
+   "nome": "Curvo Ø 4 m, 90°",
+   "raggio": 1.855,
+   "angolo": 90,
+   "peso": 16.4
+  },
+  {
+   "id": "gt-f34-r25-45",
+   "tipo": "curvo",
+   "codice": "F34R25-45",
+   "nome": "Curvo Ø 5 m, 45°",
+   "raggio": 2.355,
+   "angolo": 45,
+   "peso": 11.2
+  },
+  {
+   "id": "gt-f34-r30-30",
+   "tipo": "curvo",
+   "codice": "F34R30-30",
+   "nome": "Curvo Ø 6 m, 30°",
+   "raggio": 2.855,
+   "angolo": 30,
+   "peso": null
+  },
+  {
+   "id": "gt-f34-r30-45",
+   "tipo": "curvo",
+   "codice": "F34R30-45",
+   "nome": "Curvo Ø 6 m, 45°",
+   "raggio": 2.855,
+   "angolo": 45,
+   "peso": 14.4
+  },
+  {
+   "id": "gt-f34-r35-45",
+   "tipo": "curvo",
+   "codice": "F34R35-45",
+   "nome": "Curvo Ø 7 m, 45°",
+   "raggio": 3.355,
+   "angolo": 45,
+   "peso": 15
+  },
+  {
+   "id": "gt-f34-r40-45",
+   "tipo": "curvo",
+   "codice": "F34R40-45",
+   "nome": "Curvo Ø 8 m, 45°",
+   "raggio": 3.855,
+   "angolo": 45,
+   "peso": 16.5
+  },
+  {
+   "id": "gt-f34-r45-45",
+   "tipo": "curvo",
+   "codice": "F34R45-45",
+   "nome": "Curvo Ø 9 m, 45°",
+   "raggio": 4.355,
+   "angolo": 45,
+   "peso": 19
+  },
+  {
+   "id": "gt-f34-r50-30",
+   "tipo": "curvo",
+   "codice": "F34R50-30",
+   "nome": "Curvo Ø 10 m, 30°",
+   "raggio": 4.855,
+   "angolo": 30,
+   "peso": 15.5
+  },
+  {
+   "id": "gt-f34-r55-30",
+   "tipo": "curvo",
+   "codice": "F34R55-30",
+   "nome": "Curvo Ø 11 m, 30°",
+   "raggio": 5.355,
+   "angolo": 30,
+   "peso": 18.2
+  },
+  {
+   "id": "gt-f34-r60-30",
+   "tipo": "curvo",
+   "codice": "F34R60-30",
+   "nome": "Curvo Ø 12 m, 30°",
+   "raggio": 5.855,
+   "angolo": 30,
+   "peso": 19.5
+  },
+  {
+   "id": "gt-f34-c19",
+   "tipo": "angolo",
+   "codice": "F34C19",
+   "nome": "Angolo 2 vie C19 45°",
+   "peso": 8.8,
+   "attacchi": [
+    { "p": [0.64994, 0, 0], "d": [1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0.45958, 0.45958, 0], "d": [0.70711, 0.70711, 0], "su": [0, 0, 1] }
+   ]
+  },
+  {
+   "id": "gt-f34-c20",
+   "tipo": "angolo",
+   "codice": "F34C20",
+   "nome": "Angolo 2 vie C20 60°",
+   "peso": 8.8,
+   "attacchi": [
+    { "p": [0.74885, 0, 0], "d": [1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0.37443, 0.64852, 0], "d": [0.5, 0.86603, 0], "su": [0, 0, 1] }
+   ]
+  },
+  {
+   "id": "gt-f34-c21",
+   "tipo": "angolo",
+   "codice": "F34C21",
+   "nome": "Angolo 2 vie C21 90°",
+   "peso": 6,
+   "attacchi": [
+    { "p": [-0.355, 0, 0], "d": [-1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0, -0.355, 0], "d": [0, -1, 0], "su": [0, 0, 1] }
+   ]
+  },
+  {
+   "id": "gt-f34-c22",
+   "tipo": "angolo",
+   "codice": "F34C22",
+   "nome": "Angolo 2 vie C22 120°",
+   "peso": 6,
+   "attacchi": [
+    { "p": [0.41628, 0, 0], "d": [1, 0, 0], "su": [0, 0, 1] },
+    { "p": [-0.20814, 0.36051, 0], "d": [-0.5, 0.86603, 0], "su": [0, 0, 1] }
+   ]
+  },
+  {
+   "id": "gt-f34-c23",
+   "tipo": "angolo",
+   "codice": "F34C23",
+   "nome": "Angolo 2 vie C23 135°",
+   "peso": 6,
+   "attacchi": [
+    { "p": [0.43994, 0, 0], "d": [1, 0, 0], "su": [0, 0, 1] },
+    { "p": [-0.31108, 0.31108, 0], "d": [-0.70711, 0.70711, 0], "su": [0, 0, 1] }
+   ]
+  },
+  {
+   "id": "gt-f34-c30",
+   "tipo": "angolo",
+   "codice": "F34C30",
+   "nome": "Angolo 3 vie C30",
+   "peso": 6.85,
+   "attacchi": [
+    { "p": [-0.355, 0, 0], "d": [-1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0, -0.355, 0], "d": [0, -1, 0], "su": [0, 0, 1] },
+    { "p": [0, 0, -0.355], "d": [0, 0, -1], "su": [1, 0, 0] }
+   ]
+  },
+  {
+   "id": "gt-f34-c30-85l",
+   "tipo": "angolo",
+   "codice": "F34C30-85L",
+   "nome": "Angolo 3 vie C30-85 sinistro",
+   "peso": 8.2,
+   "stato": "da completare",
+   "attacchi": []
+  },
+  {
+   "id": "gt-f34-c30-85r",
+   "tipo": "angolo",
+   "codice": "F34C30-85R",
+   "nome": "Angolo 3 vie C30-85 destro",
+   "peso": 8.3,
+   "stato": "da completare",
+   "attacchi": []
+  },
+  {
+   "id": "gt-f34-c30-95l",
+   "tipo": "angolo",
+   "codice": "F34C30-95L",
+   "nome": "Angolo 3 vie C30-95 sinistro",
+   "peso": 8.3,
+   "stato": "da completare",
+   "attacchi": []
+  },
+  {
+   "id": "gt-f34-c30-95r",
+   "tipo": "angolo",
+   "codice": "F34C30-95R",
+   "nome": "Angolo 3 vie C30-95 destro",
+   "peso": 8.3,
+   "stato": "da completare",
+   "attacchi": []
+  },
+  {
+   "id": "gt-f34-c41",
+   "tipo": "angolo",
+   "codice": "F34C41",
+   "nome": "Angolo 4 vie C41",
+   "peso": 8.8,
+   "attacchi": [
+    { "p": [-0.25, 0, 0], "d": [-1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0.25, 0, 0], "d": [1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0, -0.25, 0], "d": [0, -1, 0], "su": [0, 0, 1] },
+    { "p": [0, 0.25, 0], "d": [0, 1, 0], "su": [0, 0, 1] }
+   ]
+  },
+  {
+   "id": "gt-f34-c55",
+   "tipo": "angolo",
+   "codice": "F34C55",
+   "nome": "Angolo 5 vie C55",
+   "peso": 11.5,
+   "attacchi": [
+    { "p": [-0.25, 0, 0], "d": [-1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0.25, 0, 0], "d": [1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0, -0.25, 0], "d": [0, -1, 0], "su": [0, 0, 1] },
+    { "p": [0, 0.25, 0], "d": [0, 1, 0], "su": [0, 0, 1] },
+    { "p": [0, 0, -0.355], "d": [0, 0, -1], "su": [1, 0, 0] }
+   ]
+  },
+  {
+   "id": "gt-f34-t35",
+   "tipo": "angolo",
+   "codice": "F34T35",
+   "nome": "Angolo 3 vie T35",
+   "peso": 7.8,
+   "attacchi": [
+    { "p": [-0.25, 0, 0], "d": [-1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0.25, 0, 0], "d": [1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0, -0.355, 0], "d": [0, -1, 0], "su": [0, 0, 1] }
+   ]
+  },
+  {
+   "id": "gt-f34-t40",
+   "tipo": "angolo",
+   "codice": "F34T40",
+   "nome": "Angolo 4 vie T40",
+   "peso": 9.5,
+   "attacchi": [
+    { "p": [-0.355, 0, 0], "d": [-1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0, 0, -0.25], "d": [0, 0, -1], "su": [1, 0, 0] },
+    { "p": [0, 0, 0.25], "d": [0, 0, 1], "su": [1, 0, 0] },
+    { "p": [0, -0.355, 0], "d": [0, -1, 0], "su": [0, 0, 1] }
+   ]
+  },
+  {
+   "id": "gt-f34-box",
+   "tipo": "cubo",
+   "codice": "F34MULTIBOX",
+   "nome": "Cubo Multi Boxcorner",
+   "peso": 5.1,
+   "attacchi": [
+    { "p": [0.145, 0, 0], "d": [1, 0, 0], "su": [0, 0, 1] },
+    { "p": [-0.145, 0, 0], "d": [-1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0, 0.145, 0], "d": [0, 1, 0], "su": [0, 0, 1] },
+    { "p": [0, -0.145, 0], "d": [0, -1, 0], "su": [0, 0, 1] },
+    { "p": [0, 0, 0.145], "d": [0, 0, 1], "su": [1, 0, 0] },
+    { "p": [0, 0, -0.145], "d": [0, 0, -1], "su": [1, 0, 0] }
+   ],
+   "nota": "Si compone da 2 a 6 vie. Arriva senza i mezzi coni: 4 per ogni via, da contare a parte."
+  }
+ ]
+}

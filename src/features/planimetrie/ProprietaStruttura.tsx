@@ -1,7 +1,9 @@
-import { ChevronDown, Copy, Eye, EyeOff, FlipHorizontal2, Lock, LockOpen, Pencil, Plus, RectangleHorizontal, Replace, RotateCw, Ruler, Spline, Trash2, TriangleAlert, Unlink, Wrench, X } from 'lucide-react'
+import { Check, ChevronDown, Copy, Eye, EyeOff, FlipHorizontal2, Lock, LockOpen, Pencil, Plus, RectangleHorizontal, Replace, RotateCw, Ruler, Spline, Trash2, TriangleAlert, Unlink, Wrench, X } from 'lucide-react'
 import { conMouse } from '../../lib/mouse'
 import { useMemo, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
+import { Chips } from '../../components/ui/Chips'
+import { senzaVecchi } from './americane/converti'
 import {
   apriAnello,
   appesiA,
@@ -11,10 +13,14 @@ import {
   dettaglioStruttura,
   duplicaStruttura,
   eRing,
+  giraSezione,
+  giunti,
   lunghezzaLatoDa,
+  misureStruttura,
   nodoSostegno,
   raggioLato,
   ruotaStruttura,
+  scegliGiunto,
   sostegnoSulNodo,
   sostegniAiNodi,
   togliNodo,
@@ -25,13 +31,16 @@ import {
   richiestaDa,
   rifaiStruttura,
   sostegnoPrincipale,
+  testoMisure,
   testoMisureModello,
+  versoSezione,
   type FormaStruttura,
   type MappaLati,
   type PropostaStruttura,
+  type VersoSezione,
 } from './allestimento'
 import { LatiStruttura } from './LatiStruttura'
-import { aggiungiSostegni, lungoLato, monta, pronta, rimettiSostegni, rimonta, togliSostegni, type Errore, type Montata } from './montaggio'
+import { aggiungiSostegni, cambiaGiunti, lungoLato, monta, pronta, rimettiSostegni, rimonta, togliSostegni, type Errore, type Montata } from './montaggio'
 import type { LavoroCompleto } from '../lavori/dati'
 import { Azione, CampoNumero, CampoTesto } from './Campi'
 import { SOSTEGNI, formatta, lunghezzaLato, metri, trovaVoce, type Documento, type Struttura, type Voce } from './modello'
@@ -79,6 +88,13 @@ type Props = {
   azioni: AzioniStruttura
 }
 
+const VERSI: { valore: VersoSezione; etichetta: string }[] = [
+  { valore: 'su', etichetta: 'In su' },
+  { valore: 'giu', etichetta: 'In giù' },
+  { valore: 'dentro', etichetta: 'Dentro' },
+  { valore: 'fuori', etichetta: 'Fuori' },
+]
+
 const NOMI: Record<string, string> = { torre: 'Torre', elevatrice: 'Torre elevatrice', motore: 'Motore' }
 
 export function ProprietaStruttura({ s: disegnata, doc, vertice, verificata: v, modificabile, azioni: z }: Props) {
@@ -90,6 +106,7 @@ export function ProprietaStruttura({ s: disegnata, doc, vertice, verificata: v, 
   const d = useMemo(() => dettaglioStruttura(s, doc.voci), [s, doc.voci])
   const appesi = useMemo(() => appesiA(doc, s).length, [doc, s])
   const libera = modificabile && !s.bloccata
+  const { scorte } = useScorte(doc, z.lavoro, s.id)
   const tipiSostegno = vociOrdinate(doc.voci.filter((x) => SOSTEGNI.has(x.simbolo)))
   const nodo = vertice !== null && vertice < s.nodi.length ? vertice : null
   const principale = sostegnoPrincipale(doc, s)
@@ -109,6 +126,13 @@ export function ProprietaStruttura({ s: disegnata, doc, vertice, verificata: v, 
     const r = togliSostegni(s, doc.voci, new Set([id]))
     applica(r)
     if (r.cuboResta) toast.info('Il cubo resta: serve a chiudere l’anello con il lato di fronte')
+  }
+
+  /** Pezzo scelto per un punto. In un anello gli angoli uguali cambiano insieme, o non si chiude */
+  const cambiaGiunto = (n: number, pezzo: string | null) => {
+    const g = giunti(s, voce, doc.voci)
+    const uguali = g.flatMap((x, i) => (i === n || (eRing(s) && x?.incastro && x.incastro.pezzo.id === g[n]?.incastro?.pezzo.id && (!pezzo || x.altri.some((a) => a.pezzo.id === pezzo))) ? [i] : []))
+    applica(cambiaGiunti(s, doc.voci, (x) => uguali.reduce((q, i) => scegliGiunto(q, i, pezzo), x)), uguali.length > 1 ? `Cambiati insieme ${uguali.length} angoli uguali, così l’anello si chiude` : undefined)
   }
 
   const campi: ReactNode[] = []
@@ -309,6 +333,7 @@ export function ProprietaStruttura({ s: disegnata, doc, vertice, verificata: v, 
           <p className="mt-1 text-mini text-testo-tenue">Indicazioni prudenti, non un calcolo strutturale: per portate e campate valgono le tabelle del costruttore.</p>
         </div>
       )}
+      {voce && libera && d.avvisi.length > 0 && <CorreggiGiunti s={s} doc={doc} applica={(r) => applica(r, 'Giunti corretti')} />}
       {s.nascosta && <p className="mt-2 text-nota text-testo-tenue">Nascosta nel disegno e nel 3D mentre lavori: nel materiale e nel PDF conta sempre.</p>}
       {s.bloccata && modificabile && <p className="mt-2 text-nota text-testo-tenue">Bloccata: sbloccala per spostarla o cambiarla.</p>}
 
@@ -329,7 +354,12 @@ export function ProprietaStruttura({ s: disegnata, doc, vertice, verificata: v, 
           )}
         </div>
       )}
-      {montata && voce && voce.pezzi.length > 0 && <LatiStruttura s={s} doc={doc} voce={voce} tipi={tipiSostegno} modificabile={libera} applica={applica} metti={(t, dove) => z.mettiIn(s, t, dove)} togli={(x) => togli(x.id)} />}
+      {montata && voce && voce.pezzi.length > 0 && <LatiStruttura s={s} doc={doc} voce={voce} tipi={tipiSostegno} modificabile={libera} applica={applica} metti={(t, dove) => z.mettiIn(s, t, dove)} togli={(x) => togli(x.id)} scorte={scorte} scegliGiunto={cambiaGiunto} />}
+      {voce?.serie && libera && nodo === null && voce.serie.sezione.forma === 'triangolare' && (
+        <div className="mt-3">
+          <Chips etichetta="Da che parte guarda l’apice" opzioni={VERSI} valore={versoSezione(s) ?? ('' as VersoSezione)} cambia={(x) => applica(cambiaGiunti(s, doc.voci, (q) => giraSezione(q, x)))} />
+        </div>
+      )}
 
       {(perTipo.some((x) => x.lista.length) || (libera && nodo === null)) && (
         <div className="mt-3">
@@ -406,6 +436,66 @@ export function ProprietaStruttura({ s: disegnata, doc, vertice, verificata: v, 
         </details>
       )}
     </section>
+  )
+}
+
+/**
+ * Giunti contati male nei disegni di prima: si vede cosa cambia nel materiale e
+ * si decide. Finché non si tocca «Correggi» la lista resta quella di sempre.
+ */
+function CorreggiGiunti({ s, doc, applica }: { s: Struttura; doc: Documento; applica: (r: Montata) => void }) {
+  const [aperto, setAperto] = useState(false)
+  const r = useMemo(() => (s.nodi.some((n) => n.giunto && 'vecchio' in n.giunto) ? cambiaGiunti(s, doc.voci, senzaVecchi) : null), [s, doc.voci])
+  if (!r) return null
+  const conta = (x: Struttura) => {
+    const m = new Map<string, { nome: string; n: number }>()
+    for (const q of dettaglioStruttura(x, doc.voci).righe) m.set(q.articolo.id, { nome: q.articolo.nome, n: (m.get(q.articolo.id)?.n ?? 0) + q.quantita })
+    return m
+  }
+  const prima = conta(s)
+  const dopo = conta(r.struttura)
+  const cambia = [...new Set([...prima.keys(), ...dopo.keys()])].flatMap((id) => {
+    const a = prima.get(id)?.n ?? 0
+    const b = dopo.get(id)?.n ?? 0
+    return a === b ? [] : [{ id, nome: (prima.get(id) ?? dopo.get(id))!.nome, a, b }]
+  })
+  const restano = dettaglioStruttura(r.struttura, doc.voci).mancanti
+  const a = misureStruttura(s)
+  const b = misureStruttura(r.struttura)
+  return (
+    <div className="mt-2">
+      {!aperto ? (
+        <Azione icona={<Wrench className="size-4" />} onClick={() => setAperto(true)}>
+          Correggi i giunti
+        </Azione>
+      ) : (
+        <div className="rounded-xl bg-superficie-2 p-3 text-[14px]">
+          <p className="font-semibold">Cosa cambia</p>
+          <ul className="mt-1 space-y-0.5 tabular-nums">
+            {cambia.map((x) => (
+              <li key={x.id}>
+                {x.nome}: da {x.a} a {x.b}
+              </li>
+            ))}
+            {!cambia.length && <li>Nel materiale niente: cambia solo il segno sul disegno.</li>}
+            {(Math.abs(a.larghezza - b.larghezza) > 0.005 || Math.abs(a.profondita - b.profondita) > 0.005) && (
+              <li>
+                Misure: da {testoMisure(a)} a {testoMisure(b)}
+              </li>
+            )}
+          </ul>
+          {restano > 0 && <p className="mt-1.5 text-guasto">{restano === 1 ? 'Un giunto resta segnato in rosso: nella lista non c’è finché non trovi il pezzo giusto.' : `${restano} giunti restano segnati in rosso: nella lista non ci sono finché non trovi i pezzi giusti.`}</p>}
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <Azione icona={<Check className="size-4" />} onClick={() => applica(r)}>
+              Correggi
+            </Azione>
+            <Azione icona={<X className="size-4" />} onClick={() => setAperto(false)}>
+              Lascia com’è
+            </Azione>
+          </div>
+        </div>
+      )}
+    </div>
   )
 }
 

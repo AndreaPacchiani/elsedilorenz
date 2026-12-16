@@ -212,7 +212,20 @@ vedere la lista. In fondo il grafico dei prossimi 14 giorni.
     (0 = diritto; scegliendo un pezzo diritto arrivano anche gli altri della
     stessa americana: 3 m, 2 m, 1 m…), dove gira (con **cubi** o con **angoli
     a 2 vie**: si possono avere tutti e due, conta quello scelto), il cubo,
-    l'angolo con il suo braccio e la campata indicativa.
+    l'angolo con il suo braccio e la campata indicativa. Meglio ancora:
+    scegli una serie **dal catalogo** (Global Truss F34 e F33 complete,
+    Prolyte S36R solo i dritti). L'app conosce le misure vere degli angoli e
+    ti propone a quali articoli del magazzino corrispondono: confermi tu.
+    Un dritto o un curvo da noleggiare si aggiunge con «Usa anche se non ce
+    l'ho»: finisce tra i pezzi da collegare, non nel materiale del lavoro.
+  - *Giunti*: su ogni punto l'app mette il pezzo che ci va davvero (45°, 60°,
+    90°, 120°, 135°, a T, a croce, con una torre sotto). Se nessuno va bene il
+    punto è **rosso**, c'è scritto cosa manca e i gradi più vicini, e nella
+    lista non entra niente di sbagliato. Dalla scheda della struttura tocca un
+    giunto per sceglierne un altro. Per le triangolari scegli da che parte
+    guarda l'apice.
+  - *Disegni di prima*: restano uguali. Un giunto contato male è **arancione**;
+    «Correggi i giunti» mostra cosa cambia prima di farlo.
   - *Torre*: i pezzi verticali, la base e gli articoli in più. Arriva
     all'altezza scritta e in cima ha il cubo dell'americana, che le unisce:
     a 5 m è 3 + 2 + cubo.
@@ -340,7 +353,7 @@ Vercel o Netlify. (Solo se vuoi provarla sul computer, vedi il punto 6.)
 
 > Lo script va eseguito **una sola volta**. Poi esegui allo stesso modo, in
 > ordine e una volta sola, gli altri file della cartella: `0002_…` fino a
-> `0015_planimetrie_oggetti.sql` (elenco nella sezione 7).
+> `0016_americane_catalogo.sql` (elenco nella sezione 7).
 
 ### 2.3 Blocca le registrazioni pubbliche
 
@@ -712,6 +725,7 @@ Altri comandi utili:
 | `npm run build` | Costruisce la versione da pubblicare (cartella `dist`) |
 | `npm run preview` | Prova la versione costruita, con l'installazione PWA |
 | `npm run lint` | Controlla il codice |
+| `npm run prova:americane` | Prova angoli, misure e materiale delle americane (non tocca il database) |
 | `npm run icone` | Rigenera icone e schermate di avvio da `public/logo.svg` |
 
 ---
@@ -740,6 +754,7 @@ versione dell'app.
 | `0013_planimetrie_allestimento.sql` | Planimetrie 2 | Allestimento nel disegno (versione 2 con la legenda): il database rifiuta i salvataggi che abbassano la versione, così un'app vecchia rimasta su un telefono non cancella americane e apparecchi (le chiede di aggiornarsi). Nessun dato da convertire. **Dopo averlo eseguito, aggiorna l'app su tutti i telefoni** |
 | `0014_planimetrie_torri.sql` | Torri a pezzi | Torri in americana fatte di pezzi (disegno in versione 5): controlla la forma dei due campi nuovi. Non converte niente |
 | `0015_planimetrie_oggetti.sql` | Stanze e oggetti | Oggetti da evento sulla planimetria: mezzi, transenne, sedie, gazebo, bagni… (disegno in versione 6): controlla il campo nuovo. Non converte niente. **Dopo averlo eseguito, aggiorna l'app su tutti i telefoni** |
+| `0016_americane_catalogo.sql` | Americane, catalogo | Ricorda a quale articolo del magazzino corrisponde ogni pezzo del catalogo (disegno in versione 7). Senza, l'app funziona lo stesso ma i collegamenti restano nella singola planimetria. Non converte niente |
 
 Le **strutture** (seconda parte dell'allestimento) non hanno una migrazione: il disegno passa
 alla versione 3 dentro lo stesso campo, l'app converte da sola quelli in

@@ -1,5 +1,6 @@
 import { createContext, memo, useContext, type ReactNode } from 'react'
-import { centroStruttura, dettaglioStruttura, giunti, latiStruttura, moduli, puntoSostegno } from './allestimento'
+import { centroStruttura, dettaglioStruttura, giunti, latiStruttura, moduli, puntoSostegno, viaLato, type GiuntoNodo } from './allestimento'
+import { applica } from './americane/spazio'
 import { arredo } from './arredi'
 import { SimboloArredo } from './SimboloArredo'
 import {
@@ -490,6 +491,64 @@ function scritteStruttura(s: Struttura, voci: Map<string, Voce>, u: number, f: n
   return { nome, sostegni, misure: lunghezze }
 }
 
+const MANCA = '#dc2626'
+const DA_CORREGGERE = '#d97706'
+
+/**
+ * Il pezzo su un nodo, com'è girato davvero: un cubo è un quadrato, un angolo
+ * ha i suoi bracci lunghi quanto dice il catalogo. Dove nessun pezzo va bene
+ * resta un cerchio rosso; arancione se è un giunto contato male da prima.
+ */
+function Giunto({ g, s, sez, c, u }: { g: GiuntoNodo; s: Struttura; sez: number; c: string; u: number }) {
+  const p = s.nodi[g.nodo]
+  const bracci = g.lati.map((l) => {
+    const d = viaLato(s, l.lato, l.capo).d
+    return { x: d[0], y: -d[1], k: l.ingombro }
+  })
+  const segno = g.tipo === 'manca' ? MANCA : g.tipo === 'vecchio' ? DA_CORREGGERE : null
+  const tinta = segno ?? c
+  const h = sez / 2
+  if (g.cubo) {
+    const x = g.incastro ? applica(g.incastro.giro, [1, 0, 0]) : null
+    const giro = x && Math.abs(x[2]) < 0.5 ? gradi(Math.atan2(-x[1], x[0])) : gradi(Math.atan2(bracci[0]?.y ?? 0, bracci[0]?.x ?? 1))
+    const lato = sez * 1.05
+    return (
+      <g pointerEvents="none">
+        <rect x={p.x - lato / 2} y={p.y - lato / 2} width={lato} height={lato} transform={`rotate(${giro} ${p.x} ${p.y})`} fill={c} fillOpacity={0.55} stroke={tinta} strokeWidth={u} />
+        {segno && <Segno p={p} r={sez * 0.95} colore={segno} u={u} />}
+      </g>
+    )
+  }
+  // i bracci si sovrappongono sul nodo: un tracciato solo, così la tinta è una
+  const punto = (b: { x: number; y: number }, lungo: number, largo: number) => `${p.x + b.x * lungo - b.y * largo},${p.y + b.y * lungo + b.x * largo}`
+  const forma = bracci.map((b) => {
+    const k = Math.max(b.k, h)
+    return `M${punto(b, -h * 0.4, -h)}L${punto(b, k, -h)}L${punto(b, k, h)}L${punto(b, -h * 0.4, h)}Z`
+  })
+  return (
+    <g pointerEvents="none">
+      <path d={forma.join('')} fill={tinta} fillOpacity={0.34} />
+      {bracci.map((b, i) => (
+        <path key={i} d={`M${punto(b, Math.max(b.k, h), -h)}L${punto(b, Math.max(b.k, h), h)}`} stroke={tinta} strokeWidth={1.8 * u} fill="none" />
+      ))}
+      {segno && <Segno p={p} r={sez * 0.95} colore={segno} u={u} />}
+    </g>
+  )
+}
+
+/** Cerchio con «!»: qui c'è un giunto da guardare */
+function Segno({ p, r, colore, u }: { p: Punto; r: number; colore: string; u: number }) {
+  const dim = Math.max(r * 1.1, 11 * u)
+  return (
+    <>
+      <circle cx={p.x} cy={p.y} r={Math.max(r, 10 * u)} fill="#ffffff" fillOpacity={0.8} stroke={colore} strokeWidth={2.2 * u} />
+      <text x={p.x} y={p.y} fontSize={dim} fontWeight={800} fill={colore} textAnchor="middle" dominantBaseline="central">
+        !
+      </text>
+    </>
+  )
+}
+
 /**
  * Struttura vista dall'alto: lati col traliccio (anche curvi), cubi e angoli
  * sui nodi, sostegni (torri, torri elevatrici, motori) con la loro sigla,
@@ -515,28 +574,7 @@ function DisegnoStruttura({ s, voci, u, misure, verificata, interattivo, posto }
           </g>
         ),
       )}
-      {g.map((tipo, i) => {
-        if (!tipo) return null
-        const p = s.nodi[i]
-        const l = s.lati.find((x) => x.a === i || x.b === i)
-        const ang = l ? direzioneLato(s.nodi[l.a], s.nodi[l.b], l.curva, l.a === i ? 0 : 1) : 0
-        const lato = tipo === 'cubo' ? sez * 1.05 : sez
-        return (
-          <rect
-            key={`g${i}`}
-            x={p.x - lato / 2}
-            y={p.y - lato / 2}
-            width={lato}
-            height={lato}
-            transform={`rotate(${ang} ${p.x} ${p.y})`}
-            fill={c}
-            fillOpacity={tipo === 'cubo' ? 0.55 : 0.3}
-            stroke={c}
-            strokeWidth={u}
-            pointerEvents="none"
-          />
-        )
-      })}
+      {g.map((x, i) => x && <Giunto key={`g${i}`} g={x} s={s} sez={sez} c={c} u={u} />)}
       {s.sostegni.map((x) => {
         const t = voci.get(x.voce)
         if (!t || !s.lati[x.lato]) return null

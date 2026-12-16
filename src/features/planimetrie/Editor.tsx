@@ -16,6 +16,7 @@ import {
   TriangleAlert,
   Undo2,
 } from 'lucide-react'
+import { angoliSerie } from './americane/catalogo'
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as PE, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
@@ -783,6 +784,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
       griglia: griglia && strumento.tipo !== 'scala',
       da,
       prima: bozza[bozza.length - 2],
+      angoli: strumento.tipo === 'struttura' && voceAttiva ? angoliSerie(voceAttiva) : undefined,
       linee: muri ? assi(doc, '') : undefined,
       libero: maiusc.current && strumento.tipo !== 'scala',
       extra: bozza,
@@ -800,7 +802,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
     const r = monta(s, base.voci, { disegnata: true, soloPezzi: true })
     s = r.struttura
     applica({ ...base, elementi: [...base.elementi, s] })
-    const cubi = montabile(s, base.voci) ? giunti(s, voceAttiva, base.voci).filter((g) => g === 'cubo').length : 0
+    const cubi = montabile(s, base.voci) ? giunti(s, voceAttiva, base.voci).filter((g) => g?.cubo).length : 0
     if (!r.chiude) toast.warning(`${s.nome}: con questi pezzi l’anello non si chiude preciso. Prova a farlo a squadra.`)
     else toast.success(`${s.nome} messa: ${testoMisure(misureStruttura(s))}${cubi ? `, ${cubi} ${cubi === 1 ? 'cubo compreso' : 'cubi compresi'}` : ''}`)
   }

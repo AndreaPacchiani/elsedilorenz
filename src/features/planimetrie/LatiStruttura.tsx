@@ -1,8 +1,10 @@
-import { Box, Plus, Replace, Trash2 } from 'lucide-react'
+import { Box, Plus, Replace, Trash2, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { conMouse } from '../../lib/mouse'
 import { Azione } from './Campi'
 import { cambiaPezzo, fileStruttura, lunghezzeDritte, type CambioPezzo, type Errore, type Montata, type VoceFila } from './montaggio'
+import { articoloDi, type SerieVoce } from './americane/catalogo'
+import type { GiuntoNodo } from './allestimento'
 import { formatta, trovaVoce, type Documento, type Sostegno, type Struttura, type Voce } from './modello'
 
 /**
@@ -20,6 +22,8 @@ export function LatiStruttura({
   applica,
   metti,
   togli,
+  scegliGiunto,
+  scorte,
 }: {
   s: Struttura
   doc: Documento
@@ -30,7 +34,12 @@ export function LatiStruttura({
   applica: (r: Montata | Errore) => void
   metti: (t: Voce, dove: { lato: number; t: number }) => void
   togli: (x: Sostegno) => void
+  /** pezzo scelto a mano per un punto (null = lo sceglie l'app) */
+  scegliGiunto: (nodo: number, pezzo: string | null) => void
+  /** pezzi liberi in magazzino (null = non si sa) */
+  scorte: ReadonlyMap<string, number> | null
 }) {
+  const liberi = (id: string | undefined) => (id && scorte?.has(id) ? ` · ${Math.max(0, scorte.get(id)!)} liberi` : '')
   const file = fileStruttura(s, doc.voci)
   const pezzi = lunghezzeDritte(voce)
   const [scelto, setScelto] = useState<string | null>(null)
@@ -80,16 +89,18 @@ export function LatiStruttura({
                   }
                   const regge = v.sostegni[0]
                   const tipo = regge && trovaVoce(doc, regge.voce)
-                  const nome = v.giunto === 'cubo' ? 'Cubo' : v.giunto === 'angolo' ? 'Angolo' : 'Punta'
+                  const g = v.giunto
+                  const nome = !g ? 'Punta' : g.tipo === 'manca' ? 'Manca' : g.cubo ? 'Cubo' : g.incastro?.pezzo.codice ? g.incastro.pezzo.codice.replace(/^.*?(?=[A-Z]\d+$)/, '') : 'Angolo'
+                  const aspetto = !g ? 'border border-dashed border-testo/30 text-testo-tenue' : g.tipo === 'manca' ? 'bg-guasto/15 text-guasto ring-1 ring-guasto' : g.tipo === 'vecchio' ? 'bg-fuori/15 text-fuori ring-1 ring-fuori' : 'bg-testo/15'
                   return (
                     <li key={j} className="flex shrink-0">
                       <button
                         type="button"
                         disabled={!modificabile}
                         aria-pressed={scelta}
-                        aria-label={`${nome}${tipo ? ` con ${tipo.sigla}.${regge.numero}` : ''}, ${f.nome.toLowerCase()}`}
+                        aria-label={`${g?.nome ?? nome}${tipo ? ` con ${tipo.sigla}.${regge.numero}` : ''}, ${f.nome.toLowerCase()}`}
                         onClick={() => setScelto(scelta ? null : k)}
-                        className={`flex min-h-11 min-w-11 flex-col items-center justify-center rounded-lg px-1.5 text-[12px] leading-tight font-semibold active:opacity-70 ${v.giunto ? 'bg-testo/15' : 'border border-dashed border-testo/30 text-testo-tenue'} ${anello}`}
+                        className={`flex min-h-11 min-w-11 flex-col items-center justify-center rounded-lg px-1.5 text-[12px] leading-tight font-semibold active:opacity-70 ${aspetto} ${anello}`}
                       >
                         {nome}
                         {tipo && (
@@ -151,6 +162,7 @@ export function LatiStruttura({
 
               {attiva?.tipo === 'nodo' && (
                 <div className="mt-2 rounded-lg bg-primario/10 p-2">
+                  {attiva.giunto && <SceltaGiunto g={attiva.giunto} aMano={!!s.nodi[attiva.nodo].giunto} serie={voce.serie} liberi={liberi} scegli={(p) => scegliGiunto(attiva.nodo, p)} />}
                   {attiva.inLinea && !attiva.sostegni.length && <p className="mb-1.5 text-[13px]">Questo cubo serve a tenere il lato lungo come quello di fronte: senza, l’anello non si chiude.</p>}
                   {!attiva.sostegni.length && !tipi.length && <p className="text-[13px]">Per metterci una torre o un motore crea prima il tipo, qui sotto.</p>}
                   <div className="flex flex-wrap gap-1.5">
@@ -192,6 +204,33 @@ export function LatiStruttura({
           {conMouse('Tocca un pezzo per cambiarlo o per mettere una torre dopo di lui: il cubo si aggiunge da solo.')}
           {file.length > 1 && ' Il lato di fronte cambia uguale, così l’anello si chiude.'}
         </p>
+      )}
+    </div>
+  )
+}
+
+/** Che pezzo c'è su un punto, e gli altri della serie che ci vanno */
+function SceltaGiunto({ g, aMano, serie, liberi, scegli }: { g: GiuntoNodo; aMano: boolean; serie: SerieVoce | undefined; liberi: (articolo: string | undefined) => string; scegli: (pezzo: string | null) => void }) {
+  return (
+    <div className="mb-2">
+      <p className={`text-[13px] font-semibold ${g.tipo === 'manca' ? 'text-guasto' : g.tipo === 'vecchio' ? 'text-fuori' : ''}`}>
+        {g.tipo === 'pezzo' ? `${g.nome}${liberi(g.articolo?.id)}` : g.testo}
+      </p>
+      {g.tipo !== 'pezzo' && <p className="text-[13px]">{g.vicini}.</p>}
+      {g.tipo === 'pezzo' && serie && (g.altri.length > 0 || aMano) && (
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {g.altri.map((i) => (
+            <Azione key={i.pezzo.id} icona={<Replace className="size-4" />} onClick={() => scegli(i.pezzo.id)}>
+              {i.pezzo.nome}
+              {liberi(articoloDi(serie, i.pezzo)?.id)}
+            </Azione>
+          ))}
+          {aMano && (
+            <Azione icona={<Undo2 className="size-4" />} onClick={() => scegli(null)}>
+              Scegli in automatico
+            </Azione>
+          )}
+        </div>
       )}
     </div>
   )

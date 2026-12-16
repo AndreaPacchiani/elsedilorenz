@@ -12,6 +12,7 @@
  * Le altezze (muri, oggetti, quota degli apparecchi) servono alla vista 3D.
  */
 
+import { conSerie, leggiSerieVoce, type SerieVoce } from './americane/catalogo'
 import { arredo, misuraIniziale, type IdArredo } from './arredi'
 
 export type Punto = { x: number; y: number }
@@ -27,9 +28,11 @@ export type Livello = 'ambiente' | 'allestimento'
  * scelti salvati nei lati (un'app della 3 li perderebbe salvando); 5 = torri
  * in americana fatte di pezzi come le americane (quelli scelti per le torri di
  * una struttura) e torri che stanno in piedi da sole sulla pianta; 6 = oggetti
- * da evento (auto, transenne, sedie…): ostacoli con un modello.
+ * da evento (auto, transenne, sedie…): ostacoli con un modello; 7 = americane
+ * dal catalogo: la serie con i suoi pezzi nel tipo, il giunto scelto sul nodo e
+ * come è girata la sezione di ogni lato.
  */
-export const VERSIONE_DOCUMENTO = 6
+export const VERSIONE_DOCUMENTO = 7
 
 type Comune = { id: string; livello: Livello; etichetta: string; note: string }
 
@@ -113,6 +116,11 @@ export type Voce = {
   portata: number
   /** motore: articoli in più per ogni punto; torre: per ogni torre (pesi, controventi…) */
   accessori: Accessorio[]
+  /**
+   * americana e torre: la serie del catalogo con i suoi pezzi (americane/catalogo.ts).
+   * Se c'è comanda lei: pezzi, misure, cubo e angolo qui sopra si ricavano da lei.
+   */
+  serie?: SerieVoce
 }
 
 /**
@@ -120,9 +128,19 @@ export type Voce = {
  * (0 = dritto; positiva = l'arco sporge a destra andando da a verso b, con
  * la y verso il basso). pezzi = lunghezze dei pezzi scelti dal modello, in
  * ordine (es. [3, 3, 2]): valgono finché la loro somma torna con il lato;
- * se il lato cambia a mano si ricompone da solo.
+ * se il lato cambia a mano si ricompone da solo. giro = di quanti gradi è
+ * girata la sezione attorno all'asse andando da a a b (0 o assente = dritta, con
+ * l'apice in su per le triangolari; 90 = verso destra, 180 = in giù).
  */
-export type Lato = { a: number; b: number; curva: number; pezzi?: number[] }
+export type Lato = { a: number; b: number; curva: number; pezzi?: number[]; giro?: number }
+/**
+ * Nodo di una struttura. giunto = il pezzo del catalogo scelto a mano; «vecchio»
+ * = nei disegni di prima qui si contava un cubo o un angolo a 90° anche se i
+ * lati sono messi in un altro modo: resta così, con un avviso, finché non lo si
+ * corregge o non si cambia l'angolo (gradi = com'erano messi i lati).
+ */
+export type GiuntoScelto = { pezzo: string } | { vecchio: 'cubo' | 'angolo'; gradi: number[] }
+export type Nodo = Punto & { giunto?: GiuntoScelto }
 /**
  * Sostegno di una struttura (torre in americana, torre elevatrice, motore):
  * sta sul lato «lato», a t (0…1) della sua lunghezza (0 e 1 = sui nodi), così
@@ -142,7 +160,7 @@ export type Struttura = Comune & {
   voce: string
   nome: string
   quota: number
-  nodi: Punto[]
+  nodi: Nodo[]
   lati: Lato[]
   sostegni: Sostegno[]
   /**
@@ -734,7 +752,8 @@ function leggiVoce(v: unknown): Voce | null {
     angolo = null
   }
   const giunto: Giunto = o.giunto === 'angolo' || o.giunto === 'cubo' ? o.giunto : v2 && angolo && !cubo ? 'angolo' : 'cubo'
-  return {
+  const serie = simbolo === 'americana' || simbolo === 'torre' ? leggiSerieVoce(o.serie) : null
+  const voce: Voce = {
     id,
     sigla: str(o.sigla).slice(0, 6) || FAMIGLIE[famiglia].prefisso,
     nome: str(o.nome) || d.nome,
@@ -759,6 +778,7 @@ function leggiVoce(v: unknown): Voce | null {
     portata: Math.max(0, num(o.portata, 0)),
     accessori,
   }
+  return serie ? conSerie(voce, serie) : voce
 }
 
 /** Campata massima predefinita (prudente): 6 m per le americane fino a 30 cm, 8 m per quelle più grandi */
@@ -770,10 +790,21 @@ const TORRI_V2 = '-torri'
 /** Lunghezze di pezzi salvate: solo numeri sensati, altrimenti null */
 const lunghezze = (v: unknown): number[] | null => (Array.isArray(v) && v.length <= 200 && v.every((x) => typeof x === 'number' && x > 0 && x <= 50) ? (v as number[]) : null)
 
+/** Nodo di una struttura, con il suo giunto se è stato scelto (dalla versione 7) */
+function nodo(v: unknown): Nodo | null {
+  const p = punto(v)
+  const g = p && (v as Record<string, unknown>).giunto
+  if (!p || !g || typeof g !== 'object') return p
+  const { pezzo, vecchio, gradi } = g as Record<string, unknown>
+  if (str(pezzo)) return { ...p, giunto: { pezzo: str(pezzo) } }
+  if ((vecchio === 'cubo' || vecchio === 'angolo') && Array.isArray(gradi) && gradi.every((x) => typeof x === 'number' && Number.isFinite(x))) return { ...p, giunto: { vecchio, gradi: gradi as number[] } }
+  return p
+}
+
 function leggiStruttura(o: Record<string, unknown>, base: Comune): Struttura | null {
   const voce = str(o.voce)
   if (!voce) return null
-  const nodi = (Array.isArray(o.nodi) ? o.nodi : []).map(punto)
+  const nodi = (Array.isArray(o.nodi) ? o.nodi : []).map(nodo)
   if (nodi.some((p) => !p)) return null
   const lati = (Array.isArray(o.lati) ? o.lati : []).flatMap((v): Lato[] => {
     if (!v || typeof v !== 'object') return []
@@ -784,7 +815,8 @@ function leggiStruttura(o: Record<string, unknown>, base: Comune): Struttura | n
     if (!ok(a) || !ok(b) || a === b) return []
     // pezzi scelti dal modello (dalla versione 4): solo numeri sensati, altrimenti si ricompone
     const pezzi = lunghezze(l.pezzi)
-    return [{ a, b, curva: num(l.curva, 0), ...(pezzi ? { pezzi } : {}) }]
+    const giro = ((num(l.giro, 0) % 360) + 360) % 360
+    return [{ a, b, curva: num(l.curva, 0), ...(pezzi ? { pezzi } : {}), ...(giro ? { giro } : {}) }]
   })
   if (!lati.length) return null
   const sostegni = (Array.isArray(o.sostegni) ? o.sostegni : []).flatMap((v): Sostegno[] => {
@@ -819,7 +851,7 @@ function leggiStruttura(o: Record<string, unknown>, base: Comune): Struttura | n
     voce,
     nome: str(o.nome).slice(0, 60),
     quota: Math.max(0, num(o.quota, SIMBOLI.americana.quota)),
-    nodi: nodi as Punto[],
+    nodi: nodi as Nodo[],
     lati,
     sostegni,
     ...(Object.keys(torri).length ? { torri } : {}),

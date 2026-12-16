@@ -1,0 +1,3025 @@
+[
+ {
+  "nome": "Area concerto",
+  "documento": {
+   "versione": 6,
+   "scalaVerificata": true,
+   "sfondo": null,
+   "voci": [
+    {
+     "id": "v8-mot",
+     "top": null,
+     "alto": 0.45,
+     "base": null,
+     "cubo": null,
+     "nome": "Paranco 500 kg",
+     "pezzi": [],
+     "sigla": "T1",
+     "angolo": null,
+     "colore": "#2563eb",
+     "giunto": "cubo",
+     "sleeve": null,
+     "braccio": 0.5,
+     "campata": 6,
+     "portata": 500,
+     "simbolo": "motore",
+     "articolo": {
+      "id": "id1",
+      "nome": "Paranco elettrico 500 kg D8+",
+      "codice": "RIG-0001"
+     },
+     "famiglia": "struttura",
+     "accessori": [],
+     "larghezza": 0.3,
+     "altezzaMax": 0,
+     "altezzaMin": 0,
+     "profondita": 0.3
+    },
+    {
+     "id": "v8-am",
+     "top": null,
+     "alto": 0.29,
+     "base": null,
+     "cubo": null,
+     "nome": "Americana quadra 29 cm",
+     "pezzi": [
+      {
+       "raggio": 0,
+       "articolo": {
+        "id": "id2",
+        "nome": "Americana quadra 29 cm – 3 m",
+        "codice": "STR-0001"
+       },
+       "lunghezza": 3
+      }
+     ],
+     "sigla": "T2",
+     "angolo": null,
+     "colore": "#dc2626",
+     "giunto": "cubo",
+     "sleeve": null,
+     "braccio": 0.5,
+     "campata": 10,
+     "portata": 0,
+     "simbolo": "americana",
+     "articolo": null,
+     "famiglia": "struttura",
+     "accessori": [],
+     "larghezza": 0.29,
+     "altezzaMax": 0,
+     "altezzaMin": 0,
+     "profondita": 0.29
+    }
+   ],
+   "elementi": [
+    {
+     "id": "e8-11",
+     "lati": [
+      {
+       "a": 0,
+       "b": 1,
+       "curva": 0,
+       "pezzi": [
+        3,
+        3,
+        3
+       ]
+      }
+     ],
+     "nodi": [
+      {
+       "x": 20.5,
+       "y": 10.4
+      },
+      {
+       "x": 29.5,
+       "y": 10.4
+      }
+     ],
+     "nome": "Americana davanti",
+     "tipo": "struttura",
+     "voce": "v8-am",
+     "quota": 6.8,
+     "livello": "allestimento",
+     "modello": null,
+     "sostegni": [
+      {
+       "t": 0.1,
+       "id": "e8-12",
+       "lato": 0,
+       "voce": "v8-mot",
+       "numero": 1
+      },
+      {
+       "t": 0.8999999999999999,
+       "id": "e8-13",
+       "lato": 0,
+       "voce": "v8-mot",
+       "numero": 2
+      }
+     ]
+    },
+    {
+     "id": "e8-14",
+     "lati": [
+      {
+       "a": 0,
+       "b": 1,
+       "curva": 0,
+       "pezzi": [
+        3,
+        3,
+        3
+       ]
+      }
+     ],
+     "nodi": [
+      {
+       "x": 20.5,
+       "y": 3.6
+      },
+      {
+       "x": 29.5,
+       "y": 3.6
+      }
+     ],
+     "nome": "Americana dietro",
+     "tipo": "struttura",
+     "voce": "v8-am",
+     "quota": 6.8,
+     "livello": "allestimento",
+     "modello": null,
+     "sostegni": [
+      {
+       "t": 0.1,
+       "id": "e8-15",
+       "lato": 0,
+       "voce": "v8-mot",
+       "numero": 3
+      },
+      {
+       "t": 0.8999999999999999,
+       "id": "e8-16",
+       "lato": 0,
+       "voce": "v8-mot",
+       "numero": 4
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "nome": "Area festival (prova)",
+  "documento": {
+   "versione": 6,
+   "scalaVerificata": true,
+   "sfondo": null,
+   "voci": [
+    {
+     "id": "id3",
+     "top": null,
+     "alto": 0.29,
+     "base": null,
+     "cubo": {
+      "id": "id4",
+      "nome": "Cubo/angolo multiplo",
+      "codice": "STR-0006"
+     },
+     "nome": "Americana quadra 29 cm",
+     "pezzi": [
+      {
+       "raggio": 0,
+       "articolo": {
+        "id": "id2",
+        "nome": "Americana quadra 29 cm – 3 m",
+        "codice": "STR-0001"
+       },
+       "lunghezza": 3
+      },
+      {
+       "raggio": 0,
+       "articolo": {
+        "id": "id5",
+        "nome": "Americana quadra 29 cm – 2 m",
+        "codice": "STR-0002"
+       },
+       "lunghezza": 2
+      },
+      {
+       "raggio": 0,
+       "articolo": {
+        "id": "id6",
+        "nome": "Americana quadra 29 cm – 1 m",
+        "codice": "STR-0003"
+       },
+       "lunghezza": 1
+      },
+      {
+       "raggio": 0,
+       "articolo": {
+        "id": "id7",
+        "nome": "Americana quadra 29 cm – 0,5 m",
+        "codice": "STR-0004"
+       },
+       "lunghezza": 0.5
+      },
+      {
+       "raggio": 5,
+       "articolo": {
+        "id": "id8",
+        "nome": "Americana quadra 29 cm – curva R 5 m 45°",
+        "codice": "STR-0009"
+       },
+       "lunghezza": 3.927
+      },
+      {
+       "raggio": 5,
+       "articolo": {
+        "id": "id9",
+        "nome": "Americana quadra 29 cm – curva R 5 m 22,5°",
+        "codice": "STR-0010"
+       },
+       "lunghezza": 1.963
+      },
+      {
+       "raggio": 8,
+       "articolo": {
+        "id": "id10",
+        "nome": "Americana quadra 29 cm – curva R 8 m 30°",
+        "codice": "STR-0011"
+       },
+       "lunghezza": 4.189
+      },
+      {
+       "raggio": 8,
+       "articolo": {
+        "id": "id11",
+        "nome": "Americana quadra 29 cm – curva R 8 m 15°",
+        "codice": "STR-0012"
+       },
+       "lunghezza": 2.094
+      },
+      {
+       "raggio": 12,
+       "articolo": {
+        "id": "id12",
+        "nome": "Americana quadra 29 cm – curva R 12 m 15°",
+        "codice": "STR-0013"
+       },
+       "lunghezza": 3.142
+      }
+     ],
+     "sigla": "T1",
+     "angolo": {
+      "id": "id13",
+      "nome": "Angolo 2 vie 90°",
+      "codice": "STR-0005"
+     },
+     "colore": "#2563eb",
+     "giunto": "cubo",
+     "sleeve": null,
+     "braccio": 0.5,
+     "campata": 10,
+     "portata": 0,
+     "simbolo": "americana",
+     "articolo": null,
+     "famiglia": "struttura",
+     "accessori": [],
+     "larghezza": 0.29,
+     "altezzaMax": 0,
+     "altezzaMin": 0,
+     "profondita": 0.29
+    },
+    {
+     "id": "id14",
+     "top": null,
+     "alto": 0.29,
+     "base": {
+      "id": "id15",
+      "nome": "Base pesante 80x80",
+      "codice": "STR-0007"
+     },
+     "cubo": null,
+     "nome": "Torre ground support",
+     "pezzi": [
+      {
+       "raggio": 0,
+       "articolo": {
+        "id": "id2",
+        "nome": "Americana quadra 29 cm – 3 m",
+        "codice": "STR-0001"
+       },
+       "lunghezza": 3
+      },
+      {
+       "raggio": 0,
+       "articolo": {
+        "id": "id5",
+        "nome": "Americana quadra 29 cm – 2 m",
+        "codice": "STR-0002"
+       },
+       "lunghezza": 2
+      },
+      {
+       "raggio": 0,
+       "articolo": {
+        "id": "id6",
+        "nome": "Americana quadra 29 cm – 1 m",
+        "codice": "STR-0003"
+       },
+       "lunghezza": 1
+      },
+      {
+       "raggio": 0,
+       "articolo": {
+        "id": "id7",
+        "nome": "Americana quadra 29 cm – 0,5 m",
+        "codice": "STR-0004"
+       },
+       "lunghezza": 0.5
+      }
+     ],
+     "sigla": "T2",
+     "angolo": null,
+     "colore": "#dc2626",
+     "giunto": "cubo",
+     "sleeve": {
+      "id": "id16",
+      "nome": "Sleeve block per torri",
+      "codice": "STR-0008"
+     },
+     "braccio": 0.5,
+     "campata": 6,
+     "portata": 0,
+     "simbolo": "torre",
+     "articolo": null,
+     "famiglia": "struttura",
+     "accessori": [],
+     "larghezza": 0.29,
+     "altezzaMax": 0,
+     "altezzaMin": 0,
+     "profondita": 0.29
+    },
+    {
+     "id": "id17",
+     "top": null,
+     "alto": 0.45,
+     "base": null,
+     "cubo": null,
+     "nome": "Paranco 500 kg",
+     "pezzi": [],
+     "sigla": "T3",
+     "angolo": null,
+     "colore": "#16a34a",
+     "giunto": "cubo",
+     "sleeve": null,
+     "braccio": 0.5,
+     "campata": 6,
+     "portata": 500,
+     "simbolo": "motore",
+     "articolo": {
+      "id": "id1",
+      "nome": "Paranco elettrico 500 kg D8+",
+      "codice": "RIG-0001"
+     },
+     "famiglia": "struttura",
+     "accessori": [
+      {
+       "articolo": {
+        "id": "id18",
+        "nome": "Fascia tonda (spanset) 2 m",
+        "codice": "RIG-0007"
+       },
+       "quantita": 1
+      },
+      {
+       "articolo": {
+        "id": "id19",
+        "nome": "Grillo 3,25 t",
+        "codice": "RIG-0006"
+       },
+       "quantita": 2
+      },
+      {
+       "articolo": {
+        "id": "id20",
+        "nome": "Cavo di sicurezza 60 cm",
+        "codice": "RIG-0005"
+       },
+       "quantita": 1
+      }
+     ],
+     "larghezza": 0.3,
+     "altezzaMax": 0,
+     "altezzaMin": 0,
+     "profondita": 0.3
+    },
+    {
+     "id": "id21",
+     "top": null,
+     "alto": 0.3,
+     "base": null,
+     "cubo": null,
+     "nome": "Torre elevatrice",
+     "pezzi": [],
+     "sigla": "T4",
+     "angolo": null,
+     "colore": "#ea580c",
+     "giunto": "cubo",
+     "sleeve": null,
+     "braccio": 0.5,
+     "campata": 6,
+     "portata": 250,
+     "simbolo": "elevatrice",
+     "articolo": null,
+     "famiglia": "struttura",
+     "accessori": [],
+     "larghezza": 1.6,
+     "altezzaMax": 6.5,
+     "altezzaMin": 1.8,
+     "profondita": 1.6
+    }
+   ],
+   "elementi": [
+    {
+     "id": "id22",
+     "lati": [
+      {
+       "a": 0,
+       "b": 1,
+       "curva": 0,
+       "pezzi": [
+        3,
+        3,
+        3,
+        2
+       ]
+      },
+      {
+       "a": 1,
+       "b": 2,
+       "curva": 0,
+       "pezzi": [
+        3,
+        3,
+        3,
+        2
+       ]
+      },
+      {
+       "a": 2,
+       "b": 3,
+       "curva": 0,
+       "pezzi": [
+        3,
+        3,
+        3,
+        3,
+        2
+       ]
+      },
+      {
+       "a": 3,
+       "b": 4,
+       "curva": 0,
+       "pezzi": [
+        2,
+        3,
+        3,
+        3
+       ]
+      },
+      {
+       "a": 4,
+       "b": 5,
+       "curva": 0,
+       "pezzi": [
+        2,
+        3,
+        3,
+        3
+       ]
+      },
+      {
+       "a": 5,
+       "b": 0,
+       "curva": 0,
+       "pezzi": [
+        2,
+        3,
+        3,
+        3,
+        3
+       ]
+      }
+     ],
+     "nodi": [
+      {
+       "x": 58.71,
+       "y": 15.4
+      },
+      {
+       "x": 70,
+       "y": 15.4
+      },
+      {
+       "x": 81.29,
+       "y": 15.4
+      },
+      {
+       "x": 81.29,
+       "y": 29.69
+      },
+      {
+       "x": 70,
+       "y": 29.69
+      },
+      {
+       "x": 58.71,
+       "y": 29.69
+      }
+     ],
+     "nome": "Tetto palco principale",
+     "note": "",
+     "tipo": "struttura",
+     "voce": "id3",
+     "quota": 10,
+     "livello": "allestimento",
+     "modello": null,
+     "bloccata": false,
+     "nascosta": false,
+     "sostegni": [
+      {
+       "t": 0,
+       "id": "id23",
+       "lato": 0,
+       "voce": "id14",
+       "numero": 1
+      },
+      {
+       "t": 0,
+       "id": "id24",
+       "lato": 1,
+       "voce": "id14",
+       "numero": 2
+      },
+      {
+       "t": 0,
+       "id": "id25",
+       "lato": 2,
+       "voce": "id14",
+       "numero": 3
+      },
+      {
+       "t": 0,
+       "id": "id26",
+       "lato": 3,
+       "voce": "id14",
+       "numero": 4
+      },
+      {
+       "t": 0,
+       "id": "id27",
+       "lato": 4,
+       "voce": "id14",
+       "numero": 5
+      },
+      {
+       "t": 0,
+       "id": "id28",
+       "lato": 5,
+       "voce": "id14",
+       "numero": 6
+      }
+     ],
+     "etichetta": ""
+    },
+    {
+     "id": "id29",
+     "lati": [
+      {
+       "a": 0,
+       "b": 1,
+       "curva": 0,
+       "pezzi": [
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        2
+       ]
+      }
+     ],
+     "nodi": [
+      {
+       "x": 60,
+       "y": 21.5
+      },
+      {
+       "x": 80,
+       "y": 21.5
+      }
+     ],
+     "nome": "Traverso centrale",
+     "note": "",
+     "tipo": "struttura",
+     "voce": "id3",
+     "quota": 9.5,
+     "livello": "allestimento",
+     "modello": null,
+     "bloccata": false,
+     "nascosta": false,
+     "sostegni": [
+      {
+       "t": 0.05,
+       "id": "id30",
+       "lato": 0,
+       "voce": "id17",
+       "numero": 1
+      },
+      {
+       "t": 0.5,
+       "id": "id31",
+       "lato": 0,
+       "voce": "id17",
+       "numero": 2
+      },
+      {
+       "t": 0.95,
+       "id": "id32",
+       "lato": 0,
+       "voce": "id17",
+       "numero": 3
+      }
+     ],
+     "etichetta": ""
+    },
+    {
+     "id": "id33",
+     "lati": [
+      {
+       "a": 0,
+       "b": 1,
+       "curva": -6
+      }
+     ],
+     "nodi": [
+      {
+       "x": 59.608,
+       "y": 28.5
+      },
+      {
+       "x": 80.392,
+       "y": 28.5
+      }
+     ],
+     "nome": "Arco frontale R 12",
+     "note": "",
+     "tipo": "struttura",
+     "voce": "id3",
+     "quota": 8.5,
+     "livello": "allestimento",
+     "modello": null,
+     "bloccata": false,
+     "nascosta": false,
+     "sostegni": [
+      {
+       "t": 0.04,
+       "id": "id34",
+       "lato": 0,
+       "voce": "id17",
+       "numero": 4
+      },
+      {
+       "t": 0.27,
+       "id": "id35",
+       "lato": 0,
+       "voce": "id17",
+       "numero": 5
+      },
+      {
+       "t": 0.5,
+       "id": "id36",
+       "lato": 0,
+       "voce": "id17",
+       "numero": 6
+      },
+      {
+       "t": 0.73,
+       "id": "id37",
+       "lato": 0,
+       "voce": "id17",
+       "numero": 7
+      },
+      {
+       "t": 0.96,
+       "id": "id38",
+       "lato": 0,
+       "voce": "id17",
+       "numero": 8
+      }
+     ],
+     "etichetta": ""
+    },
+    {
+     "id": "id39",
+     "lati": [
+      {
+       "a": 0,
+       "b": 1,
+       "curva": 0,
+       "pezzi": [
+        3
+       ]
+      }
+     ],
+     "nodi": [
+      {
+       "x": 50.5,
+       "y": 27.5
+      },
+      {
+       "x": 53.79,
+       "y": 27.5
+      }
+     ],
+     "nome": "Ala PA sinistra",
+     "note": "",
+     "tipo": "struttura",
+     "voce": "id3",
+     "quota": 12,
+     "livello": "allestimento",
+     "modello": null,
+     "bloccata": false,
+     "nascosta": false,
+     "sostegni": [
+      {
+       "t": 0,
+       "id": "id40",
+       "lato": 0,
+       "voce": "id14",
+       "numero": 7
+      },
+      {
+       "t": 1,
+       "id": "id41",
+       "lato": 0,
+       "voce": "id14",
+       "numero": 8
+      }
+     ],
+     "etichetta": ""
+    },
+    {
+     "id": "id42",
+     "lati": [
+      {
+       "a": 0,
+       "b": 1,
+       "curva": 0,
+       "pezzi": [
+        3
+       ]
+      }
+     ],
+     "nodi": [
+      {
+       "x": 86.21,
+       "y": 27.5
+      },
+      {
+       "x": 89.5,
+       "y": 27.5
+      }
+     ],
+     "nome": "Ala PA destra",
+     "note": "",
+     "tipo": "struttura",
+     "voce": "id3",
+     "quota": 12,
+     "livello": "allestimento",
+     "modello": null,
+     "bloccata": false,
+     "nascosta": false,
+     "sostegni": [
+      {
+       "t": 0,
+       "id": "id43",
+       "lato": 0,
+       "voce": "id14",
+       "numero": 9
+      },
+      {
+       "t": 1,
+       "id": "id44",
+       "lato": 0,
+       "voce": "id14",
+       "numero": 10
+      }
+     ],
+     "etichetta": ""
+    },
+    {
+     "id": "id45",
+     "lati": [
+      {
+       "a": 0,
+       "b": 1,
+       "curva": 0,
+       "pezzi": [
+        3,
+        3,
+        2
+       ]
+      },
+      {
+       "a": 1,
+       "b": 2,
+       "curva": 0,
+       "pezzi": [
+        3,
+        3
+       ]
+      },
+      {
+       "a": 2,
+       "b": 3,
+       "curva": 0,
+       "pezzi": [
+        2,
+        3,
+        3
+       ]
+      },
+      {
+       "a": 3,
+       "b": 0,
+       "curva": 0,
+       "pezzi": [
+        3,
+        3
+       ]
+      }
+     ],
+     "nodi": [
+      {
+       "x": 65.855,
+       "y": 66.855
+      },
+      {
+       "x": 74.145,
+       "y": 66.855
+      },
+      {
+       "x": 74.145,
+       "y": 73.145
+      },
+      {
+       "x": 65.855,
+       "y": 73.145
+      }
+     ],
+     "nome": "Tetto regia FOH",
+     "note": "",
+     "tipo": "struttura",
+     "voce": "id3",
+     "quota": 4.5,
+     "livello": "allestimento",
+     "modello": null,
+     "bloccata": false,
+     "nascosta": false,
+     "sostegni": [
+      {
+       "t": 0,
+       "id": "id46",
+       "lato": 0,
+       "voce": "id14",
+       "numero": 11
+      },
+      {
+       "t": 0,
+       "id": "id47",
+       "lato": 1,
+       "voce": "id14",
+       "numero": 12
+      },
+      {
+       "t": 0,
+       "id": "id48",
+       "lato": 2,
+       "voce": "id14",
+       "numero": 13
+      },
+      {
+       "t": 0,
+       "id": "id49",
+       "lato": 3,
+       "voce": "id14",
+       "numero": 14
+      }
+     ],
+     "etichetta": ""
+    },
+    {
+     "id": "id50",
+     "lati": [
+      {
+       "a": 0,
+       "b": 1,
+       "curva": 0,
+       "pezzi": [
+        2
+       ]
+      }
+     ],
+     "nodi": [
+      {
+       "x": 36.855,
+       "y": 58
+      },
+      {
+       "x": 39.145,
+       "y": 58
+      }
+     ],
+     "nome": "Torre ritardo sinistra",
+     "note": "",
+     "tipo": "struttura",
+     "voce": "id3",
+     "quota": 9,
+     "livello": "allestimento",
+     "modello": null,
+     "bloccata": false,
+     "nascosta": false,
+     "sostegni": [
+      {
+       "t": 0,
+       "id": "id51",
+       "lato": 0,
+       "voce": "id14",
+       "numero": 15
+      },
+      {
+       "t": 1,
+       "id": "id52",
+       "lato": 0,
+       "voce": "id14",
+       "numero": 16
+      }
+     ],
+     "etichetta": ""
+    },
+    {
+     "id": "id53",
+     "lati": [
+      {
+       "a": 0,
+       "b": 1,
+       "curva": 0,
+       "pezzi": [
+        2
+       ]
+      }
+     ],
+     "nodi": [
+      {
+       "x": 100.855,
+       "y": 58
+      },
+      {
+       "x": 103.145,
+       "y": 58
+      }
+     ],
+     "nome": "Torre ritardo destra",
+     "note": "",
+     "tipo": "struttura",
+     "voce": "id3",
+     "quota": 9,
+     "livello": "allestimento",
+     "modello": null,
+     "bloccata": false,
+     "nascosta": false,
+     "sostegni": [
+      {
+       "t": 0,
+       "id": "id54",
+       "lato": 0,
+       "voce": "id14",
+       "numero": 17
+      },
+      {
+       "t": 1,
+       "id": "id55",
+       "lato": 0,
+       "voce": "id14",
+       "numero": 18
+      }
+     ],
+     "etichetta": ""
+    },
+    {
+     "id": "id56",
+     "lati": [
+      {
+       "a": 0,
+       "b": 1,
+       "curva": 0,
+       "pezzi": [
+        3,
+        3,
+        2
+       ]
+      },
+      {
+       "a": 1,
+       "b": 2,
+       "curva": 0,
+       "pezzi": [
+        3,
+        3,
+        2
+       ]
+      },
+      {
+       "a": 2,
+       "b": 3,
+       "curva": 0,
+       "pezzi": [
+        3,
+        3,
+        3,
+        1
+       ]
+      },
+      {
+       "a": 3,
+       "b": 4,
+       "curva": 0,
+       "pezzi": [
+        2,
+        3,
+        3
+       ]
+      },
+      {
+       "a": 4,
+       "b": 5,
+       "curva": 0,
+       "pezzi": [
+        2,
+        3,
+        3
+       ]
+      },
+      {
+       "a": 5,
+       "b": 0,
+       "curva": 0,
+       "pezzi": [
+        1,
+        3,
+        3,
+        3
+       ]
+      },
+      {
+       "a": 1,
+       "b": 4,
+       "curva": 0,
+       "pezzi": [
+        3,
+        3,
+        3,
+        1
+       ]
+      }
+     ],
+     "nodi": [
+      {
+       "x": 151.71,
+       "y": 16.855
+      },
+      {
+       "x": 160,
+       "y": 16.855
+      },
+      {
+       "x": 168.29,
+       "y": 16.855
+      },
+      {
+       "x": 168.29,
+       "y": 27.145
+      },
+      {
+       "x": 160,
+       "y": 27.145
+      },
+      {
+       "x": 151.71,
+       "y": 27.145
+      }
+     ],
+     "nome": "Tetto palco B",
+     "note": "",
+     "tipo": "struttura",
+     "voce": "id3",
+     "quota": 8,
+     "livello": "allestimento",
+     "modello": null,
+     "bloccata": false,
+     "nascosta": false,
+     "sostegni": [
+      {
+       "t": 0,
+       "id": "id57",
+       "lato": 0,
+       "voce": "id14",
+       "numero": 19
+      },
+      {
+       "t": 0,
+       "id": "id58",
+       "lato": 1,
+       "voce": "id14",
+       "numero": 20
+      },
+      {
+       "t": 0,
+       "id": "id59",
+       "lato": 2,
+       "voce": "id14",
+       "numero": 21
+      },
+      {
+       "t": 0,
+       "id": "id60",
+       "lato": 3,
+       "voce": "id14",
+       "numero": 22
+      },
+      {
+       "t": 0,
+       "id": "id61",
+       "lato": 4,
+       "voce": "id14",
+       "numero": 23
+      },
+      {
+       "t": 0,
+       "id": "id62",
+       "lato": 5,
+       "voce": "id14",
+       "numero": 24
+      }
+     ],
+     "etichetta": ""
+    },
+    {
+     "id": "id63",
+     "lati": [
+      {
+       "a": 0,
+       "b": 1,
+       "curva": -1.0718
+      }
+     ],
+     "nodi": [
+      {
+       "x": 156,
+       "y": 18
+      },
+      {
+       "x": 164,
+       "y": 18
+      }
+     ],
+     "nome": "Fondale curvo palco B",
+     "note": "",
+     "tipo": "struttura",
+     "voce": "id3",
+     "quota": 7,
+     "livello": "allestimento",
+     "modello": null,
+     "bloccata": false,
+     "nascosta": false,
+     "sostegni": [
+      {
+       "t": 0.1,
+       "id": "id64",
+       "lato": 0,
+       "voce": "id17",
+       "numero": 9
+      },
+      {
+       "t": 0.9,
+       "id": "id65",
+       "lato": 0,
+       "voce": "id17",
+       "numero": 10
+      }
+     ],
+     "etichetta": ""
+    },
+    {
+     "id": "id66",
+     "lati": [
+      {
+       "a": 0,
+       "b": 1,
+       "curva": -2.3431
+      },
+      {
+       "a": 1,
+       "b": 2,
+       "curva": -2.3431
+      },
+      {
+       "a": 2,
+       "b": 3,
+       "curva": -2.3431
+      },
+      {
+       "a": 3,
+       "b": 0,
+       "curva": -2.3431
+      }
+     ],
+     "nodi": [
+      {
+       "x": 165,
+       "y": 84
+      },
+      {
+       "x": 173,
+       "y": 92
+      },
+      {
+       "x": 165,
+       "y": 100
+      },
+      {
+       "x": 157,
+       "y": 92
+      }
+     ],
+     "nome": "Cerchio tendone R 8",
+     "note": "",
+     "tipo": "struttura",
+     "voce": "id3",
+     "quota": 7,
+     "livello": "allestimento",
+     "modello": null,
+     "bloccata": false,
+     "nascosta": false,
+     "sostegni": [
+      {
+       "t": 0,
+       "id": "id67",
+       "lato": 0,
+       "voce": "id17",
+       "numero": 11
+      },
+      {
+       "t": 0.5,
+       "id": "id68",
+       "lato": 0,
+       "voce": "id17",
+       "numero": 12
+      },
+      {
+       "t": 0,
+       "id": "id69",
+       "lato": 1,
+       "voce": "id17",
+       "numero": 13
+      },
+      {
+       "t": 0.5,
+       "id": "id70",
+       "lato": 1,
+       "voce": "id17",
+       "numero": 14
+      },
+      {
+       "t": 0,
+       "id": "id71",
+       "lato": 2,
+       "voce": "id17",
+       "numero": 15
+      },
+      {
+       "t": 0.5,
+       "id": "id72",
+       "lato": 2,
+       "voce": "id17",
+       "numero": 16
+      },
+      {
+       "t": 0,
+       "id": "id73",
+       "lato": 3,
+       "voce": "id17",
+       "numero": 17
+      },
+      {
+       "t": 0.5,
+       "id": "id74",
+       "lato": 3,
+       "voce": "id17",
+       "numero": 18
+      }
+     ],
+     "etichetta": ""
+    },
+    {
+     "id": "id75",
+     "lati": [
+      {
+       "a": 0,
+       "b": 1,
+       "curva": -1.4645
+      },
+      {
+       "a": 1,
+       "b": 2,
+       "curva": -1.4645
+      },
+      {
+       "a": 2,
+       "b": 3,
+       "curva": -1.4645
+      },
+      {
+       "a": 3,
+       "b": 0,
+       "curva": -1.4645
+      }
+     ],
+     "nodi": [
+      {
+       "x": 165,
+       "y": 87
+      },
+      {
+       "x": 170,
+       "y": 92
+      },
+      {
+       "x": 165,
+       "y": 97
+      },
+      {
+       "x": 160,
+       "y": 92
+      }
+     ],
+     "nome": "Anello interno R 5",
+     "note": "",
+     "tipo": "struttura",
+     "voce": "id3",
+     "quota": 7.5,
+     "livello": "allestimento",
+     "modello": null,
+     "bloccata": false,
+     "nascosta": false,
+     "sostegni": [
+      {
+       "t": 0.5,
+       "id": "id76",
+       "lato": 0,
+       "voce": "id17",
+       "numero": 19
+      },
+      {
+       "t": 0.5,
+       "id": "id77",
+       "lato": 1,
+       "voce": "id17",
+       "numero": 20
+      },
+      {
+       "t": 0.5,
+       "id": "id78",
+       "lato": 2,
+       "voce": "id17",
+       "numero": 21
+      },
+      {
+       "t": 0.5,
+       "id": "id79",
+       "lato": 3,
+       "voce": "id17",
+       "numero": 22
+      }
+     ],
+     "etichetta": ""
+    },
+    {
+     "id": "id80",
+     "lati": [
+      {
+       "a": 0,
+       "b": 1,
+       "curva": -1.4645
+      },
+      {
+       "a": 1,
+       "b": 2,
+       "curva": -1.4645
+      }
+     ],
+     "nodi": [
+      {
+       "x": 160,
+       "y": 82
+      },
+      {
+       "x": 165,
+       "y": 77
+      },
+      {
+       "x": 170,
+       "y": 82
+      }
+     ],
+     "nome": "Semicerchio DJ R 5",
+     "note": "",
+     "tipo": "struttura",
+     "voce": "id3",
+     "quota": 5,
+     "livello": "allestimento",
+     "modello": null,
+     "bloccata": false,
+     "nascosta": false,
+     "sostegni": [
+      {
+       "t": 0,
+       "id": "id81",
+       "lato": 0,
+       "voce": "id17",
+       "numero": 23
+      },
+      {
+       "t": 1,
+       "id": "id82",
+       "lato": 0,
+       "voce": "id17",
+       "numero": 24
+      },
+      {
+       "t": 1,
+       "id": "id83",
+       "lato": 1,
+       "voce": "id17",
+       "numero": 25
+      }
+     ],
+     "etichetta": ""
+    },
+    {
+     "id": "id84",
+     "lati": [
+      {
+       "a": 0,
+       "b": 1,
+       "curva": 1.0718
+      },
+      {
+       "a": 1,
+       "b": 2,
+       "curva": -1.0718
+      }
+     ],
+     "nodi": [
+      {
+       "x": 62,
+       "y": 119
+      },
+      {
+       "x": 70,
+       "y": 119
+      },
+      {
+       "x": 78,
+       "y": 119
+      }
+     ],
+     "nome": "Serpentone d’ingresso",
+     "note": "",
+     "tipo": "struttura",
+     "voce": "id3",
+     "quota": 5.5,
+     "livello": "allestimento",
+     "modello": null,
+     "bloccata": false,
+     "nascosta": false,
+     "sostegni": [
+      {
+       "t": 0,
+       "id": "id85",
+       "lato": 0,
+       "voce": "id21",
+       "numero": 1
+      },
+      {
+       "t": 1,
+       "id": "id86",
+       "lato": 0,
+       "voce": "id21",
+       "numero": 2
+      },
+      {
+       "t": 1,
+       "id": "id87",
+       "lato": 1,
+       "voce": "id21",
+       "numero": 3
+      }
+     ],
+     "etichetta": ""
+    },
+    {
+     "id": "id88",
+     "lati": [
+      {
+       "a": 0,
+       "b": 1,
+       "curva": 0,
+       "pezzi": [
+        3,
+        3
+       ]
+      },
+      {
+       "a": 1,
+       "b": 2,
+       "curva": -5
+      },
+      {
+       "a": 2,
+       "b": 3,
+       "curva": 0,
+       "pezzi": [
+        3,
+        3
+       ]
+      },
+      {
+       "a": 3,
+       "b": 0,
+       "curva": -5
+      }
+     ],
+     "nodi": [
+      {
+       "x": 22,
+       "y": 104
+      },
+      {
+       "x": 28,
+       "y": 104
+      },
+      {
+       "x": 28,
+       "y": 114
+      },
+      {
+       "x": 22,
+       "y": 114
+      }
+     ],
+     "nome": "Ovale food court",
+     "note": "",
+     "tipo": "struttura",
+     "voce": "id3",
+     "quota": 4.5,
+     "livello": "allestimento",
+     "modello": null,
+     "bloccata": false,
+     "nascosta": false,
+     "sostegni": [
+      {
+       "t": 0,
+       "id": "id89",
+       "lato": 0,
+       "voce": "id21",
+       "numero": 4
+      },
+      {
+       "t": 0,
+       "id": "id90",
+       "lato": 1,
+       "voce": "id21",
+       "numero": 5
+      },
+      {
+       "t": 0.5,
+       "id": "id91",
+       "lato": 1,
+       "voce": "id21",
+       "numero": 6
+      },
+      {
+       "t": 0,
+       "id": "id92",
+       "lato": 2,
+       "voce": "id21",
+       "numero": 7
+      },
+      {
+       "t": 0,
+       "id": "id93",
+       "lato": 3,
+       "voce": "id21",
+       "numero": 8
+      },
+      {
+       "t": 0.5,
+       "id": "id94",
+       "lato": 3,
+       "voce": "id21",
+       "numero": 9
+      }
+     ],
+     "etichetta": ""
+    },
+    {
+     "id": "id95",
+     "lati": [
+      {
+       "a": 0,
+       "b": 1,
+       "curva": 0,
+       "pezzi": [
+        3
+       ]
+      },
+      {
+       "a": 1,
+       "b": 2,
+       "curva": 0,
+       "pezzi": [
+        3
+       ]
+      },
+      {
+       "a": 2,
+       "b": 3,
+       "curva": 0,
+       "pezzi": [
+        3
+       ]
+      },
+      {
+       "a": 3,
+       "b": 4,
+       "curva": 0,
+       "pezzi": [
+        3
+       ]
+      },
+      {
+       "a": 4,
+       "b": 5,
+       "curva": 0,
+       "pezzi": [
+        3
+       ]
+      },
+      {
+       "a": 5,
+       "b": 0,
+       "curva": 0,
+       "pezzi": [
+        3
+       ]
+      }
+     ],
+     "nodi": [
+      {
+       "x": 108.29,
+       "y": 110
+      },
+      {
+       "x": 106.645,
+       "y": 112.849
+      },
+      {
+       "x": 103.355,
+       "y": 112.849
+      },
+      {
+       "x": 101.71,
+       "y": 110
+      },
+      {
+       "x": 103.355,
+       "y": 107.151
+      },
+      {
+       "x": 106.645,
+       "y": 107.151
+      }
+     ],
+     "nome": "Esagono bar",
+     "note": "",
+     "tipo": "struttura",
+     "voce": "id3",
+     "quota": 4,
+     "livello": "allestimento",
+     "modello": null,
+     "bloccata": false,
+     "nascosta": false,
+     "sostegni": [
+      {
+       "t": 0,
+       "id": "id96",
+       "lato": 0,
+       "voce": "id14",
+       "numero": 25
+      },
+      {
+       "t": 0,
+       "id": "id97",
+       "lato": 1,
+       "voce": "id14",
+       "numero": 26
+      },
+      {
+       "t": 0,
+       "id": "id98",
+       "lato": 2,
+       "voce": "id14",
+       "numero": 27
+      },
+      {
+       "t": 0,
+       "id": "id99",
+       "lato": 3,
+       "voce": "id14",
+       "numero": 28
+      },
+      {
+       "t": 0,
+       "id": "id100",
+       "lato": 4,
+       "voce": "id14",
+       "numero": 29
+      },
+      {
+       "t": 0,
+       "id": "id101",
+       "lato": 5,
+       "voce": "id14",
+       "numero": 30
+      }
+     ],
+     "etichetta": ""
+    },
+    {
+     "id": "id102",
+     "lati": [
+      {
+       "a": 0,
+       "b": 1,
+       "curva": 0,
+       "pezzi": [
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        2
+       ]
+      },
+      {
+       "a": 1,
+       "b": 2,
+       "curva": 0,
+       "pezzi": [
+        3,
+        3,
+        3,
+        3,
+        1
+       ]
+      }
+     ],
+     "nodi": [
+      {
+       "x": 29.855,
+       "y": 75
+      },
+      {
+       "x": 50,
+       "y": 75
+      },
+      {
+       "x": 50,
+       "y": 88.145
+      }
+     ],
+     "nome": "Ponte luci pubblico",
+     "note": "",
+     "tipo": "struttura",
+     "voce": "id3",
+     "quota": 6,
+     "livello": "allestimento",
+     "modello": null,
+     "bloccata": false,
+     "nascosta": false,
+     "sostegni": [
+      {
+       "t": 0,
+       "id": "id103",
+       "lato": 0,
+       "voce": "id21",
+       "numero": 10
+      },
+      {
+       "t": 0.5,
+       "id": "id104",
+       "lato": 0,
+       "voce": "id21",
+       "numero": 11
+      },
+      {
+       "t": 0,
+       "id": "id105",
+       "lato": 1,
+       "voce": "id21",
+       "numero": 12
+      },
+      {
+       "t": 0.5,
+       "id": "id106",
+       "lato": 1,
+       "voce": "id21",
+       "numero": 13
+      },
+      {
+       "t": 1,
+       "id": "id107",
+       "lato": 1,
+       "voce": "id21",
+       "numero": 14
+      }
+     ],
+     "etichetta": ""
+    }
+   ]
+  }
+ },
+ {
+  "nome": "Navata con passerella",
+  "documento": {
+   "versione": 6,
+   "scalaVerificata": true,
+   "sfondo": null,
+   "voci": [
+    {
+     "id": "v3-torre",
+     "top": null,
+     "alto": 0.29,
+     "base": {
+      "id": "id15",
+      "nome": "Base pesante 80x80",
+      "codice": "STR-0007"
+     },
+     "cubo": null,
+     "nome": "Torre in americana 29 cm",
+     "pezzi": [
+      {
+       "raggio": 0,
+       "articolo": {
+        "id": "id2",
+        "nome": "Americana quadra 29 cm – 3 m",
+        "codice": "STR-0001"
+       },
+       "lunghezza": 3
+      },
+      {
+       "raggio": 0,
+       "articolo": {
+        "id": "id5",
+        "nome": "Americana quadra 29 cm – 2 m",
+        "codice": "STR-0002"
+       },
+       "lunghezza": 2
+      }
+     ],
+     "sigla": "T1",
+     "angolo": null,
+     "colore": "#2563eb",
+     "giunto": "cubo",
+     "sleeve": null,
+     "braccio": 0.5,
+     "campata": 6,
+     "portata": 0,
+     "simbolo": "torre",
+     "articolo": null,
+     "famiglia": "struttura",
+     "accessori": [],
+     "larghezza": 0.29,
+     "altezzaMax": 0,
+     "altezzaMin": 0,
+     "profondita": 0.29
+    },
+    {
+     "id": "v3-am",
+     "top": null,
+     "alto": 0.29,
+     "base": null,
+     "cubo": {
+      "id": "id4",
+      "nome": "Cubo/angolo multiplo",
+      "codice": "STR-0006"
+     },
+     "nome": "Americana quadra 29 cm",
+     "pezzi": [
+      {
+       "raggio": 0,
+       "articolo": {
+        "id": "id2",
+        "nome": "Americana quadra 29 cm – 3 m",
+        "codice": "STR-0001"
+       },
+       "lunghezza": 3
+      },
+      {
+       "raggio": 0,
+       "articolo": {
+        "id": "id5",
+        "nome": "Americana quadra 29 cm – 2 m",
+        "codice": "STR-0002"
+       },
+       "lunghezza": 2
+      }
+     ],
+     "sigla": "T2",
+     "angolo": null,
+     "colore": "#dc2626",
+     "giunto": "cubo",
+     "sleeve": null,
+     "braccio": 0.5,
+     "campata": 10,
+     "portata": 0,
+     "simbolo": "americana",
+     "articolo": null,
+     "famiglia": "struttura",
+     "accessori": [],
+     "larghezza": 0.29,
+     "altezzaMax": 0,
+     "altezzaMin": 0,
+     "profondita": 0.29
+    }
+   ],
+   "elementi": [
+    {
+     "id": "e3-13",
+     "lati": [
+      {
+       "a": 0,
+       "b": 1,
+       "curva": 0,
+       "pezzi": [
+        3,
+        3
+       ]
+      },
+      {
+       "a": 1,
+       "b": 2,
+       "curva": 0,
+       "pezzi": [
+        3,
+        3
+       ]
+      },
+      {
+       "a": 3,
+       "b": 4,
+       "curva": 0,
+       "pezzi": [
+        3,
+        3
+       ]
+      },
+      {
+       "a": 4,
+       "b": 5,
+       "curva": 0,
+       "pezzi": [
+        3,
+        3
+       ]
+      },
+      {
+       "a": 0,
+       "b": 3,
+       "curva": 0,
+       "pezzi": [
+        3,
+        3
+       ]
+      },
+      {
+       "a": 1,
+       "b": 4,
+       "curva": 0,
+       "pezzi": [
+        3,
+        3
+       ]
+      },
+      {
+       "a": 2,
+       "b": 5,
+       "curva": 0,
+       "pezzi": [
+        3,
+        3
+       ]
+      }
+     ],
+     "nodi": [
+      {
+       "x": 11.71,
+       "y": 4.855
+      },
+      {
+       "x": 18,
+       "y": 4.855
+      },
+      {
+       "x": 24.29,
+       "y": 4.855
+      },
+      {
+       "x": 11.71,
+       "y": 11.145
+      },
+      {
+       "x": 18,
+       "y": 11.145
+      },
+      {
+       "x": 24.29,
+       "y": 11.145
+      }
+     ],
+     "nome": "Ring sopra la passerella",
+     "tipo": "struttura",
+     "voce": "v3-am",
+     "quota": 5,
+     "livello": "allestimento",
+     "modello": null,
+     "sostegni": [
+      {
+       "t": 0,
+       "id": "e3-14",
+       "lato": 0,
+       "voce": "v3-torre",
+       "numero": 1
+      },
+      {
+       "t": 1,
+       "id": "e3-15",
+       "lato": 0,
+       "voce": "v3-torre",
+       "numero": 2
+      },
+      {
+       "t": 1,
+       "id": "e3-16",
+       "lato": 1,
+       "voce": "v3-torre",
+       "numero": 3
+      },
+      {
+       "t": 0,
+       "id": "e3-17",
+       "lato": 2,
+       "voce": "v3-torre",
+       "numero": 4
+      },
+      {
+       "t": 1,
+       "id": "e3-18",
+       "lato": 2,
+       "voce": "v3-torre",
+       "numero": 5
+      },
+      {
+       "t": 1,
+       "id": "e3-19",
+       "lato": 3,
+       "voce": "v3-torre",
+       "numero": 6
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "nome": "Palcoscenico e platea",
+  "documento": {
+   "versione": 6,
+   "scalaVerificata": true,
+   "sfondo": null,
+   "voci": [
+    {
+     "id": "v4-am",
+     "top": null,
+     "alto": 0.29,
+     "base": null,
+     "cubo": null,
+     "nome": "Americana del teatro",
+     "pezzi": [],
+     "sigla": "T1",
+     "angolo": null,
+     "colore": "#2563eb",
+     "giunto": "cubo",
+     "sleeve": null,
+     "braccio": 0.5,
+     "campata": 10,
+     "portata": 0,
+     "simbolo": "americana",
+     "articolo": null,
+     "famiglia": "struttura",
+     "accessori": [],
+     "larghezza": 0.29,
+     "altezzaMax": 0,
+     "altezzaMin": 0,
+     "profondita": 0.29
+    },
+    {
+     "id": "v4-mot",
+     "top": null,
+     "alto": 0.45,
+     "base": null,
+     "cubo": null,
+     "nome": "Tiro del teatro",
+     "pezzi": [],
+     "sigla": "T2",
+     "angolo": null,
+     "colore": "#dc2626",
+     "giunto": "cubo",
+     "sleeve": null,
+     "braccio": 0.5,
+     "campata": 6,
+     "portata": 250,
+     "simbolo": "motore",
+     "articolo": null,
+     "famiglia": "struttura",
+     "accessori": [],
+     "larghezza": 0.3,
+     "altezzaMax": 0,
+     "altezzaMin": 0,
+     "profondita": 0.3
+    }
+   ],
+   "elementi": [
+    {
+     "id": "e4-12",
+     "lati": [
+      {
+       "a": 0,
+       "b": 1,
+       "curva": 0
+      }
+     ],
+     "nodi": [
+      {
+       "x": 5.5,
+       "y": 3
+      },
+      {
+       "x": 14.5,
+       "y": 3
+      }
+     ],
+     "nome": "Controluce",
+     "tipo": "struttura",
+     "voce": "v4-am",
+     "quota": 7,
+     "livello": "allestimento",
+     "modello": null,
+     "sostegni": [
+      {
+       "t": 0.06,
+       "id": "e4-13",
+       "lato": 0,
+       "voce": "v4-mot",
+       "numero": 1
+      },
+      {
+       "t": 0.94,
+       "id": "e4-14",
+       "lato": 0,
+       "voce": "v4-mot",
+       "numero": 2
+      }
+     ]
+    },
+    {
+     "id": "e4-21",
+     "lati": [
+      {
+       "a": 0,
+       "b": 1,
+       "curva": 0
+      }
+     ],
+     "nodi": [
+      {
+       "x": 5.5,
+       "y": 13.2
+      },
+      {
+       "x": 14.5,
+       "y": 13.2
+      }
+     ],
+     "nome": "Americana di sala",
+     "tipo": "struttura",
+     "voce": "v4-am",
+     "quota": 7,
+     "livello": "allestimento",
+     "modello": null,
+     "sostegni": [
+      {
+       "t": 0.06,
+       "id": "e4-22",
+       "lato": 0,
+       "voce": "v4-mot",
+       "numero": 3
+      },
+      {
+       "t": 0.94,
+       "id": "e4-23",
+       "lato": 0,
+       "voce": "v4-mot",
+       "numero": 4
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "nome": "Piazza e palco",
+  "documento": {
+   "versione": 6,
+   "scalaVerificata": true,
+   "sfondo": null,
+   "voci": [
+    {
+     "id": "v1-torre",
+     "top": null,
+     "alto": 0.29,
+     "base": {
+      "id": "id15",
+      "nome": "Base pesante 80x80",
+      "codice": "STR-0007"
+     },
+     "cubo": null,
+     "nome": "Torre in americana 29 cm",
+     "pezzi": [
+      {
+       "raggio": 0,
+       "articolo": {
+        "id": "id2",
+        "nome": "Americana quadra 29 cm – 3 m",
+        "codice": "STR-0001"
+       },
+       "lunghezza": 3
+      }
+     ],
+     "sigla": "T1",
+     "angolo": null,
+     "colore": "#2563eb",
+     "giunto": "cubo",
+     "sleeve": null,
+     "braccio": 0.5,
+     "campata": 6,
+     "portata": 0,
+     "simbolo": "torre",
+     "articolo": null,
+     "famiglia": "struttura",
+     "accessori": [],
+     "larghezza": 0.29,
+     "altezzaMax": 0,
+     "altezzaMin": 0,
+     "profondita": 0.29
+    },
+    {
+     "id": "v1-am",
+     "top": null,
+     "alto": 0.29,
+     "base": null,
+     "cubo": {
+      "id": "id4",
+      "nome": "Cubo/angolo multiplo",
+      "codice": "STR-0006"
+     },
+     "nome": "Americana quadra 29 cm",
+     "pezzi": [
+      {
+       "raggio": 0,
+       "articolo": {
+        "id": "id2",
+        "nome": "Americana quadra 29 cm – 3 m",
+        "codice": "STR-0001"
+       },
+       "lunghezza": 3
+      }
+     ],
+     "sigla": "T2",
+     "angolo": null,
+     "colore": "#dc2626",
+     "giunto": "cubo",
+     "sleeve": null,
+     "braccio": 0.5,
+     "campata": 10,
+     "portata": 0,
+     "simbolo": "americana",
+     "articolo": null,
+     "famiglia": "struttura",
+     "accessori": [],
+     "larghezza": 0.29,
+     "altezzaMax": 0,
+     "altezzaMin": 0,
+     "profondita": 0.29
+    },
+    {
+     "id": "v1-mot",
+     "top": null,
+     "alto": 0.45,
+     "base": null,
+     "cubo": null,
+     "nome": "Paranco 500 kg",
+     "pezzi": [],
+     "sigla": "T3",
+     "angolo": null,
+     "colore": "#16a34a",
+     "giunto": "cubo",
+     "sleeve": null,
+     "braccio": 0.5,
+     "campata": 6,
+     "portata": 500,
+     "simbolo": "motore",
+     "articolo": {
+      "id": "id1",
+      "nome": "Paranco elettrico 500 kg D8+",
+      "codice": "RIG-0001"
+     },
+     "famiglia": "struttura",
+     "accessori": [],
+     "larghezza": 0.3,
+     "altezzaMax": 0,
+     "altezzaMin": 0,
+     "profondita": 0.3
+    }
+   ],
+   "elementi": [
+    {
+     "id": "e1-14",
+     "lati": [
+      {
+       "a": 0,
+       "b": 1,
+       "curva": 0,
+       "pezzi": [
+        3,
+        3
+       ]
+      }
+     ],
+     "nodi": [
+      {
+       "x": 18.855,
+       "y": 9.4
+      },
+      {
+       "x": 25.145,
+       "y": 9.4
+      }
+     ],
+     "nome": "Portale davanti",
+     "tipo": "struttura",
+     "voce": "v1-am",
+     "quota": 6,
+     "livello": "allestimento",
+     "modello": null,
+     "sostegni": [
+      {
+       "t": 0,
+       "id": "e1-15",
+       "lato": 0,
+       "voce": "v1-torre",
+       "numero": 1
+      },
+      {
+       "t": 1,
+       "id": "e1-16",
+       "lato": 0,
+       "voce": "v1-torre",
+       "numero": 2
+      },
+      {
+       "t": 0.07,
+       "id": "e1-17",
+       "lato": 0,
+       "voce": "v1-mot",
+       "numero": 1
+      },
+      {
+       "t": 0.93,
+       "id": "e1-18",
+       "lato": 0,
+       "voce": "v1-mot",
+       "numero": 2
+      }
+     ]
+    },
+    {
+     "id": "e1-19",
+     "lati": [
+      {
+       "a": 0,
+       "b": 1,
+       "curva": 0,
+       "pezzi": [
+        3,
+        3
+       ]
+      }
+     ],
+     "nodi": [
+      {
+       "x": 18.855,
+       "y": 2.6
+      },
+      {
+       "x": 25.145,
+       "y": 2.6
+      }
+     ],
+     "nome": "Portale dietro",
+     "tipo": "struttura",
+     "voce": "v1-am",
+     "quota": 6,
+     "livello": "allestimento",
+     "modello": null,
+     "sostegni": [
+      {
+       "t": 0,
+       "id": "e1-20",
+       "lato": 0,
+       "voce": "v1-torre",
+       "numero": 3
+      },
+      {
+       "t": 1,
+       "id": "e1-21",
+       "lato": 0,
+       "voce": "v1-torre",
+       "numero": 4
+      },
+      {
+       "t": 0.07,
+       "id": "e1-22",
+       "lato": 0,
+       "voce": "v1-mot",
+       "numero": 3
+      },
+      {
+       "t": 0.93,
+       "id": "e1-23",
+       "lato": 0,
+       "voce": "v1-mot",
+       "numero": 4
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "nome": "Sala principale e pista",
+  "documento": {
+   "versione": 6,
+   "scalaVerificata": true,
+   "sfondo": null,
+   "voci": [
+    {
+     "id": "v5-mot",
+     "top": null,
+     "alto": 0.45,
+     "base": null,
+     "cubo": null,
+     "nome": "Paranco 500 kg",
+     "pezzi": [],
+     "sigla": "T1",
+     "angolo": null,
+     "colore": "#2563eb",
+     "giunto": "cubo",
+     "sleeve": null,
+     "braccio": 0.5,
+     "campata": 6,
+     "portata": 500,
+     "simbolo": "motore",
+     "articolo": {
+      "id": "id1",
+      "nome": "Paranco elettrico 500 kg D8+",
+      "codice": "RIG-0001"
+     },
+     "famiglia": "struttura",
+     "accessori": [],
+     "larghezza": 0.3,
+     "altezzaMax": 0,
+     "altezzaMin": 0,
+     "profondita": 0.3
+    },
+    {
+     "id": "v5-am",
+     "top": null,
+     "alto": 0.29,
+     "base": null,
+     "cubo": null,
+     "nome": "Americana quadra 29 cm",
+     "pezzi": [
+      {
+       "raggio": 0,
+       "articolo": {
+        "id": "id2",
+        "nome": "Americana quadra 29 cm – 3 m",
+        "codice": "STR-0001"
+       },
+       "lunghezza": 3
+      }
+     ],
+     "sigla": "T2",
+     "angolo": null,
+     "colore": "#dc2626",
+     "giunto": "cubo",
+     "sleeve": null,
+     "braccio": 0.5,
+     "campata": 10,
+     "portata": 0,
+     "simbolo": "americana",
+     "articolo": null,
+     "famiglia": "struttura",
+     "accessori": [],
+     "larghezza": 0.29,
+     "altezzaMax": 0,
+     "altezzaMin": 0,
+     "profondita": 0.29
+    }
+   ],
+   "elementi": [
+    {
+     "id": "e5-4",
+     "lati": [
+      {
+       "a": 0,
+       "b": 1,
+       "curva": 0,
+       "pezzi": [
+        3,
+        3,
+        3,
+        3
+       ]
+      }
+     ],
+     "nodi": [
+      {
+       "x": 6,
+       "y": 4.7
+      },
+      {
+       "x": 18,
+       "y": 4.7
+      }
+     ],
+     "nome": "Americana DJ",
+     "tipo": "struttura",
+     "voce": "v5-am",
+     "quota": 4.7,
+     "livello": "allestimento",
+     "modello": null,
+     "sostegni": [
+      {
+       "t": 0.083333,
+       "id": "e5-5",
+       "lato": 0,
+       "voce": "v5-mot",
+       "numero": 1
+      },
+      {
+       "t": 0.916667,
+       "id": "e5-6",
+       "lato": 0,
+       "voce": "v5-mot",
+       "numero": 2
+      }
+     ]
+    },
+    {
+     "id": "e5-7",
+     "lati": [
+      {
+       "a": 0,
+       "b": 1,
+       "curva": 0,
+       "pezzi": [
+        3,
+        3,
+        3,
+        3
+       ]
+      }
+     ],
+     "nodi": [
+      {
+       "x": 6,
+       "y": 10.5
+      },
+      {
+       "x": 18,
+       "y": 10.5
+      }
+     ],
+     "nome": "Americana pista",
+     "tipo": "struttura",
+     "voce": "v5-am",
+     "quota": 4.7,
+     "livello": "allestimento",
+     "modello": null,
+     "sostegni": [
+      {
+       "t": 0.083333,
+       "id": "e5-8",
+       "lato": 0,
+       "voce": "v5-mot",
+       "numero": 3
+      },
+      {
+       "t": 0.916667,
+       "id": "e5-9",
+       "lato": 0,
+       "voce": "v5-mot",
+       "numero": 4
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "nome": "Sala ricevimento (prova)",
+  "documento": {
+   "versione": 6,
+   "scalaVerificata": true,
+   "sfondo": null,
+   "voci": [
+    {
+     "id": "id108",
+     "top": null,
+     "alto": 0.29,
+     "base": null,
+     "cubo": {
+      "id": "id4",
+      "nome": "Cubo/angolo multiplo",
+      "codice": "STR-0006"
+     },
+     "nome": "Americana quadra 29 cm",
+     "pezzi": [
+      {
+       "raggio": 0,
+       "articolo": {
+        "id": "id2",
+        "nome": "Americana quadra 29 cm – 3 m",
+        "codice": "STR-0001"
+       },
+       "lunghezza": 3
+      },
+      {
+       "raggio": 0,
+       "articolo": {
+        "id": "id5",
+        "nome": "Americana quadra 29 cm – 2 m",
+        "codice": "STR-0002"
+       },
+       "lunghezza": 2
+      },
+      {
+       "raggio": 0,
+       "articolo": {
+        "id": "id6",
+        "nome": "Americana quadra 29 cm – 1 m",
+        "codice": "STR-0003"
+       },
+       "lunghezza": 1
+      },
+      {
+       "raggio": 0,
+       "articolo": {
+        "id": "id7",
+        "nome": "Americana quadra 29 cm – 0,5 m",
+        "codice": "STR-0004"
+       },
+       "lunghezza": 0.5
+      }
+     ],
+     "sigla": "T1",
+     "angolo": {
+      "id": "id13",
+      "nome": "Angolo 2 vie 90°",
+      "codice": "STR-0005"
+     },
+     "colore": "#2563eb",
+     "giunto": "cubo",
+     "sleeve": null,
+     "braccio": 0.5,
+     "campata": 10,
+     "portata": 0,
+     "simbolo": "americana",
+     "articolo": null,
+     "famiglia": "struttura",
+     "accessori": [],
+     "larghezza": 0.29,
+     "altezzaMax": 0,
+     "altezzaMin": 0,
+     "profondita": 0.29
+    },
+    {
+     "id": "id109",
+     "top": null,
+     "alto": 0.29,
+     "base": {
+      "id": "id15",
+      "nome": "Base pesante 80x80",
+      "codice": "STR-0007"
+     },
+     "cubo": null,
+     "nome": "Torre ground support",
+     "pezzi": [
+      {
+       "raggio": 0,
+       "articolo": {
+        "id": "id2",
+        "nome": "Americana quadra 29 cm – 3 m",
+        "codice": "STR-0001"
+       },
+       "lunghezza": 3
+      },
+      {
+       "raggio": 0,
+       "articolo": {
+        "id": "id5",
+        "nome": "Americana quadra 29 cm – 2 m",
+        "codice": "STR-0002"
+       },
+       "lunghezza": 2
+      },
+      {
+       "raggio": 0,
+       "articolo": {
+        "id": "id6",
+        "nome": "Americana quadra 29 cm – 1 m",
+        "codice": "STR-0003"
+       },
+       "lunghezza": 1
+      },
+      {
+       "raggio": 0,
+       "articolo": {
+        "id": "id7",
+        "nome": "Americana quadra 29 cm – 0,5 m",
+        "codice": "STR-0004"
+       },
+       "lunghezza": 0.5
+      }
+     ],
+     "sigla": "T2",
+     "angolo": null,
+     "colore": "#16a34a",
+     "giunto": "cubo",
+     "sleeve": null,
+     "braccio": 0.5,
+     "campata": 6,
+     "portata": 0,
+     "simbolo": "torre",
+     "articolo": null,
+     "famiglia": "struttura",
+     "accessori": [],
+     "larghezza": 0.29,
+     "altezzaMax": 0,
+     "altezzaMin": 0,
+     "profondita": 0.29
+    },
+    {
+     "id": "id110",
+     "top": null,
+     "alto": 0.45,
+     "base": null,
+     "cubo": null,
+     "nome": "Paranco 500 kg",
+     "pezzi": [],
+     "sigla": "T3",
+     "angolo": null,
+     "colore": "#ea580c",
+     "giunto": "cubo",
+     "sleeve": null,
+     "braccio": 0.5,
+     "campata": 6,
+     "portata": 500,
+     "simbolo": "motore",
+     "articolo": {
+      "id": "id1",
+      "nome": "Paranco elettrico 500 kg D8+",
+      "codice": "RIG-0001"
+     },
+     "famiglia": "struttura",
+     "accessori": [
+      {
+       "articolo": {
+        "id": "id18",
+        "nome": "Fascia tonda (spanset) 2 m",
+        "codice": "RIG-0007"
+       },
+       "quantita": 1
+      },
+      {
+       "articolo": {
+        "id": "id19",
+        "nome": "Grillo 3,25 t",
+        "codice": "RIG-0006"
+       },
+       "quantita": 2
+      },
+      {
+       "articolo": {
+        "id": "id20",
+        "nome": "Cavo di sicurezza 60 cm",
+        "codice": "RIG-0005"
+       },
+       "quantita": 1
+      }
+     ],
+     "larghezza": 0.3,
+     "altezzaMax": 0,
+     "altezzaMin": 0,
+     "profondita": 0.3
+    }
+   ],
+   "elementi": [
+    {
+     "id": "id111",
+     "lati": [
+      {
+       "a": 0,
+       "b": 1,
+       "curva": 0
+      },
+      {
+       "a": 1,
+       "b": 2,
+       "curva": 0
+      },
+      {
+       "a": 2,
+       "b": 3,
+       "curva": 0
+      },
+      {
+       "a": 3,
+       "b": 0,
+       "curva": 0
+      }
+     ],
+     "nodi": [
+      {
+       "x": 7.355,
+       "y": 0.455
+      },
+      {
+       "x": 16.645,
+       "y": 0.455
+      },
+      {
+       "x": 16.645,
+       "y": 4.745
+      },
+      {
+       "x": 7.355,
+       "y": 4.745
+      }
+     ],
+     "nome": "Ring palco",
+     "note": "",
+     "tipo": "struttura",
+     "voce": "id108",
+     "quota": 5,
+     "torri": {
+      "id109": [
+       3,
+       2
+      ]
+     },
+     "livello": "allestimento",
+     "modello": null,
+     "bloccata": false,
+     "nascosta": false,
+     "sostegni": [
+      {
+       "t": 0,
+       "id": "id112",
+       "lato": 0,
+       "voce": "id109",
+       "numero": 1
+      },
+      {
+       "t": 0,
+       "id": "id113",
+       "lato": 1,
+       "voce": "id109",
+       "numero": 2
+      },
+      {
+       "t": 0,
+       "id": "id114",
+       "lato": 2,
+       "voce": "id109",
+       "numero": 3
+      },
+      {
+       "t": 0,
+       "id": "id115",
+       "lato": 3,
+       "voce": "id109",
+       "numero": 4
+      }
+     ],
+     "etichetta": ""
+    },
+    {
+     "id": "id116",
+     "lati": [
+      {
+       "a": 0,
+       "b": 1,
+       "curva": 0
+      }
+     ],
+     "nodi": [
+      {
+       "x": 8,
+       "y": 8.5
+      },
+      {
+       "x": 16,
+       "y": 8.5
+      }
+     ],
+     "nome": "Americana pista",
+     "note": "",
+     "tipo": "struttura",
+     "voce": "id108",
+     "quota": 4.5,
+     "livello": "allestimento",
+     "modello": null,
+     "bloccata": false,
+     "nascosta": false,
+     "sostegni": [
+      {
+       "t": 0.125,
+       "id": "id117",
+       "lato": 0,
+       "voce": "id110",
+       "numero": 1
+      },
+      {
+       "t": 0.875,
+       "id": "id118",
+       "lato": 0,
+       "voce": "id110",
+       "numero": 2
+      }
+     ],
+     "etichetta": ""
+    }
+   ]
+  }
+ }
+]

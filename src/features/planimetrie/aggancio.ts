@@ -46,6 +46,8 @@ type OpzioniAggancio = {
   da?: Punto | null
   /** punto prima di «da»: il tratto nuovo si tiene anche a squadra con quello di prima */
   prima?: Punto | null
+  /** angoli tra un lato e l'altro che i pezzi fanno davvero (45, 60, 90, 120…) */
+  angoli?: number[]
   /** linee a cui allinearsi (assi dei muri) */
   linee?: Bordi
   /** niente aiuti (Maiusc): il punto va dove lo si mette */
@@ -110,6 +112,8 @@ function direzioneDritta(p: Punto, o: OpzioniAggancio & { da: Punto }): Punto | 
   if (prima && distanza(prima, da) > 1e-6) {
     const g = Math.atan2(da.y - prima.y, da.x - prima.x) / RAD
     for (const x of [0, 90, 180, 270]) prove.push({ a: g + x, tol: altre })
+    // g va avanti: due lati a 120° tra loro vogliono dire girare di 60°
+    for (const x of o.angoli ?? []) prove.push({ a: g + 180 - x, tol: altre }, { a: g - 180 + x, tol: altre })
   }
   let best: { a: number; voto: number } | null = null
   for (const { a, tol } of prove) {

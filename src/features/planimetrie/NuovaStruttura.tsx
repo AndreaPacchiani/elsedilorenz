@@ -71,7 +71,7 @@ function nuovoSostegno(doc: Documento, simbolo: Simbolo, americana: Voce | null,
 // ---------------------------------------------------------------------
 
 function IconaForma({ forma }: { forma: FormaStruttura }) {
-  const torre = (x: number, y: number) => <rect x={x - 2.5} y={y - 2.5} width={5} height={5} rx={1} fill="currentColor" />
+  const torre = (x: number, y: number) => <rect key={`${x}-${y}`} x={x - 2.5} y={y - 2.5} width={5} height={5} rx={1} fill="currentColor" />
   return (
     <svg viewBox="0 0 40 28" className="h-7 w-10" aria-hidden>
       {forma === 'dritta' && <line x1={4} y1={14} x2={36} y2={14} stroke="currentColor" strokeWidth={3} />}

@@ -1,0 +1,621 @@
+{
+ "id": "gt-f33",
+ "produttore": "Global Truss",
+ "serie": "F33",
+ "sezione": {
+  "forma": "triangolare",
+  "larghezza": 0.29,
+  "altezza": 0.2578,
+  "correnti": [
+   { "x": 0, "y": 0.13856, "diametro": 0.05, "spessore": 0.002 },
+   { "x": -0.12, "y": -0.06928, "diametro": 0.05, "spessore": 0.002 },
+   { "x": 0.12, "y": -0.06928, "diametro": 0.05, "spessore": 0.002 }
+  ],
+  "diagonali": {
+   "schema": "zigzag",
+   "diametro": 0.02,
+   "spessore": 0.002
+  },
+  "connessione": "cono-50"
+ },
+ "fonte": "Disegni DWG e scheda del produttore (globaltruss.de, F33)",
+ "stato": "verificato",
+ "pezzi": [
+  {
+   "id": "gt-f33-017",
+   "tipo": "dritto",
+   "codice": "F33017",
+   "nome": "Dritto 0,17 m",
+   "lunghezza": 0.17,
+   "peso": 1.9
+  },
+  {
+   "id": "gt-f33-018",
+   "tipo": "dritto",
+   "codice": "F33018",
+   "nome": "Dritto 0,18 m",
+   "lunghezza": 0.18,
+   "peso": 2.1
+  },
+  {
+   "id": "gt-f33-019",
+   "tipo": "dritto",
+   "codice": "F33019",
+   "nome": "Dritto 0,19 m",
+   "lunghezza": 0.19,
+   "peso": 2.1
+  },
+  {
+   "id": "gt-f33-020",
+   "tipo": "dritto",
+   "codice": "F33020",
+   "nome": "Dritto 0,2 m",
+   "lunghezza": 0.2,
+   "peso": 2.2
+  },
+  {
+   "id": "gt-f33-021",
+   "tipo": "dritto",
+   "codice": "F33021",
+   "nome": "Dritto 0,21 m",
+   "lunghezza": 0.21,
+   "peso": 2.3
+  },
+  {
+   "id": "gt-f33-022",
+   "tipo": "dritto",
+   "codice": "F33022",
+   "nome": "Dritto 0,22 m",
+   "lunghezza": 0.22,
+   "peso": 2.4
+  },
+  {
+   "id": "gt-f33-023",
+   "tipo": "dritto",
+   "codice": "F33023",
+   "nome": "Dritto 0,23 m",
+   "lunghezza": 0.23,
+   "peso": 2.5
+  },
+  {
+   "id": "gt-f33-024",
+   "tipo": "dritto",
+   "codice": "F33024",
+   "nome": "Dritto 0,24 m",
+   "lunghezza": 0.24,
+   "peso": 2.6
+  },
+  {
+   "id": "gt-f33-025",
+   "tipo": "dritto",
+   "codice": "F33025",
+   "nome": "Dritto 0,25 m",
+   "lunghezza": 0.25,
+   "peso": 2.7
+  },
+  {
+   "id": "gt-f33-029",
+   "tipo": "dritto",
+   "codice": "F33029",
+   "nome": "Dritto 0,29 m",
+   "lunghezza": 0.29,
+   "peso": 3
+  },
+  {
+   "id": "gt-f33-040",
+   "tipo": "dritto",
+   "codice": "F33040",
+   "nome": "Dritto 0,4 m",
+   "lunghezza": 0.4,
+   "peso": 3.1
+  },
+  {
+   "id": "gt-f33-050",
+   "tipo": "dritto",
+   "codice": "F33050",
+   "nome": "Dritto 0,5 m",
+   "lunghezza": 0.5,
+   "peso": 3.5
+  },
+  {
+   "id": "gt-f33-055",
+   "tipo": "dritto",
+   "codice": "F33055",
+   "nome": "Dritto 0,55 m",
+   "lunghezza": 0.55,
+   "peso": 3.8
+  },
+  {
+   "id": "gt-f33-060",
+   "tipo": "dritto",
+   "codice": "F33060",
+   "nome": "Dritto 0,6 m",
+   "lunghezza": 0.6,
+   "peso": 4.3
+  },
+  {
+   "id": "gt-f33-065",
+   "tipo": "dritto",
+   "codice": "F33065",
+   "nome": "Dritto 0,65 m",
+   "lunghezza": 0.65,
+   "peso": 4.8
+  },
+  {
+   "id": "gt-f33-070",
+   "tipo": "dritto",
+   "codice": "F33070",
+   "nome": "Dritto 0,7 m",
+   "lunghezza": 0.7,
+   "peso": 4.3
+  },
+  {
+   "id": "gt-f33-075",
+   "tipo": "dritto",
+   "codice": "F33075",
+   "nome": "Dritto 0,75 m",
+   "lunghezza": 0.75,
+   "peso": 5.4
+  },
+  {
+   "id": "gt-f33-100",
+   "tipo": "dritto",
+   "codice": "F33100",
+   "nome": "Dritto 1 m",
+   "lunghezza": 1,
+   "peso": 5.8
+  },
+  {
+   "id": "gt-f33-150",
+   "tipo": "dritto",
+   "codice": "F33150",
+   "nome": "Dritto 1,5 m",
+   "lunghezza": 1.5,
+   "peso": 7.5
+  },
+  {
+   "id": "gt-f33-200",
+   "tipo": "dritto",
+   "codice": "F33200",
+   "nome": "Dritto 2 m",
+   "lunghezza": 2,
+   "peso": 9.6
+  },
+  {
+   "id": "gt-f33-250",
+   "tipo": "dritto",
+   "codice": "F33250",
+   "nome": "Dritto 2,5 m",
+   "lunghezza": 2.5,
+   "peso": 11
+  },
+  {
+   "id": "gt-f33-300",
+   "tipo": "dritto",
+   "codice": "F33300",
+   "nome": "Dritto 3 m",
+   "lunghezza": 3,
+   "peso": 12.7
+  },
+  {
+   "id": "gt-f33-350",
+   "tipo": "dritto",
+   "codice": "F33350",
+   "nome": "Dritto 3,5 m",
+   "lunghezza": 3.5,
+   "peso": 14.5
+  },
+  {
+   "id": "gt-f33-400",
+   "tipo": "dritto",
+   "codice": "F33400",
+   "nome": "Dritto 4 m",
+   "lunghezza": 4,
+   "peso": 16.2
+  },
+  {
+   "id": "gt-f33-450",
+   "tipo": "dritto",
+   "codice": "F33450",
+   "nome": "Dritto 4,5 m",
+   "lunghezza": 4.5,
+   "peso": 17
+  },
+  {
+   "id": "gt-f33-500",
+   "tipo": "dritto",
+   "codice": "F33500",
+   "nome": "Dritto 5 m",
+   "lunghezza": 5,
+   "peso": 18.3
+  },
+  {
+   "id": "gt-f33-r10-90",
+   "tipo": "curvo",
+   "codice": "F33R10-90",
+   "nome": "Curvo Ø 2 m, 90°",
+   "raggio": 0.855,
+   "angolo": 90,
+   "peso": 7.4
+  },
+  {
+   "id": "gt-f33-r15-90",
+   "tipo": "curvo",
+   "codice": "F33R15-90",
+   "nome": "Curvo Ø 3 m, 90°",
+   "raggio": 1.355,
+   "angolo": 90,
+   "peso": 10.5
+  },
+  {
+   "id": "gt-f33-r20-90",
+   "tipo": "curvo",
+   "codice": "F33R20-90",
+   "nome": "Curvo Ø 4 m, 90°",
+   "raggio": 1.855,
+   "angolo": 90,
+   "peso": 13
+  },
+  {
+   "id": "gt-f33-r25-45",
+   "tipo": "curvo",
+   "codice": "F33R25-45",
+   "nome": "Curvo Ø 5 m, 45°",
+   "raggio": 2.355,
+   "angolo": 45,
+   "peso": 9
+  },
+  {
+   "id": "gt-f33-r30-45",
+   "tipo": "curvo",
+   "codice": "F33R30-45",
+   "nome": "Curvo Ø 6 m, 45°",
+   "raggio": 2.855,
+   "angolo": 45,
+   "peso": 10.2
+  },
+  {
+   "id": "gt-f33-r35-45",
+   "tipo": "curvo",
+   "codice": "F33R35-45",
+   "nome": "Curvo Ø 7 m, 45°",
+   "raggio": 3.355,
+   "angolo": 45,
+   "peso": 11.8
+  },
+  {
+   "id": "gt-f33-r40-45",
+   "tipo": "curvo",
+   "codice": "F33R40-45",
+   "nome": "Curvo Ø 8 m, 45°",
+   "raggio": 3.855,
+   "angolo": 45,
+   "peso": 13
+  },
+  {
+   "id": "gt-f33-r45-45",
+   "tipo": "curvo",
+   "codice": "F33R45-45",
+   "nome": "Curvo Ø 9 m, 45°",
+   "raggio": 4.355,
+   "angolo": 45,
+   "peso": 14.5
+  },
+  {
+   "id": "gt-f33-r50-30",
+   "tipo": "curvo",
+   "codice": "F33R50-30",
+   "nome": "Curvo Ø 10 m, 30°",
+   "raggio": 4.855,
+   "angolo": 30,
+   "peso": 11.4
+  },
+  {
+   "id": "gt-f33-c19",
+   "tipo": "angolo",
+   "codice": "F33C19",
+   "nome": "Angolo 2 vie C19 45°",
+   "peso": 7.2,
+   "attacchi": [
+    { "p": [0.64994, 0, 0], "d": [1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0.45958, 0.45958, 0], "d": [0.70711, 0.70711, 0], "su": [0, 0, 1] }
+   ]
+  },
+  {
+   "id": "gt-f33-c20",
+   "tipo": "angolo",
+   "codice": "F33C20",
+   "nome": "Angolo 2 vie C20 60°",
+   "peso": 7.2,
+   "attacchi": [
+    { "p": [0.74885, 0, 0], "d": [1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0.37443, 0.64852, 0], "d": [0.5, 0.86603, 0], "su": [0, 0, 1] }
+   ]
+  },
+  {
+   "id": "gt-f33-c21",
+   "tipo": "angolo",
+   "codice": "F33C21",
+   "nome": "Angolo 2 vie C21 90°",
+   "peso": 5.7,
+   "attacchi": [
+    { "p": [-0.355, 0, 0], "d": [-1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0, -0.355, 0], "d": [0, -1, 0], "su": [0, 0, 1] }
+   ]
+  },
+  {
+   "id": "gt-f33-c22",
+   "tipo": "angolo",
+   "codice": "F33C22",
+   "nome": "Angolo 2 vie C22 120°",
+   "peso": 5.7,
+   "attacchi": [
+    { "p": [0.41628, 0, 0], "d": [1, 0, 0], "su": [0, 0, 1] },
+    { "p": [-0.20814, 0.36051, 0], "d": [-0.5, 0.86603, 0], "su": [0, 0, 1] }
+   ]
+  },
+  {
+   "id": "gt-f33-c23",
+   "tipo": "angolo",
+   "codice": "F33C23",
+   "nome": "Angolo 2 vie C23 135°",
+   "peso": 5.7,
+   "attacchi": [
+    { "p": [0.43994, 0, 0], "d": [1, 0, 0], "su": [0, 0, 1] },
+    { "p": [-0.31108, 0.31108, 0], "d": [-0.70711, 0.70711, 0], "su": [0, 0, 1] }
+   ]
+  },
+  {
+   "id": "gt-f33-c24",
+   "tipo": "angolo",
+   "codice": "F33C24",
+   "nome": "Angolo 2 vie C24 90°",
+   "peso": 5.7,
+   "attacchi": [
+    { "p": [-0.33643, 0, 0], "d": [-1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0, 0, -0.33643], "d": [0, 0, -1], "su": [1, 0, 0] }
+   ]
+  },
+  {
+   "id": "gt-f33-c25",
+   "tipo": "angolo",
+   "codice": "F33C25",
+   "nome": "Angolo 2 vie C25 90°",
+   "peso": 5.7,
+   "attacchi": [
+    { "p": [-0.40572, 0, 0], "d": [-1, 0, 0], "su": [0, 0, -1] },
+    { "p": [0, 0, -0.40572], "d": [0, 0, -1], "su": [-1, 0, 0] }
+   ]
+  },
+  {
+   "id": "gt-f33-c31",
+   "tipo": "angolo",
+   "codice": "F33C31",
+   "nome": "Angolo 3 vie C31",
+   "peso": 8.4,
+   "attacchi": [
+    { "p": [-0.355, 0, 0], "d": [-1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0, -0.355, 0], "d": [0, -1, 0], "su": [0, 0, 1] },
+    { "p": [0.05072, 0, -0.33643], "d": [0, 0, -1], "su": [-1, 0, 0] }
+   ]
+  },
+  {
+   "id": "gt-f33-c32",
+   "tipo": "angolo",
+   "codice": "F33C32",
+   "nome": "Angolo 3 vie C32",
+   "peso": 8.4,
+   "attacchi": [
+    { "p": [-0.355, 0, 0], "d": [-1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0, -0.355, 0], "d": [0, -1, 0], "su": [0, 0, 1] },
+    { "p": [0, 0.05072, -0.33643], "d": [0, 0, -1], "su": [0, -1, 0] }
+   ]
+  },
+  {
+   "id": "gt-f33-c33",
+   "tipo": "angolo",
+   "codice": "F33C33",
+   "nome": "Angolo 3 vie C33",
+   "peso": 7,
+   "attacchi": [
+    { "p": [-0.355, 0, 0], "d": [-1, 0, 0], "su": [0, 0, -1] },
+    { "p": [0, -0.355, 0], "d": [0, -1, 0], "su": [0, 0, -1] },
+    { "p": [0.05072, 0, -0.40572], "d": [0, 0, -1], "su": [-1, 0, 0] }
+   ]
+  },
+  {
+   "id": "gt-f33-c34",
+   "tipo": "angolo",
+   "codice": "F33C34",
+   "nome": "Angolo 3 vie C34",
+   "peso": 6.9,
+   "attacchi": [
+    { "p": [-0.355, 0, 0], "d": [-1, 0, 0], "su": [0, 0, -1] },
+    { "p": [0, -0.355, 0], "d": [0, -1, 0], "su": [0, 0, -1] },
+    { "p": [0, 0.05072, -0.40572], "d": [0, 0, -1], "su": [0, -1, 0] }
+   ]
+  },
+  {
+   "id": "gt-f33-c41",
+   "tipo": "angolo",
+   "codice": "F33C41",
+   "nome": "Angolo 4 vie C41",
+   "peso": 6.8,
+   "attacchi": [
+    { "p": [-0.25, 0, 0], "d": [-1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0.25, 0, 0], "d": [1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0, -0.25, 0], "d": [0, -1, 0], "su": [0, 0, 1] },
+    { "p": [0, 0.25, 0], "d": [0, 1, 0], "su": [0, 0, 1] }
+   ]
+  },
+  {
+   "id": "gt-f33-c44",
+   "tipo": "angolo",
+   "codice": "F33C44",
+   "nome": "Angolo 4 vie C44",
+   "peso": 7.7,
+   "attacchi": [
+    { "p": [-0.355, 0, 0], "d": [-1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0, -0.355, 0], "d": [0, -1, 0], "su": [0, 0, 1] },
+    { "p": [0.05072, 0, -0.21536], "d": [0, 0, -1], "su": [-1, 0, 0] },
+    { "p": [0.05072, 0, 0.28464], "d": [0, 0, 1], "su": [-1, 0, 0] }
+   ]
+  },
+  {
+   "id": "gt-f33-c45",
+   "tipo": "angolo",
+   "codice": "F33C45",
+   "nome": "Angolo 4 vie C45",
+   "peso": 7.5,
+   "attacchi": [
+    { "p": [-0.355, 0, 0], "d": [-1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0, -0.355, 0], "d": [0, -1, 0], "su": [0, 0, 1] },
+    { "p": [0, 0.05072, -0.21536], "d": [0, 0, -1], "su": [0, -1, 0] },
+    { "p": [0, 0.05072, 0.28464], "d": [0, 0, 1], "su": [0, -1, 0] }
+   ]
+  },
+  {
+   "id": "gt-f33-c51",
+   "tipo": "angolo",
+   "codice": "F33C51",
+   "nome": "Angolo 5 vie C51",
+   "peso": 9.3,
+   "attacchi": [
+    { "p": [-0.355, 0, 0], "d": [-1, 0, 0], "su": [0, 0, -1] },
+    { "p": [0, -0.25, 0], "d": [0, -1, 0], "su": [0, 0, -1] },
+    { "p": [0, 0.25, 0], "d": [0, 1, 0], "su": [0, 0, -1] },
+    { "p": [0.05072, 0, -0.28465], "d": [0, 0, -1], "su": [-1, 0, 0] },
+    { "p": [0.05072, 0, 0.21535], "d": [0, 0, 1], "su": [-1, 0, 0] }
+   ]
+  },
+  {
+   "id": "gt-f33-c52",
+   "tipo": "angolo",
+   "codice": "F33C52",
+   "nome": "Angolo 5 vie C52",
+   "peso": 8.88,
+   "attacchi": [
+    { "p": [-0.25, 0, 0], "d": [-1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0.25, 0, 0], "d": [1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0, -0.25, 0], "d": [0, -1, 0], "su": [0, 0, 1] },
+    { "p": [0, 0.25, 0], "d": [0, 1, 0], "su": [0, 0, 1] },
+    { "p": [0, 0.05072, -0.33643], "d": [0, 0, -1], "su": [0, -1, 0] }
+   ]
+  },
+  {
+   "id": "gt-f33-c53",
+   "tipo": "angolo",
+   "codice": "F33C53",
+   "nome": "Angolo 5 vie C53",
+   "peso": 9,
+   "attacchi": [
+    { "p": [-0.25, 0, 0], "d": [-1, 0, 0], "su": [0, 0, -1] },
+    { "p": [0.25, 0, 0], "d": [1, 0, 0], "su": [0, 0, -1] },
+    { "p": [0, -0.25, 0], "d": [0, -1, 0], "su": [0, 0, -1] },
+    { "p": [0, 0.25, 0], "d": [0, 1, 0], "su": [0, 0, -1] },
+    { "p": [0, -0.05072, -0.40572], "d": [0, 0, -1], "su": [0, 1, 0] }
+   ]
+  },
+  {
+   "id": "gt-f33-c61",
+   "tipo": "angolo",
+   "codice": "F33C61",
+   "nome": "Angolo 6 vie C61",
+   "peso": 9.9,
+   "attacchi": [
+    { "p": [-0.25, 0, 0], "d": [-1, 0, 0], "su": [0, 0, -1] },
+    { "p": [0.25, 0, 0], "d": [1, 0, 0], "su": [0, 0, -1] },
+    { "p": [0, -0.25, 0], "d": [0, -1, 0], "su": [0, 0, -1] },
+    { "p": [0, 0.25, 0], "d": [0, 1, 0], "su": [0, 0, -1] },
+    { "p": [0.05072, 0, -0.28465], "d": [0, 0, -1], "su": [-1, 0, 0] },
+    { "p": [0.05072, 0, 0.21535], "d": [0, 0, 1], "su": [-1, 0, 0] }
+   ]
+  },
+  {
+   "id": "gt-f33-t35",
+   "tipo": "angolo",
+   "codice": "F33T35",
+   "nome": "Angolo 3 vie T35",
+   "peso": 8.4,
+   "attacchi": [
+    { "p": [-0.25, 0, 0], "d": [-1, 0, 0], "su": [0, 0, -1] },
+    { "p": [0.25, 0, 0], "d": [1, 0, 0], "su": [0, 0, -1] },
+    { "p": [0, 0.05072, -0.40572], "d": [0, 0, -1], "su": [0, -1, 0] }
+   ]
+  },
+  {
+   "id": "gt-f33-t36",
+   "tipo": "angolo",
+   "codice": "F33T36",
+   "nome": "Angolo 3 vie T36",
+   "peso": 6,
+   "attacchi": [
+    { "p": [-0.25, 0, 0], "d": [-1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0.25, 0, 0], "d": [1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0, -0.355, 0], "d": [0, -1, 0], "su": [0, 0, 1] }
+   ]
+  },
+  {
+   "id": "gt-f33-t37",
+   "tipo": "angolo",
+   "codice": "F33T37",
+   "nome": "Angolo 3 vie T37",
+   "peso": 8.4,
+   "attacchi": [
+    { "p": [-0.25, 0, 0], "d": [-1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0.25, 0, 0], "d": [1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0, 0.05072, -0.33643], "d": [0, 0, -1], "su": [0, -1, 0] }
+   ]
+  },
+  {
+   "id": "gt-f33-t38",
+   "tipo": "angolo",
+   "codice": "F33T38",
+   "nome": "Angolo 3 vie T38",
+   "peso": 8.4,
+   "attacchi": [
+    { "p": [-0.28464, 0, 0], "d": [-1, 0, 0], "su": [0, 0, -1] },
+    { "p": [0.21536, 0, 0], "d": [1, 0, 0], "su": [0, 0, -1] },
+    { "p": [0, 0, -0.40572], "d": [0, 0, -1], "su": [-1, 0, 0] }
+   ]
+  },
+  {
+   "id": "gt-f33-t39",
+   "tipo": "angolo",
+   "codice": "F33T39",
+   "nome": "Angolo 3 vie T39",
+   "peso": 8.4,
+   "attacchi": [
+    { "p": [-0.28464, 0, 0], "d": [-1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0.21536, 0, 0], "d": [1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0, 0, -0.33643], "d": [0, 0, -1], "su": [-1, 0, 0] }
+   ]
+  },
+  {
+   "id": "gt-f33-t42",
+   "tipo": "angolo",
+   "codice": "F33T42",
+   "nome": "Angolo 4 vie T42",
+   "peso": 7.9,
+   "attacchi": [
+    { "p": [-0.25, 0, 0], "d": [-1, 0, 0], "su": [0, 0, -1] },
+    { "p": [0.25, 0, 0], "d": [1, 0, 0], "su": [0, 0, -1] },
+    { "p": [0, -0.355, 0], "d": [0, -1, 0], "su": [0, 0, -1] },
+    { "p": [0, 0.05072, -0.40572], "d": [0, 0, -1], "su": [0, -1, 0] }
+   ]
+  },
+  {
+   "id": "gt-f33-t43",
+   "tipo": "angolo",
+   "codice": "F33T43",
+   "nome": "Angolo 4 vie T43",
+   "peso": 7.5,
+   "attacchi": [
+    { "p": [-0.25, 0, 0], "d": [-1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0.25, 0, 0], "d": [1, 0, 0], "su": [0, 0, 1] },
+    { "p": [0, -0.355, 0], "d": [0, -1, 0], "su": [0, 0, 1] },
+    { "p": [0, 0.05072, -0.33643], "d": [0, 0, -1], "su": [0, -1, 0] }
+   ]
+  }
+ ]
+}

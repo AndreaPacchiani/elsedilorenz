@@ -45,7 +45,8 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { arredo, pezziArredo } from './arredi'
 import { arredo3d, tribuna3d } from './arredi3d'
-import { appendibile, appesiA, giunti, ingombroGiunto, lati, latiStruttura, moduli, pianoSotto, posaApparecchio, puntoSostegno, sopraPalco, strutturaDi, testoPosa, torreSola, torreStruttura, trattiStruttura } from './allestimento'
+import { appendibile, appesiA, giunti, ingombri, lati, latiStruttura, moduli, pianoSotto, posaApparecchio, puntoSostegno, sopraPalco, strutturaDi, testoPosa, torreSola, torreStruttura, trattiStruttura, viaLato } from './allestimento'
+import { applica } from './americane/spazio'
 import {
   angoliOggetto,
   APERTURE,
@@ -597,6 +598,7 @@ function sincronizza(sc: Costruita, doc: Documento) {
     }
   }
   const grigioCubo = mat('#9aa3af', { metallo: 0.5, ruvido: 0.4 })
+  const rossoManca = mat('#dc2626')
   const grigioBase = mat('#4b5563', { metallo: 0.3 })
   for (const e of doc.elementi) {
     if (e.tipo !== 'struttura' || !e.lati.length) continue
@@ -609,6 +611,8 @@ function sincronizza(sc: Costruita, doc: Documento) {
       const y = e.quota + s / 2
       let lungo: { m: Punto; l: number } | null = null
       const tipiGiunto = giunti(e, voce, doc.voci)
+      const ing = ingombri(e, doc.voci)
+      const angoloIn = (n: number) => !!tipiGiunto[n] && !tipiGiunto[n].cubo
       const tratti = trattiStruttura(e, doc.voci)
       for (const l of latiStruttura(e)) {
         if (l.lunghezza < 1e-3) continue
@@ -651,15 +655,22 @@ function sincronizza(sc: Costruita, doc: Documento) {
           }
         }
         // i bracci degli angoli a 2 vie, dal nodo al primo pezzo
-        const braccio = Math.min(ingombroGiunto('angolo', voce), l.lunghezza / 2)
         const bracci = (g: Group, L: number) => traliccio(g, L, s, '#9aa3af')
-        if (braccio > s / 2 && tipiGiunto[e.lati[l.i].a] === 'angolo') posaTra(0, braccio, bracci)
-        if (braccio > s / 2 && tipiGiunto[e.lati[l.i].b] === 'angolo') posaTra(l.lunghezza - braccio, l.lunghezza, bracci)
+        const [da, a] = [Math.min(ing.a[l.i], l.lunghezza / 2), Math.min(ing.b[l.i], l.lunghezza / 2)]
+        if (da > s / 2 && angoloIn(e.lati[l.i].a)) posaTra(0, da, bracci)
+        if (a > s / 2 && angoloIn(e.lati[l.i].b)) posaTra(l.lunghezza - a, l.lunghezza, bracci)
         if (!lungo || l.lunghezza > lungo.l) lungo = { m: puntoLato(l.a, l.b, l.curva, 0.5), l: l.lunghezza }
       }
-      // cubi e angoli sui nodi
+      // cubi e angoli sui nodi, girati come il pezzo del catalogo; rossi dove nessun pezzo va bene
       tipiGiunto.forEach((gi, i) => {
-        if (gi) cubo(gs, grigioCubo, s * 1.06, s * 1.06, s * 1.06, e.nodi[i].x, y, e.nodi[i].y)
+        if (!gi) return
+        const g = new Group()
+        g.position.set(e.nodi[i].x, y, e.nodi[i].y)
+        const lato = gi.lati[0]
+        const d = gi.incastro ? applica(gi.incastro.giro, [1, 0, 0]) : lato ? viaLato(e, lato.lato, lato.capo).d : [1, 0, 0]
+        if (Math.abs(d[2]) < 0.5) g.rotation.y = Math.atan2(d[1], d[0])
+        cubo(g, gi.tipo === 'manca' ? rossoManca : grigioCubo, s * 1.06, s * 1.06, s * 1.06, 0, 0, 0)
+        gs.add(g)
       })
       // sostegni
       for (const x of e.sostegni) {

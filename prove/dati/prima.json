@@ -1,0 +1,1458 @@
+[
+ {
+  "nome": "Area concerto",
+  "strutture": [
+   {
+    "nome": "Americana davanti",
+    "nodi": [
+     [
+      20.5,
+      10.4
+     ],
+     [
+      29.5,
+      10.4
+     ]
+    ],
+    "curve": [
+     0
+    ],
+    "misure": [
+     9,
+     0
+    ],
+    "lunghezza": 9,
+    "righe": [
+     [
+      "Americana quadra 29 cm – 3 m",
+      3,
+      "T2"
+     ],
+     [
+      "Paranco elettrico 500 kg D8+",
+      2,
+      "T1"
+     ]
+    ],
+    "avvisi": []
+   },
+   {
+    "nome": "Americana dietro",
+    "nodi": [
+     [
+      20.5,
+      3.6
+     ],
+     [
+      29.5,
+      3.6
+     ]
+    ],
+    "curve": [
+     0
+    ],
+    "misure": [
+     9,
+     0
+    ],
+    "lunghezza": 9,
+    "righe": [
+     [
+      "Americana quadra 29 cm – 3 m",
+      3,
+      "T2"
+     ],
+     [
+      "Paranco elettrico 500 kg D8+",
+      2,
+      "T1"
+     ]
+    ],
+    "avvisi": []
+   }
+  ]
+ },
+ {
+  "nome": "Area festival (prova)",
+  "strutture": [
+   {
+    "nome": "Tetto palco principale",
+    "nodi": [
+     [
+      58.71,
+      15.4
+     ],
+     [
+      70,
+      15.4
+     ],
+     [
+      81.29,
+      15.4
+     ],
+     [
+      81.29,
+      29.69
+     ],
+     [
+      70,
+      29.69
+     ],
+     [
+      58.71,
+      29.69
+     ]
+    ],
+    "curve": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "misure": [
+     22.580000000000005,
+     14.290000000000001
+    ],
+    "lunghezza": 73.74000000000001,
+    "righe": [
+     [
+      "Cubo/angolo multiplo",
+      6,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 3 m",
+      20,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 2 m",
+      6,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 3 m",
+      18,
+      "T2"
+     ],
+     [
+      "Americana quadra 29 cm – 1 m",
+      6,
+      "T2"
+     ],
+     [
+      "Base pesante 80x80",
+      6,
+      "T2"
+     ]
+    ],
+    "avvisi": [
+     "Tratto libero di 14,29 m tra i sostegni: oltre la campata indicativa di 10 m"
+    ]
+   },
+   {
+    "nome": "Traverso centrale",
+    "nodi": [
+     [
+      60,
+      21.5
+     ],
+     [
+      80,
+      21.5
+     ]
+    ],
+    "curve": [
+     0
+    ],
+    "misure": [
+     20,
+     0
+    ],
+    "lunghezza": 20,
+    "righe": [
+     [
+      "Americana quadra 29 cm – 3 m",
+      6,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 2 m",
+      1,
+      "T1"
+     ],
+     [
+      "Paranco elettrico 500 kg D8+",
+      3,
+      "T3"
+     ],
+     [
+      "Fascia tonda (spanset) 2 m",
+      3,
+      "T3"
+     ],
+     [
+      "Grillo 3,25 t",
+      6,
+      "T3"
+     ],
+     [
+      "Cavo di sicurezza 60 cm",
+      3,
+      "T3"
+     ]
+    ],
+    "avvisi": []
+   },
+   {
+    "nome": "Arco frontale R 12",
+    "nodi": [
+     [
+      59.608,
+      28.5
+     ],
+     [
+      80.392,
+      28.5
+     ]
+    ],
+    "curve": [
+     -6
+    ],
+    "misure": [
+     20.784,
+     5.977239842382588
+    ],
+    "lunghezza": 25.132245065517484,
+    "righe": [
+     [
+      "Americana quadra 29 cm – curva R 12 m 15°",
+      8,
+      "T1"
+     ],
+     [
+      "Paranco elettrico 500 kg D8+",
+      5,
+      "T3"
+     ],
+     [
+      "Fascia tonda (spanset) 2 m",
+      5,
+      "T3"
+     ],
+     [
+      "Grillo 3,25 t",
+      10,
+      "T3"
+     ],
+     [
+      "Cavo di sicurezza 60 cm",
+      5,
+      "T3"
+     ]
+    ],
+    "avvisi": []
+   },
+   {
+    "nome": "Ala PA sinistra",
+    "nodi": [
+     [
+      50.5,
+      27.5
+     ],
+     [
+      53.79,
+      27.5
+     ]
+    ],
+    "curve": [
+     0
+    ],
+    "misure": [
+     3.289999999999999,
+     0
+    ],
+    "lunghezza": 3.289999999999999,
+    "righe": [
+     [
+      "Cubo/angolo multiplo",
+      2,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 3 m",
+      1,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 3 m",
+      8,
+      "T2"
+     ],
+     [
+      "Base pesante 80x80",
+      2,
+      "T2"
+     ]
+    ],
+    "avvisi": []
+   },
+   {
+    "nome": "Ala PA destra",
+    "nodi": [
+     [
+      86.21,
+      27.5
+     ],
+     [
+      89.5,
+      27.5
+     ]
+    ],
+    "curve": [
+     0
+    ],
+    "misure": [
+     3.2900000000000063,
+     0
+    ],
+    "lunghezza": 3.2900000000000063,
+    "righe": [
+     [
+      "Cubo/angolo multiplo",
+      2,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 3 m",
+      1,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 3 m",
+      8,
+      "T2"
+     ],
+     [
+      "Base pesante 80x80",
+      2,
+      "T2"
+     ]
+    ],
+    "avvisi": []
+   },
+   {
+    "nome": "Tetto regia FOH",
+    "nodi": [
+     [
+      65.855,
+      66.855
+     ],
+     [
+      74.145,
+      66.855
+     ],
+     [
+      74.145,
+      73.145
+     ],
+     [
+      65.855,
+      73.145
+     ]
+    ],
+    "curve": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "misure": [
+     8.289999999999992,
+     6.289999999999992
+    ],
+    "lunghezza": 29.159999999999968,
+    "righe": [
+     [
+      "Cubo/angolo multiplo",
+      4,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 3 m",
+      8,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 2 m",
+      2,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 3 m",
+      4,
+      "T2"
+     ],
+     [
+      "Americana quadra 29 cm – 1 m",
+      4,
+      "T2"
+     ],
+     [
+      "Americana quadra 29 cm – 0,5 m",
+      4,
+      "T2"
+     ],
+     [
+      "Base pesante 80x80",
+      4,
+      "T2"
+     ]
+    ],
+    "avvisi": []
+   },
+   {
+    "nome": "Torre ritardo sinistra",
+    "nodi": [
+     [
+      36.855,
+      58
+     ],
+     [
+      39.145,
+      58
+     ]
+    ],
+    "curve": [
+     0
+    ],
+    "misure": [
+     2.2900000000000063,
+     0
+    ],
+    "lunghezza": 2.2900000000000063,
+    "righe": [
+     [
+      "Cubo/angolo multiplo",
+      2,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 2 m",
+      1,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 3 m",
+      6,
+      "T2"
+     ],
+     [
+      "Base pesante 80x80",
+      2,
+      "T2"
+     ]
+    ],
+    "avvisi": []
+   },
+   {
+    "nome": "Torre ritardo destra",
+    "nodi": [
+     [
+      100.855,
+      58
+     ],
+     [
+      103.145,
+      58
+     ]
+    ],
+    "curve": [
+     0
+    ],
+    "misure": [
+     2.289999999999992,
+     0
+    ],
+    "lunghezza": 2.289999999999992,
+    "righe": [
+     [
+      "Cubo/angolo multiplo",
+      2,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 2 m",
+      1,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 3 m",
+      6,
+      "T2"
+     ],
+     [
+      "Base pesante 80x80",
+      2,
+      "T2"
+     ]
+    ],
+    "avvisi": []
+   },
+   {
+    "nome": "Tetto palco B",
+    "nodi": [
+     [
+      151.71,
+      16.855
+     ],
+     [
+      160,
+      16.855
+     ],
+     [
+      168.29,
+      16.855
+     ],
+     [
+      168.29,
+      27.145
+     ],
+     [
+      160,
+      27.145
+     ],
+     [
+      151.71,
+      27.145
+     ]
+    ],
+    "curve": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "misure": [
+     16.579999999999984,
+     10.29
+    ],
+    "lunghezza": 64.02999999999997,
+    "righe": [
+     [
+      "Cubo/angolo multiplo",
+      6,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 3 m",
+      17,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 2 m",
+      4,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 1 m",
+      3,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 3 m",
+      12,
+      "T2"
+     ],
+     [
+      "Americana quadra 29 cm – 2 m",
+      6,
+      "T2"
+     ],
+     [
+      "Base pesante 80x80",
+      6,
+      "T2"
+     ]
+    ],
+    "avvisi": [
+     "Tratto libero di 10,29 m tra i sostegni: oltre la campata indicativa di 10 m"
+    ]
+   },
+   {
+    "nome": "Fondale curvo palco B",
+    "nodi": [
+     [
+      156,
+      18
+     ],
+     [
+      164,
+      18
+     ]
+    ],
+    "curve": [
+     -1.0718
+    ],
+    "misure": [
+     8,
+     1.058265223611862
+    ],
+    "lunghezza": 8.377582654327492,
+    "righe": [
+     [
+      "Americana quadra 29 cm – curva R 8 m 30°",
+      2,
+      "T1"
+     ],
+     [
+      "Paranco elettrico 500 kg D8+",
+      2,
+      "T3"
+     ],
+     [
+      "Fascia tonda (spanset) 2 m",
+      2,
+      "T3"
+     ],
+     [
+      "Grillo 3,25 t",
+      4,
+      "T3"
+     ],
+     [
+      "Cavo di sicurezza 60 cm",
+      2,
+      "T3"
+     ]
+    ],
+    "avvisi": []
+   },
+   {
+    "nome": "Cerchio tendone R 8",
+    "nodi": [
+     [
+      165,
+      84
+     ],
+     [
+      173,
+      92
+     ],
+     [
+      165,
+      100
+     ],
+     [
+      157,
+      92
+     ]
+    ],
+    "curve": [
+     -2.3431,
+     -2.3431,
+     -2.3431,
+     -2.3431
+    ],
+    "misure": [
+     16,
+     16
+    ],
+    "lunghezza": 50.26529283431606,
+    "righe": [
+     [
+      "Americana quadra 29 cm – curva R 8 m 30°",
+      12,
+      "T1"
+     ],
+     [
+      "Paranco elettrico 500 kg D8+",
+      8,
+      "T3"
+     ],
+     [
+      "Fascia tonda (spanset) 2 m",
+      8,
+      "T3"
+     ],
+     [
+      "Grillo 3,25 t",
+      16,
+      "T3"
+     ],
+     [
+      "Cavo di sicurezza 60 cm",
+      8,
+      "T3"
+     ]
+    ],
+    "avvisi": []
+   },
+   {
+    "nome": "Anello interno R 5",
+    "nodi": [
+     [
+      165,
+      87
+     ],
+     [
+      170,
+      92
+     ],
+     [
+      165,
+      97
+     ],
+     [
+      160,
+      92
+     ]
+    ],
+    "curve": [
+     -1.4645,
+     -1.4645,
+     -1.4645,
+     -1.4645
+    ],
+    "misure": [
+     10,
+     10
+    ],
+    "lunghezza": 31.416067069193502,
+    "righe": [
+     [
+      "Americana quadra 29 cm – curva R 5 m 45°",
+      4,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – curva R 5 m 22,5°",
+      8,
+      "T1"
+     ],
+     [
+      "Paranco elettrico 500 kg D8+",
+      4,
+      "T3"
+     ],
+     [
+      "Fascia tonda (spanset) 2 m",
+      4,
+      "T3"
+     ],
+     [
+      "Grillo 3,25 t",
+      8,
+      "T3"
+     ],
+     [
+      "Cavo di sicurezza 60 cm",
+      4,
+      "T3"
+     ]
+    ],
+    "avvisi": []
+   },
+   {
+    "nome": "Semicerchio DJ R 5",
+    "nodi": [
+     [
+      160,
+      82
+     ],
+     [
+      165,
+      77
+     ],
+     [
+      170,
+      82
+     ]
+    ],
+    "curve": [
+     -1.4645,
+     -1.4645
+    ],
+    "misure": [
+     10,
+     5
+    ],
+    "lunghezza": 15.708033534596751,
+    "righe": [
+     [
+      "Americana quadra 29 cm – curva R 5 m 45°",
+      2,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – curva R 5 m 22,5°",
+      4,
+      "T1"
+     ],
+     [
+      "Paranco elettrico 500 kg D8+",
+      3,
+      "T3"
+     ],
+     [
+      "Fascia tonda (spanset) 2 m",
+      3,
+      "T3"
+     ],
+     [
+      "Grillo 3,25 t",
+      6,
+      "T3"
+     ],
+     [
+      "Cavo di sicurezza 60 cm",
+      3,
+      "T3"
+     ]
+    ],
+    "avvisi": []
+   },
+   {
+    "nome": "Serpentone d’ingresso",
+    "nodi": [
+     [
+      62,
+      119
+     ],
+     [
+      70,
+      119
+     ],
+     [
+      78,
+      119
+     ]
+    ],
+    "curve": [
+     1.0718,
+     -1.0718
+    ],
+    "misure": [
+     16,
+     2.1165304472237096
+    ],
+    "lunghezza": 16.755165308654984,
+    "righe": [
+     [
+      "Americana quadra 29 cm – curva R 8 m 30°",
+      4,
+      "T1"
+     ]
+    ],
+    "avvisi": []
+   },
+   {
+    "nome": "Ovale food court",
+    "nodi": [
+     [
+      22,
+      104
+     ],
+     [
+      28,
+      104
+     ],
+     [
+      28,
+      114
+     ],
+     [
+      22,
+      114
+     ]
+    ],
+    "curve": [
+     0,
+     -5,
+     0,
+     -5
+    ],
+    "misure": [
+     16,
+     10
+    ],
+    "lunghezza": 43.41592653589793,
+    "righe": [
+     [
+      "Americana quadra 29 cm – 3 m",
+      4,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – curva R 5 m 45°",
+      4,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – curva R 5 m 22,5°",
+      8,
+      "T1"
+     ]
+    ],
+    "avvisi": []
+   },
+   {
+    "nome": "Esagono bar",
+    "nodi": [
+     [
+      108.29,
+      110
+     ],
+     [
+      106.645,
+      112.849
+     ],
+     [
+      103.355,
+      112.849
+     ],
+     [
+      101.71,
+      110
+     ],
+     [
+      103.355,
+      107.151
+     ],
+     [
+      106.645,
+      107.151
+     ]
+    ],
+    "curve": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "misure": [
+     6.5800000000000125,
+     5.6980000000000075
+    ],
+    "lunghezza": 19.739225509124786,
+    "righe": [
+     [
+      "Cubo/angolo multiplo",
+      6,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 3 m",
+      6,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 3 m",
+      6,
+      "T2"
+     ],
+     [
+      "Americana quadra 29 cm – 1 m",
+      6,
+      "T2"
+     ],
+     [
+      "Base pesante 80x80",
+      6,
+      "T2"
+     ]
+    ],
+    "avvisi": []
+   },
+   {
+    "nome": "Ponte luci pubblico",
+    "nodi": [
+     [
+      29.855,
+      75
+     ],
+     [
+      50,
+      75
+     ],
+     [
+      50,
+      88.145
+     ]
+    ],
+    "curve": [
+     0,
+     0
+    ],
+    "misure": [
+     20.145,
+     13.144999999999996
+    ],
+    "lunghezza": 33.28999999999999,
+    "righe": [
+     [
+      "Cubo/angolo multiplo",
+      1,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 3 m",
+      10,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 2 m",
+      1,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 1 m",
+      1,
+      "T1"
+     ]
+    ],
+    "avvisi": [
+     "Tratto libero di 10,07 m tra i sostegni: oltre la campata indicativa di 10 m"
+    ]
+   }
+  ]
+ },
+ {
+  "nome": "Navata con passerella",
+  "strutture": [
+   {
+    "nome": "Ring sopra la passerella",
+    "nodi": [
+     [
+      11.71,
+      4.855
+     ],
+     [
+      18,
+      4.855
+     ],
+     [
+      24.29,
+      4.855
+     ],
+     [
+      11.71,
+      11.145
+     ],
+     [
+      18,
+      11.145
+     ],
+     [
+      24.29,
+      11.145
+     ]
+    ],
+    "curve": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "misure": [
+     12.579999999999998,
+     6.289999999999999
+    ],
+    "lunghezza": 44.029999999999994,
+    "righe": [
+     [
+      "Cubo/angolo multiplo",
+      6,
+      "T2"
+     ],
+     [
+      "Americana quadra 29 cm – 3 m",
+      14,
+      "T2"
+     ],
+     [
+      "Americana quadra 29 cm – 3 m",
+      6,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 2 m",
+      6,
+      "T1"
+     ],
+     [
+      "Base pesante 80x80",
+      6,
+      "T1"
+     ]
+    ],
+    "avvisi": []
+   }
+  ]
+ },
+ {
+  "nome": "Palcoscenico e platea",
+  "strutture": [
+   {
+    "nome": "Controluce",
+    "nodi": [
+     [
+      5.5,
+      3
+     ],
+     [
+      14.5,
+      3
+     ]
+    ],
+    "curve": [
+     0
+    ],
+    "misure": [
+     9,
+     0
+    ],
+    "lunghezza": 9,
+    "righe": [],
+    "avvisi": [
+     "Scegli i pezzi del magazzino nel tipo T1 per contarli"
+    ]
+   },
+   {
+    "nome": "Americana di sala",
+    "nodi": [
+     [
+      5.5,
+      13.2
+     ],
+     [
+      14.5,
+      13.2
+     ]
+    ],
+    "curve": [
+     0
+    ],
+    "misure": [
+     9,
+     0
+    ],
+    "lunghezza": 9,
+    "righe": [],
+    "avvisi": [
+     "Scegli i pezzi del magazzino nel tipo T1 per contarli"
+    ]
+   }
+  ]
+ },
+ {
+  "nome": "Piazza e palco",
+  "strutture": [
+   {
+    "nome": "Portale davanti",
+    "nodi": [
+     [
+      18.855,
+      9.4
+     ],
+     [
+      25.145,
+      9.4
+     ]
+    ],
+    "curve": [
+     0
+    ],
+    "misure": [
+     6.289999999999999,
+     0
+    ],
+    "lunghezza": 6.289999999999999,
+    "righe": [
+     [
+      "Cubo/angolo multiplo",
+      2,
+      "T2"
+     ],
+     [
+      "Americana quadra 29 cm – 3 m",
+      2,
+      "T2"
+     ],
+     [
+      "Americana quadra 29 cm – 3 m",
+      4,
+      "T1"
+     ],
+     [
+      "Base pesante 80x80",
+      2,
+      "T1"
+     ],
+     [
+      "Paranco elettrico 500 kg D8+",
+      2,
+      "T3"
+     ]
+    ],
+    "avvisi": []
+   },
+   {
+    "nome": "Portale dietro",
+    "nodi": [
+     [
+      18.855,
+      2.6
+     ],
+     [
+      25.145,
+      2.6
+     ]
+    ],
+    "curve": [
+     0
+    ],
+    "misure": [
+     6.289999999999999,
+     0
+    ],
+    "lunghezza": 6.289999999999999,
+    "righe": [
+     [
+      "Cubo/angolo multiplo",
+      2,
+      "T2"
+     ],
+     [
+      "Americana quadra 29 cm – 3 m",
+      2,
+      "T2"
+     ],
+     [
+      "Americana quadra 29 cm – 3 m",
+      4,
+      "T1"
+     ],
+     [
+      "Base pesante 80x80",
+      2,
+      "T1"
+     ],
+     [
+      "Paranco elettrico 500 kg D8+",
+      2,
+      "T3"
+     ]
+    ],
+    "avvisi": []
+   }
+  ]
+ },
+ {
+  "nome": "Sala principale e pista",
+  "strutture": [
+   {
+    "nome": "Americana DJ",
+    "nodi": [
+     [
+      6,
+      4.7
+     ],
+     [
+      18,
+      4.7
+     ]
+    ],
+    "curve": [
+     0
+    ],
+    "misure": [
+     12,
+     0
+    ],
+    "lunghezza": 12,
+    "righe": [
+     [
+      "Americana quadra 29 cm – 3 m",
+      4,
+      "T2"
+     ],
+     [
+      "Paranco elettrico 500 kg D8+",
+      2,
+      "T1"
+     ]
+    ],
+    "avvisi": []
+   },
+   {
+    "nome": "Americana pista",
+    "nodi": [
+     [
+      6,
+      10.5
+     ],
+     [
+      18,
+      10.5
+     ]
+    ],
+    "curve": [
+     0
+    ],
+    "misure": [
+     12,
+     0
+    ],
+    "lunghezza": 12,
+    "righe": [
+     [
+      "Americana quadra 29 cm – 3 m",
+      4,
+      "T2"
+     ],
+     [
+      "Paranco elettrico 500 kg D8+",
+      2,
+      "T1"
+     ]
+    ],
+    "avvisi": []
+   }
+  ]
+ },
+ {
+  "nome": "Sala ricevimento (prova)",
+  "strutture": [
+   {
+    "nome": "Ring palco",
+    "nodi": [
+     [
+      7.355,
+      0.455
+     ],
+     [
+      16.645,
+      0.455
+     ],
+     [
+      16.645,
+      4.745
+     ],
+     [
+      7.355,
+      4.745
+     ]
+    ],
+    "curve": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "misure": [
+     9.29,
+     4.29
+    ],
+    "lunghezza": 27.159999999999997,
+    "righe": [
+     [
+      "Cubo/angolo multiplo",
+      4,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 3 m",
+      8,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 1 m",
+      2,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 3 m",
+      4,
+      "T2"
+     ],
+     [
+      "Americana quadra 29 cm – 2 m",
+      4,
+      "T2"
+     ],
+     [
+      "Base pesante 80x80",
+      4,
+      "T2"
+     ]
+    ],
+    "avvisi": []
+   },
+   {
+    "nome": "Americana pista",
+    "nodi": [
+     [
+      8,
+      8.5
+     ],
+     [
+      16,
+      8.5
+     ]
+    ],
+    "curve": [
+     0
+    ],
+    "misure": [
+     8,
+     0
+    ],
+    "lunghezza": 8,
+    "righe": [
+     [
+      "Americana quadra 29 cm – 3 m",
+      2,
+      "T1"
+     ],
+     [
+      "Americana quadra 29 cm – 2 m",
+      1,
+      "T1"
+     ],
+     [
+      "Paranco elettrico 500 kg D8+",
+      2,
+      "T3"
+     ],
+     [
+      "Fascia tonda (spanset) 2 m",
+      2,
+      "T3"
+     ],
+     [
+      "Grillo 3,25 t",
+      4,
+      "T3"
+     ],
+     [
+      "Cavo di sicurezza 60 cm",
+      2,
+      "T3"
+     ]
+    ],
+    "avvisi": []
+   }
+  ]
+ }
+]

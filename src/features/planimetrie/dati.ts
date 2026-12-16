@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase, tabellaDbMancante } from '../../lib/supabase'
-import { leggiDocumento, versioneSalvata, type Documento, type Origine } from './modello'
+import { apriDocumento } from './americane/converti'
+import { versioneSalvata, type Documento, type Origine } from './modello'
 
 /**
  * Planimetrie dei lavori (0012_planimetrie.sql).
@@ -36,7 +37,7 @@ export const chiaviPlanimetrie = {
 }
 
 function normalizza(r: Record<string, unknown>): Planimetria {
-  return { ...(r as unknown as Planimetria), documento: leggiDocumento(r.documento), versioneDocumento: versioneSalvata(r.documento) }
+  return { ...(r as unknown as Planimetria), documento: apriDocumento(r.documento), versioneDocumento: versioneSalvata(r.documento) }
 }
 
 /** Errore del salvataggio: nel database c'è una revisione più nuova (o la planimetria è stata eliminata) */

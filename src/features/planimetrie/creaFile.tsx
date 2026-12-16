@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { formatData } from '../../lib/format'
 import { pulitore } from '../preventivi/pdf'
-import { contaVoci, materiale, quantitaVoce, vociOrdinate, type ContoVoce } from './allestimento'
+import { contaVoci, materiale, problemiGiunti, quantitaVoce, vociOrdinate, type ContoVoce } from './allestimento'
 import { Disegno } from './Disegno'
 import { puntiElemento, riquadro, riquadroDocumento, type Documento, type Riquadro, type Voce } from './modello'
 import { SimboloNormale } from './Simboli'
@@ -565,6 +565,17 @@ async function disegnaLegenda(
   }
 }
 
+/** Testo su più righe, ognuna che ci sta */
+function aCapo(testo: string, ciSta: (s: string) => boolean): string[] {
+  const righe: string[] = []
+  for (const parola of testo.split(' ')) {
+    const u = righe[righe.length - 1]
+    if (u !== undefined && ciSta(`${u} ${parola}`)) righe[righe.length - 1] = `${u} ${parola}`
+    else righe.push(parola)
+  }
+  return righe
+}
+
 /** Pagine con il materiale dell'allestimento, per articolo del magazzino */
 async function pagineMateriale(pdf: PDFDocument, d: DatiStampa, formato: Formato, c: Caratteri) {
   const [lp, hp] = [PAGINE[formato][1], PAGINE[formato][0]]
@@ -614,6 +625,25 @@ async function pagineMateriale(pdf: PDFDocument, d: DatiStampa, formato: Formato
   if (!righe.length) {
     pagina.drawText(c.t('Nessun tipo è collegato a un articolo del magazzino.'), { x: M, y, size: 9.5, font: c.normale, color: GRIGIO })
     y -= 19
+  }
+  // quello che manca si scrive anche qui: chi carica guarda questo foglio
+  const giunti = problemiGiunti(d.doc).flatMap((x) => aCapo(`${x.nome}: ${x.testi.join('. ')}`, (s) => c.normale.widthOfTextAtSize(c.t(s), 9.5) <= lp - 2 * M))
+  if (giunti.length) {
+    y -= 10
+    if (y < M + 40) {
+      pagina = pdf.addPage([lp, hp])
+      y = hp - M
+    }
+    pagina.drawText(c.t('Giunti da sistemare: finché restano, la lista qui sopra non è giusta'), { x: M, y, size: 10, font: c.grassetto, color: rgb(0.8, 0.1, 0.1) })
+    y -= 16
+    for (const riga of giunti) {
+      if (y < M) {
+        pagina = pdf.addPage([lp, hp])
+        y = hp - M
+      }
+      pagina.drawText(c.t(riga), { x: M, y, size: 9.5, font: c.normale, color: NERO })
+      y -= 14
+    }
   }
   if (mancanti.length) {
     y -= 10

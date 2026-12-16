@@ -1,0 +1,36 @@
+{
+ "id": "prolyte-s36r",
+ "produttore": "Prolyte",
+ "serie": "S36R",
+ "sezione": {
+  "forma": "rettangolare",
+  "larghezza": 0.267,
+  "altezza": 0.359,
+  "correnti": [
+   { "x": 0.1035, "y": 0.1495, "diametro": 0.05, "spessore": 0.004 },
+   { "x": -0.1035, "y": 0.1495, "diametro": 0.05, "spessore": 0.004 },
+   { "x": -0.1035, "y": -0.1495, "diametro": 0.05, "spessore": 0.004 },
+   { "x": 0.1035, "y": -0.1495, "diametro": 0.05, "spessore": 0.004 }
+  ],
+  "diagonali": { "schema": "zigzag", "diametro": 0.025, "spessore": 0.003 },
+  "connessione": "CCS7"
+ },
+ "fonte": "Product Data Sheet S36R (prolyte.com): 267 × 359 mm fuori, 207 × 299 mm tra gli assi",
+ "stato": "da completare",
+ "manca": "Pesi e misure degli angoli: la scheda pubblica non li riporta",
+ "pezzi": [
+  { "id": "prolyte-s36r-050", "tipo": "dritto", "codice": "S36R-L050", "nome": "Dritto 0,5 m", "lunghezza": 0.5, "peso": null },
+  { "id": "prolyte-s36r-060", "tipo": "dritto", "codice": "S36R-L060", "nome": "Dritto 0,6 m", "lunghezza": 0.6, "peso": null },
+  { "id": "prolyte-s36r-080", "tipo": "dritto", "codice": "S36R-L080", "nome": "Dritto 0,8 m", "lunghezza": 0.8, "peso": null },
+  { "id": "prolyte-s36r-100", "tipo": "dritto", "codice": "S36R-L100", "nome": "Dritto 1 m", "lunghezza": 1, "peso": null },
+  { "id": "prolyte-s36r-120", "tipo": "dritto", "codice": "S36R-L120", "nome": "Dritto 1,2 m", "lunghezza": 1.2, "peso": null },
+  { "id": "prolyte-s36r-150", "tipo": "dritto", "codice": "S36R-L150", "nome": "Dritto 1,5 m", "lunghezza": 1.5, "peso": null },
+  { "id": "prolyte-s36r-160", "tipo": "dritto", "codice": "S36R-L160", "nome": "Dritto 1,6 m", "lunghezza": 1.6, "peso": null },
+  { "id": "prolyte-s36r-200", "tipo": "dritto", "codice": "S36R-L200", "nome": "Dritto 2 m", "lunghezza": 2, "peso": null },
+  { "id": "prolyte-s36r-240", "tipo": "dritto", "codice": "S36R-L240", "nome": "Dritto 2,4 m", "lunghezza": 2.4, "peso": null },
+  { "id": "prolyte-s36r-250", "tipo": "dritto", "codice": "S36R-L250", "nome": "Dritto 2,5 m", "lunghezza": 2.5, "peso": null },
+  { "id": "prolyte-s36r-300", "tipo": "dritto", "codice": "S36R-L300", "nome": "Dritto 3 m", "lunghezza": 3, "peso": null },
+  { "id": "prolyte-s36r-320", "tipo": "dritto", "codice": "S36R-L320", "nome": "Dritto 3,2 m", "lunghezza": 3.2, "peso": null },
+  { "id": "prolyte-s36r-400", "tipo": "dritto", "codice": "S36R-L400", "nome": "Dritto 4 m", "lunghezza": 4, "peso": null }
+ ]
+}

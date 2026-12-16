@@ -27,6 +27,7 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
 | Torri a pezzi | Torri in americana montate come le americane (3 m + 3 m + base), anche in piedi da sole sulla pianta; 3D pezzo per pezzo con i giunti, disegno in versione 5 (`0014`) | ✅ (da provare in Chrome) |
 | Montaggio a pezzi veri | I pezzi sono rigidi e le misure vengono da pezzi e cubi: una torre va solo sulle giunzioni, il suo cubo si mette da solo e la struttura si allunga; «Pezzi, lato per lato» nella scheda (`montaggio.ts`) | ✅ |
 | Stanze e oggetti | Stanze disegnate trascinando, muri che si spingono, misure che si scrivono sul disegno, rientranze e sporgenze; ostacoli che si allargano dai bordi; 71 oggetti da evento (mezzi, transenne, pubblico, servizi, persone e musicisti, strumenti) in pianta e in 3D, disegno in versione 6 (`0015`) | ✅ |
+| Americane dal catalogo | Motore nuovo in 4 tappe. **1** prove, catalogo, scelta degli angoli in piano, lista corretta (`0016`, versione 7): fatta, in attesa di ok. **2** 3D nuovo. **3** altezze, pendenze, archi, vista di lato. **4** forme pronte, altre marche, pezzi a mano | 🔶 tappa 1 |
 | Strutture 2c | «Salva come modello» (tabella nuova), connettori per giunto, catena dei motori e punti d'appendimento | da fare |
 | Strutture 3 | Torri elevatrici e motori: controlli di carico dal peso degli apparecchi appesi (`peso_kg`) | da fare |
 | Strutture 4 | Vista 3D: scelta col tocco, scheda e quota, spostamento col dito, traverso e sostegni ✅ (da provare in Chrome); resta lo spostamento in altezza col dito | in parte |
@@ -1001,6 +1002,41 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
     sub-noleggi riconsegnati; gli errori di Supabase si leggevano «[object
     Object]»; in fondo alle pagine la barra in alto diventava trasparente;
     «liberi −1» nelle proposte di struttura.
+- **Americane dal catalogo, tappa 1** (`americane/`, documento versione 7):
+  - **solo dati**: `americane/serie/*.json`. Una serie ha la sezione (la
+    posizione dei correnti) e i pezzi; angoli e cubi dichiarano gli
+    **attacchi** `{p, d, su}` (punto, direzione, dove guarda il «su» della
+    sezione), simili ai «Magnet» di GDTF: metri, x a destra, y verso l'alto
+    del foglio, z in su. Un tipo nuovo si aggiunge con un file (e una riga in
+    `SERIE`), senza altro codice: lo prova una serie inventata;
+  - **fonti**: Global Truss F34 e F33 misurate sui disegni ufficiali (solo
+    misure, nessun modello 3D copiato). I «Ø» dei curvi sono il diametro
+    esterno: il raggio sull'asse è mezzo diametro meno mezza sezione. Quello
+    che non si sa è `da completare` e non si usa (F34 C30-85/95, angoli e pesi
+    della S36R);
+  - **scelta** (`giunti.ts`): si calcolano le direzioni vere dei lati, si
+    prova ogni pezzo girato in tutti i modi (mai a specchio) e si confrontano
+    i correnti, entro 1°. In ordine: scelto a mano (`nodo.giunto.pezzo`),
+    libero in magazzino, in magazzino, cubo o angolo secondo il tipo. Nelle
+    strutture nuove la scelta fatta con le scorte si scrive sul nodo, così non
+    cambia da sola quando cambiano i pezzi liberi. Niente che va bene = tipo
+    `manca`, mai un articolo sbagliato;
+  - **ingombro per lato e per capo** (`ingombri`): viene dal pezzo. Lo leggono
+    pianta, PDF, 3D, materiale e montaggio;
+  - **serie copiata nel tipo** (`voce.serie`): il disegno non cambia se cambia
+    il catalogo. I tipi fatti con le misure a mano ne hanno una ricavata
+    (`serieDi`: sezione quadrata, cubo, angolo a 90°) e restano identici;
+  - **torre a metà lato nelle serie senza cubo** (F33): lì va un pezzo a T e,
+    di fronte, un dritto lungo uguale; togliendo la torre, il dritto prende il
+    posto del pezzo a T;
+  - **disegni di prima** (`converti.ts`): i nodi contati male si segnano
+    `{vecchio, gradi}`; il pezzo resta nella lista con l'avviso finché non si
+    preme «Correggi» o non si cambiano gli angoli. `apriDocumento` al posto di
+    `leggiDocumento` per tutto quello che viene dal database o dal telefono;
+  - **non ancora**: 3D con le sezioni vere, salite, archi. Sopra una torre un
+    angolo con la gamba in giù alza l'americana: per ora è un avviso;
+  - **pubblicarla solo con la tappa 3**: il documento cambia forma anche lì e
+    un'app ferma a metà cancellerebbe le altezze.
 
 ## Risposte già date (da applicare negli step successivi)
 
@@ -1141,6 +1177,12 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
   (disegno vecchio già presente, forme sbagliate respinte, MS003). Vista 3D
   e `PezziTorre` guardati con Edge senza finestra su pagine temporanee. Non
   provati: l'editor intero nel browser, Supabase vero.
+- Americane dal catalogo, tappa 1: `npm run prova:americane` (oltre 180
+  controlli: pezzi scelti, attacchi entro 1 mm, sovrapposizioni, struttura
+  girata di 30 e 90°, circa 750 strutture con modifiche a caso, i 7 disegni
+  di prova prima e dopo). L'editor guardato con Chrome senza finestra e un
+  database finto, 1366 e 390 px; `0016` su PGlite, con un dipendente respinto.
+  Non provati: Supabase vero, un telefono vero, pezzi veri col metro.
 - Stanze e oggetti: 50 controlli in Node sulla geometria delle stanze,
   `0015` e `planimetrie_prova.sql` su PGlite (forme sbagliate respinte, app
   vecchia fermata con MS003). L'editor intero guardato con Edge senza

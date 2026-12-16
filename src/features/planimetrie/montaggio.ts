@@ -7,7 +7,7 @@ import {
   eRing,
   eliminaVoce,
   giunti,
-  ingombroGiunto,
+  ingombri,
   latiStruttura,
   nodoSostegno,
   pezziPer,
@@ -16,10 +16,11 @@ import {
   spostaNodo,
   spostaStruttura,
   trasforma,
+  type GiuntoNodo,
   type MappaLati,
-  type TipoGiunto,
 } from './allestimento'
-import { applicaScala, distanza, proiezioneLato, type Documento, type Elemento, type Lato, type Punto, type Sostegno, type Struttura, type Voce } from './modello'
+import { cuboDi, largoCubo, serieDi } from './americane/catalogo'
+import { applicaScala, distanza, proiezioneLato, type Documento, type Elemento, type Lato, type Nodo, type Punto, type Sostegno, type Struttura, type Voce } from './modello'
 
 /**
  * Come si monta davvero una struttura. Le regole sono quelle del magazzino:
@@ -79,11 +80,6 @@ export const montabile = (s: Pick<Struttura, 'voce'>, voci: Voce[]) => lunghezze
 const giunzioniDi = (pezzi: number[]) => pezzi.slice(0, -1).map((_, k) => somma(pezzi.slice(0, k + 1)))
 const piuVicina = (valori: number[], x: number) => valori.reduce((best, y, j) => (Math.abs(y - x) < Math.abs(valori[best] - x) ? j : best), 0)
 
-function ingombri(s: Struttura, voci: Voce[]): number[] {
-  const voce = trova(voci, s.voce)
-  return giunti(s, voce, voci).map((g) => ingombroGiunto(g, voce))
-}
-
 /** Pezzi per fare proprio quella misura, i più lunghi prima (null = non si può) */
 function pezziEsatti(L: number, len: number[]): number[] | null {
   if (L < 0.049) return null
@@ -113,8 +109,8 @@ function mappaDa(prima: Struttura, vociPrima: Voce[], dopo: Struttura, voci: Voc
   return (lato, t) => {
     if (!l0[lato]) return null
     const L = l0[lato].lunghezza
-    const a0 = i0[prima.lati[lato].a]
-    const b0 = i0[prima.lati[lato].b]
+    const a0 = i0.a[lato]
+    const b0 = i0.b[lato]
     const s0 = Math.max(0, L - a0 - b0)
     const x = t * L - a0
     const capo: Capo = t < 1e-3 || x < -1e-6 ? 'a' : t > 1 - 1e-3 || x > s0 + 1e-6 ? 'b' : undefined
@@ -123,8 +119,8 @@ function mappaDa(prima: Struttura, vociPrima: Voce[], dopo: Struttura, voci: Voc
     const r = passo(lato, Math.min(Math.max(x, 0), s0), capo)
     if (!r || !l1[r.lato]) return null
     const L1 = l1[r.lato].lunghezza || 1
-    const a1 = i1[dopo.lati[r.lato].a]
-    const b1 = i1[dopo.lati[r.lato].b]
+    const a1 = i1.a[r.lato]
+    const b1 = i1.b[r.lato]
     if (r.capo === 'a') return { lato: r.lato, t: (a1 * (1 - dentro)) / L1 }
     if (r.capo === 'b') return { lato: r.lato, t: 1 - (b1 * (1 - dentro)) / L1 }
     return { lato: r.lato, t: Math.min(1, Math.max(0, (Math.min(r.x, Math.max(0, L1 - a1 - b1)) + a1) / L1)) }
@@ -159,24 +155,29 @@ function assePrincipale(s: Grafo): Punto {
  * dov'era e lo dice. «squadra»: disegnata a mano, i lati quasi dritti si raddrizzano.
  */
 function posiziona(s: Struttura, voci: Voce[], ancora: number, squadra = false): { struttura: Struttura; chiude: boolean } {
-  const ing = ingombri(s, voci)
   const asse = assePrincipale(s)
+  const verso = s.lati.map((l, i) => {
+    let u = direzione(s, i)
+    if (squadra && l.curva === 0) for (const d of [asse, { x: -asse.y, y: asse.x }]) if (Math.abs(croce(u, d)) < 0.052) u = scalare(u, d) > 0 ? d : opposto(d)
+    return u
+  })
+  // il giunto si sceglie con i lati già raddrizzati
+  const ing = ingombri(s, voci, squadra ? { direzioni: (i) => verso[i] } : undefined)
   const vett = s.lati.map((l, i) => {
     if (l.curva !== 0 || !l.pezzi) return meno(s.nodi[l.b], s.nodi[l.a])
-    let u = direzione(s, i)
-    if (squadra) for (const d of [asse, { x: -asse.y, y: asse.x }]) if (Math.abs(croce(u, d)) < 0.052) u = scalare(u, d) > 0 ? d : opposto(d)
-    const L = ing[l.a] + somma(l.pezzi) + ing[l.b]
+    const u = verso[i]
+    const L = ing.a[i] + somma(l.pezzi) + ing.b[i]
     return { x: u.x * L, y: u.y * L }
   })
-  const nodi: (Punto | null)[] = s.nodi.map(() => null)
+  const nodi: (Nodo | null)[] = s.nodi.map(() => null)
   nodi[ancora] = s.nodi[ancora]
   for (let cambiato = true; cambiato; ) {
     cambiato = false
     s.lati.forEach((l, i) => {
       const a = nodi[l.a]
       const b = nodi[l.b]
-      if (a && !b) nodi[l.b] = { x: a.x + vett[i].x, y: a.y + vett[i].y }
-      else if (b && !a) nodi[l.a] = { x: b.x - vett[i].x, y: b.y - vett[i].y }
+      if (a && !b) nodi[l.b] = { ...s.nodi[l.b], x: a.x + vett[i].x, y: a.y + vett[i].y }
+      else if (b && !a) nodi[l.a] = { ...s.nodi[l.a], x: b.x - vett[i].x, y: b.y - vett[i].y }
       else return
       cambiato = true
     })
@@ -187,13 +188,17 @@ function posiziona(s: Struttura, voci: Voce[], ancora: number, squadra = false):
 }
 
 /** Nodi alla distanza giusta, sostegni e appesi sul loro pezzo. «sostegni» = quelli da portare (se diversi da prima) */
-function finisci(prima: Struttura, vociPrima: Voce[], grezza: Struttura, voci: Voce[], passo: Passo, ancora: number, opz: { squadra?: boolean; sostegni?: Sostegno[] } = {}): Montata {
+function finisci(prima: Struttura, vociPrima: Voce[], grezza: Struttura, voci: Voce[], passo: Passo, ancora: number, opz: { squadra?: boolean; sostegni?: Sostegno[]; /** sostegni già sui lati nuovi (una torre che nasce con il suo giunto) */ nuovi?: Sostegno[] } = {}): Montata {
   const sostegni = opz.sostegni ?? prima.sostegni
   // le torri sui nodi decidono i giunti: prima si portano sui lati nuovi, poi si misura
   const nuda = { ...grezza, sostegni: [] }
-  const r = posiziona(conMappa(nuda, sostegni, mappaDa(prima, vociPrima, nuda, voci, passo)), voci, ancora, opz.squadra)
+  const con = (s: Struttura, m: MappaLati) => {
+    const q = conMappa(s, sostegni, m)
+    return opz.nuovi ? { ...q, sostegni: [...q.sostegni, ...opz.nuovi] } : q
+  }
+  const r = posiziona(con(nuda, mappaDa(prima, vociPrima, nuda, voci, passo)), voci, ancora, opz.squadra)
   const mappa = mappaDa(prima, vociPrima, r.struttura, voci, passo)
-  return { struttura: conMappa(r.struttura, sostegni, mappa), mappa, chiude: r.chiude }
+  return { struttura: con(r.struttura, mappa), mappa, chiude: r.chiude }
 }
 
 /** I due lati dritti che passano in linea sul nodo n (null se lì si gira, si incrocia o finisce) */
@@ -220,11 +225,12 @@ function unisci(s: Struttura, voci: Voce[], via: number[]): { struttura: Struttu
     const pq = lq.pezzi && (lq.b === v ? lq.pezzi : [...lq.pezzi].reverse())
     const ing = ingombri(st, voci)
     const L = latiStruttura(st)
-    const sp = L[p].lunghezza - ing[lp.a] - ing[lp.b]
-    const sq = L[q].lunghezza - ing[lq.a] - ing[lq.b]
+    const sp = L[p].lunghezza - ing.a[p] - ing.b[p]
+    const sq = L[q].lunghezza - ing.a[q] - ing.b[q]
     const nodo = (j: number) => (j > n ? j - 1 : j)
     const indice = (j: number) => (j > q ? j - 1 : j)
-    const unito: Lato = { a: nodo(u), b: nodo(v), curva: 0, ...(pp && pq ? { pezzi: [...pp, ...pq] } : {}) }
+    const giro = lp.giro ? (lp.a === u ? lp.giro : 360 - lp.giro) : 0
+    const unito: Lato = { a: nodo(u), b: nodo(v), curva: 0, ...(pp && pq ? { pezzi: [...pp, ...pq] } : {}), ...(giro ? { giro } : {}) }
     const lati = st.lati.flatMap((l, i) => (i === q ? [] : [i === p ? unito : { ...l, a: nodo(l.a), b: nodo(l.b) }]))
     const passo: Passo = (lato, x, capo) => {
       if (lato === p) return { lato: indice(p), x: lp.a === u ? x : sp - x, capo: capo && (capo === 'a') === (lp.a === u) ? 'a' : undefined }
@@ -241,10 +247,10 @@ function unisci(s: Struttura, voci: Voce[], via: number[]): { struttura: Struttu
 }
 
 /** Punto della pianta a x metri d'americana sul lato i */
-function puntoA(s: Struttura, ing: number[], i: number, x: number): Punto {
+function puntoA(s: Struttura, ing: { a: number[] }, i: number, x: number): Punto {
   const a = s.nodi[s.lati[i].a]
   const d = direzione(s, i)
-  const k = ing[s.lati[i].a] + x
+  const k = ing.a[i] + x
   return { x: a.x + d.x * k, y: a.y + d.y * k }
 }
 
@@ -279,11 +285,21 @@ function taglio(s: Struttura, i: number, punto: Punto): { legati: number[]; ok: 
   return A === B ? { legati: [], ok: false } : { legati: candidati.filter((j) => lega(s.lati[j])), ok: true }
 }
 
+/** Serie senza cubo: pezzo dritto lungo quanto il giunto del nodo n, se c'è (0 = non serve o non c'è) */
+function drittoPerGiunto(s: Struttura, voci: Voce[], n: number): number {
+  const voce = trova(voci, s.voce)
+  if (!voce || cuboDi(serieDi(voce))) return 0
+  const L = somma(giunti(s, voce, voci)[n]?.lati.map((l) => l.ingombro) ?? [])
+  return lunghezzeDritte(voce).find((x) => Math.abs(x - L) < 0.005) ?? 0
+}
+
 /**
  * Mette un cubo sul lato i dopo «k» pezzi (e, se serve a chiudere l'anello,
  * anche sui lati di fronte): la struttura si allunga di quanto è largo il cubo.
+ * Con «torre» il punto nasce già con la sua torre. Le serie senza cubo hanno lì
+ * un pezzo a T: di fronte, al posto del cubo, va un dritto lungo uguale.
  */
-function inserisciCubo(s: Struttura, voci: Voce[], i: number, k: number): Montata & { nodo: number; cubi: number } {
+function inserisciCubo(s: Struttura, voci: Voce[], i: number, k: number, torre?: Sostegno): Montata & { nodo: number; cubi: number } {
   const ing = ingombri(s, voci)
   const pezzi = s.lati[i].pezzi!
   const dir = direzione(s, i)
@@ -291,8 +307,10 @@ function inserisciCubo(s: Struttura, voci: Voce[], i: number, k: number): Montat
   const { legati } = taglio(s, i, p)
   const nodi = [...s.nodi]
   const lati = [...s.lati]
-  const tagli = new Map<number, { x: number; nuovo: number }>()
+  const tagli = new Map<number, { x: number; nuovo: number; piu?: number }>()
   const nodo = nodi.length
+  const nuovi = torre && [{ ...torre, lato: i, t: 1 }]
+  let dritto = 0
   for (const j of [i, ...legati]) {
     const l = s.lati[j]
     let pz = l.pezzi!
@@ -311,18 +329,25 @@ function inserisciCubo(s: Struttura, voci: Voce[], i: number, k: number): Montat
     }
     const n = nodi.length
     const x = somma(pz.slice(0, dove))
+    if (j !== i && dritto) {
+      tagli.set(j, { x, nuovo: j, piu: dritto })
+      lati[j] = { ...l, pezzi: [...pz.slice(0, dove), dritto, ...pz.slice(dove)] }
+      continue
+    }
     nodi.push(puntoA(s, ing, j, x))
     tagli.set(j, { x, nuovo: lati.length })
     lati[j] = { ...l, b: n, pezzi: pz.slice(0, dove) }
-    lati.push({ a: n, b: l.b, curva: 0, pezzi: pz.slice(dove) })
+    lati.push({ ...l, a: n, pezzi: pz.slice(dove) })
+    if (j === i && nuovi) dritto = drittoPerGiunto({ ...s, nodi, lati, sostegni: nuovi }, voci, n)
   }
   const passo: Passo = (lato, x, capo) => {
     const c = tagli.get(lato)
     if (!c || capo === 'a' || (capo !== 'b' && x <= c.x + 1e-6)) return { lato, x, capo }
+    if (c.piu) return { lato, x: x + c.piu, capo }
     return { lato: c.nuovo, x: x - c.x, capo }
   }
-  const r = finisci(s, voci, { ...s, nodi, lati, modello: null }, voci, passo, s.lati[i].a)
-  return { ...r, nodo, cubi: legati.length + 1 }
+  const r = finisci(s, voci, { ...s, nodi, lati, modello: null }, voci, passo, s.lati[i].a, { nuovi })
+  return { ...r, nodo, cubi: nodi.length - s.nodi.length }
 }
 
 /**
@@ -331,7 +356,10 @@ function inserisciCubo(s: Struttura, voci: Voce[], i: number, k: number): Montat
  * tra i pezzi più vicini a quell'angolo. Null se non basta a chiuderlo.
  */
 function chiudiConCubi(s: Struttura, voci: Voce[]): Struttura | null {
-  const cubo = 2 * ingombroGiunto('cubo', trova(voci, s.voce))
+  const voce = trova(voci, s.voce)
+  // senza un cubo in catalogo non c'è niente da mettere in mezzo a un lato
+  if (voce && !cuboDi(serieDi(voce))) return null
+  const cubo = voce ? largoCubo(voce) : 0.29
   if (cubo < 0.01 || !eRing(s) || s.lati.some((l) => l.curva !== 0 || !l.pezzi) || s.sostegni.some((x) => nodoSostegno(s, x) === null)) return null
   const asse = assePrincipale(s)
   let st: Struttura = { ...s, modello: null }
@@ -341,7 +369,7 @@ function chiudiConCubi(s: Struttura, voci: Voce[]): Struttura | null {
       return Math.abs(c) < 0.052 ? 0 : Math.sign(c)
     }
     const ing = ingombri(st, voci)
-    const manca = -st.lati.reduce((t, l, i) => t + lungo(st, i) * (ing[l.a] + somma(l.pezzi!) + ing[l.b]), 0)
+    const manca = -st.lati.reduce((t, l, i) => t + lungo(st, i) * (ing.a[i] + somma(l.pezzi!) + ing.b[i]), 0)
     const quanti = Math.round(Math.abs(manca) / cubo)
     if (quanti > 4 || Math.abs(Math.abs(manca) - quanti * cubo) > 0.005) return null
     for (let q = 0; q < quanti; q++) {
@@ -368,7 +396,7 @@ function chiudiConCubi(s: Struttura, voci: Voce[]): Struttura | null {
       st = {
         ...st,
         nodi: [...st.nodi, puntoA(st, g, m.i, somma(l.pezzi!.slice(0, m.k)))],
-        lati: [...st.lati.map((y, i) => (i === m.i ? { ...y, b: n, pezzi: l.pezzi!.slice(0, m.k) } : y)), { a: n, b: l.b, curva: 0, pezzi: l.pezzi!.slice(m.k) }],
+        lati: [...st.lati.map((y, i) => (i === m.i ? { ...y, b: n, pezzi: l.pezzi!.slice(0, m.k) } : y)), { ...l, a: n, pezzi: l.pezzi!.slice(m.k) }],
         sostegni: st.sostegni.map((x) => (x.lato === m.i && x.t > 0.5 ? { ...x, lato: st.lati.length, t: 1 } : x)),
       }
     }
@@ -395,7 +423,7 @@ export function monta(s: Struttura, voci: Voce[], opz: { ancora?: number; vociPr
   const rifatti = new Set<number>()
   const lati0 = s.lati.map((l, i) => {
     if (!l.pezzi || l.curva !== 0) return l
-    const L = L0[i].lunghezza - ing0[l.a] - ing0[l.b]
+    const L = L0[i].lunghezza - ing0.a[i] - ing0.b[i]
     if (l.pezzi.every((p) => len.some((x) => Math.abs(x - p) < 0.005)) && Math.abs(somma(l.pezzi) - L) <= 0.01) return l
     rifatti.add(i)
     return { ...l, pezzi: pezziVicini(L, len) }
@@ -422,7 +450,7 @@ export function monta(s: Struttura, voci: Voce[], opz: { ancora?: number; vociPr
   const ing = ingombri(st, voci)
   const L = latiStruttura(st)
   const nuovi = new Set(st.lati.flatMap((l, i) => (l.curva === 0 && !l.pezzi ? [i] : [])))
-  let lati = st.lati.map((l, i) => (l.curva !== 0 || l.pezzi ? l : { ...l, pezzi: pezziVicini(L[i].lunghezza - (opz.soloPezzi ? 0 : ing[l.a] + ing[l.b]), len) }))
+  let lati = st.lati.map((l, i) => (l.curva !== 0 || l.pezzi ? l : { ...l, pezzi: pezziVicini(L[i].lunghezza - (opz.soloPezzi ? 0 : ing.a[i] + ing.b[i]), len) }))
   // rettangolo disegnato a occhio: i lati di fronte si fanno uguali
   if (opz.disegnata && lati.length === 4 && st.nodi.length === 4 && lati.every((l) => l.curva === 0)) {
     const d = lati.map((_, i) => direzione(st, i))
@@ -460,16 +488,15 @@ function torreSulLato(s: Struttura, voci: Voce[], x: Sostegno): ConTorre | Error
   const n = nodoSostegno(s, x)
   if (n !== null || l.curva !== 0 || !l.pezzi) {
     if (n !== null && s.sostegni.some((y) => nodoSostegno(s, y) === n && eTorre(voci, y))) return { errore: 'Qui c’è già una torre' }
-    const contati = (q: Struttura) => giunti(q, trova(voci, q.voce), voci).filter((g) => g === 'cubo').length
+    const contati = (q: Struttura) => giunti(q, trova(voci, q.voce), voci).filter((g) => g?.cubo).length
     const r = finisci(s, voci, s, voci, fermi, l.a, { sostegni: [...s.sostegni, x] })
     return { ...r, cubi: Math.max(0, contati(r.struttura) - contati(s)) }
   }
   const g = giunzioniDi(l.pezzi)
   if (!g.length) return { errore: `Qui c’è un pezzo unico da ${fmt.format(l.pezzi[0] ?? 0)} m: la torre va tra due pezzi o su un angolo. Puoi cambiare i pezzi del lato.` }
-  const k = piuVicina(g, x.t * latiStruttura(s)[x.lato].lunghezza - ingombri(s, voci)[l.a])
-  const r = inserisciCubo(s, voci, x.lato, k + 1)
+  const k = piuVicina(g, x.t * latiStruttura(s)[x.lato].lunghezza - ingombri(s, voci).a[x.lato])
   // il lato finisce sul cubo nuovo: la torre sta lì
-  return { ...r, struttura: { ...r.struttura, sostegni: [...r.struttura.sostegni, { ...x, t: 1 }] } }
+  return inserisciCubo(s, voci, x.lato, k + 1, x)
 }
 
 /**
@@ -510,6 +537,23 @@ export function togliSostegni(s: Struttura, voci: Voce[], via: ReadonlySet<strin
   const m = monta(s, voci)
   const nodi = m.struttura.sostegni.flatMap((x) => (via.has(x.id) ? [nodoSostegno(m.struttura, x)] : [])).filter((n): n is number => n !== null)
   const g = finisci(m.struttura, voci, m.struttura, voci, fermi, 0, { sostegni: restano(m.struttura) })
+  if (!g.chiude) {
+    // serie senza cubo: al posto del pezzo a T va un dritto lungo uguale
+    let st = m.struttura
+    let mappa = m.mappa
+    for (const n of [...nodi].sort((a, b) => b - a)) {
+      const k = inLinea(st, n)
+      const dritto = k ? drittoPerGiunto(st, voci, n) : 0
+      if (!k || !dritto) continue
+      const [p] = k
+      const con = { ...st, lati: st.lati.map((l, i) => (i !== p || !l.pezzi ? l : { ...l, pezzi: l.b === n ? [...l.pezzi, dritto] : [dritto, ...l.pezzi] })) }
+      const u = unisci({ ...con, sostegni: restano(con) }, voci, [n])
+      st = u.struttura
+      mappa = poi(mappa, u.mappa)
+    }
+    const f = finisci(st, voci, st, voci, fermi, 0, { sostegni: restano(st) })
+    if (f.chiude) return { struttura: f.struttura, mappa: poi(mappa, f.mappa), chiude: m.chiude, cuboResta: false }
+  }
   const r = togliCubi(g.struttura, voci, nodi)
   return { struttura: r.struttura, mappa: poi(poi(m.mappa, g.mappa), r.mappa), chiude: m.chiude && g.chiude && r.chiude, cuboResta: r.resta }
 }
@@ -648,7 +692,7 @@ export function trascinaNodo(s: Struttura, voci: Voce[], i: number, p: Punto, li
     const conV = legati(u)
     const du = scalare(d, u)
     const dv = scalare(d, v)
-    st = { ...s, nodi: s.nodi.map((q, n) => ({ x: q.x + (conU[n] ? du * u.x : 0) + (conV[n] ? dv * v.x : 0), y: q.y + (conU[n] ? du * u.y : 0) + (conV[n] ? dv * v.y : 0) })) }
+    st = { ...s, nodi: s.nodi.map((q, n) => ({ ...q, x: q.x + (conU[n] ? du * u.x : 0) + (conV[n] ? dv * v.x : 0), y: q.y + (conU[n] ? du * u.y : 0) + (conV[n] ? dv * v.y : 0) })) }
     // un lato non si ribalta e non sparisce
     if (s.lati.some((l, j) => scalare(meno(st.nodi[l.b], st.nodi[l.a]), direzione(s, j)) < Math.min(0.6, distanza(s.nodi[l.a], s.nodi[l.b]) - 1e-6))) return { struttura: s, mappa: uguale, chiude: true }
   }
@@ -671,7 +715,7 @@ export function postiTorre(s: Struttura, voci: Voce[]): Posto[] {
     return lato < 0 ? [] : [{ p, nodo: true, lato, t: s.lati[lato].a === n ? 0 : 1, occupato: torri.has(n) }]
   })
   const tra = s.lati.flatMap((l, i) =>
-    l.pezzi && l.curva === 0 ? giunzioniDi(l.pezzi).map((x): Posto => ({ p: puntoA(s, ing, i, x), nodo: false, lato: i, t: (x + ing[l.a]) / L[i].lunghezza, occupato: false })) : [],
+    l.pezzi && l.curva === 0 ? giunzioniDi(l.pezzi).map((x): Posto => ({ p: puntoA(s, ing, i, x), nodo: false, lato: i, t: (x + ing.a[i]) / L[i].lunghezza, occupato: false })) : [],
   )
   return [...nodi, ...tra]
 }
@@ -693,7 +737,7 @@ export function mettiTraverso(s: Struttura, voci: Voce[], da: Dove, a: Dove): (M
     if (n !== null) return n
     const l = st.lati[p.lato]
     if (l.curva !== 0 || !l.pezzi) return 'Il traverso parte da un lato dritto'
-    const x = p.t * latiStruttura(st)[p.lato].lunghezza - ingombri(st, voci)[l.a]
+    const x = p.t * latiStruttura(st)[p.lato].lunghezza - ingombri(st, voci).a[p.lato]
     // vicino a un cubo che c'è già (anche appena nato di fronte): quello
     if (x < 0.3) return l.a
     if (x > somma(l.pezzi) - 0.3) return l.b
@@ -724,13 +768,15 @@ export function mettiTraverso(s: Struttura, voci: Voce[], da: Dove, a: Dove): (M
   let con: Struttura = { ...st, lati: [...st.lati, { a: n1, b: n2, curva: 0 }], modello: null }
   if (len.length) {
     const ing = ingombri(con, voci)
-    const L = metri - ing[n1] - ing[n2]
+    const nuovo = con.lati.length - 1
+    const L = metri - ing.a[nuovo] - ing.b[nuovo]
     // se con i soli pezzi non torna è perché di fronte ci sono dei cubi: il traverso si monta uguale
     const tratti = pezziEsatti(L, len) ? [pezziVicini(L, len)] : (comeDiFronte(st, voci, metri, u) ?? [pezziVicini(L, len)])
     const nodi = [...st.nodi]
     const lati = [...st.lati]
-    const mezzo = (trova(voci, st.voce)?.larghezza ?? 0.29) / 2
-    let x = ing[n1]
+    const voce = trova(voci, st.voce)
+    const mezzo = (voce ? largoCubo(voce) : 0.29) / 2
+    let x = ing.a[nuovo]
     tratti.forEach((pezzi, k) => {
       const a = k ? nodi.length - 1 : n1
       x += somma(pezzi) + (k ? mezzo : 0)
@@ -766,7 +812,7 @@ function comeDiFronte(s: Struttura, voci: Voce[], metri: number, u: Punto): numb
 // ---------------------------------------------------------------------
 
 export type VoceFila =
-  | { tipo: 'nodo'; nodo: number; giunto: TipoGiunto; inLinea: boolean; sostegni: Sostegno[]; dove: Dove }
+  | { tipo: 'nodo'; nodo: number; giunto: GiuntoNodo | null; inLinea: boolean; sostegni: Sostegno[]; dove: Dove }
   | { tipo: 'pezzo'; lato: number; k: number; l: number; /** dopo c'è un altro pezzo: lì può andare una torre */ torreDopo: Dove | null }
 export type Fila = { nome: string; lunghezza: number; voci: VoceFila[] }
 
@@ -824,7 +870,7 @@ export function fileStruttura(s: Struttura, voci: Voce[]): Fila[] {
       for (let j = 0; j < p.length; j++) {
         const k = f.dritto ? j : p.length - 1 - j
         const x = somma(p.slice(0, f.dritto ? k + 1 : k))
-        righe.push({ tipo: 'pezzo', lato: f.lato, k, l: p[k], torreDopo: j < p.length - 1 ? { lato: f.lato, t: (x + ing[l.a]) / L[f.lato].lunghezza } : null })
+        righe.push({ tipo: 'pezzo', lato: f.lato, k, l: p[k], torreDopo: j < p.length - 1 ? { lato: f.lato, t: (x + ing.a[f.lato]) / L[f.lato].lunghezza } : null })
       }
       nodo(fine(f), f.lato, q < fila.length - 1)
     })
@@ -854,7 +900,7 @@ export function eMontata(s: Struttura, voci: Voce[]): boolean {
   const ing = ingombri(s, voci)
   const L = latiStruttura(s)
   if (s.sostegni.some((x) => eTorre(voci, x) && nodoSostegno(s, x) === null && s.lati[x.lato].curva === 0)) return false
-  return s.lati.every((l, i) => l.curva !== 0 || (!!l.pezzi && Math.abs(somma(l.pezzi) + ing[l.a] + ing[l.b] - L[i].lunghezza) < 0.012))
+  return s.lati.every((l, i) => l.curva !== 0 || (!!l.pezzi && Math.abs(somma(l.pezzi) + ing.a[i] + ing.b[i] - L[i].lunghezza) < 0.012))
 }
 
 /**
@@ -872,6 +918,20 @@ export function pronta(s: Struttura, voci: Voce[]): Struttura | null {
 // ---------------------------------------------------------------------
 // Cambi che passano da qui per restare montati
 // ---------------------------------------------------------------------
+
+/**
+ * Cambia i giunti (scelti a mano, corretti, o con la sezione girata): i pezzi
+ * dritti restano quelli, si spostano gli angoli. Se così non si chiude si
+ * rifanno anche i lati.
+ */
+export function cambiaGiunti(s: Struttura, voci: Voce[], cambia: (s: Struttura) => Struttura): Montata {
+  const m = monta(s, voci)
+  if (m.chiude && montabile(s, voci)) {
+    const r = finisci(m.struttura, voci, cambia(m.struttura), voci, fermi, 0)
+    if (r.chiude) return { ...r, struttura: conModello(r.struttura, m.struttura), mappa: poi(m.mappa, r.mappa) }
+  }
+  return rimonta(cambia(s), voci)
+}
 
 /** Dopo un cambio di forma fatto a mano (punto tolto, curva, anello chiuso o aperto) si rimonta con i pezzi veri */
 export function rimonta(dopo: Struttura, voci: Voce[], mappa: MappaLati = uguale, opz: { disegnata?: boolean } = {}): Montata {
@@ -899,7 +959,7 @@ export function rimontaTipo(prima: Documento, dopo: Documento, id: string): Docu
   const a = trova(prima.voci, id)
   const b = trova(dopo.voci, id)
   if (!a || !b || b.simbolo !== 'americana') return dopo
-  const conta = (v: Voce) => JSON.stringify([v.larghezza, v.giunto, v.braccio, v.cubo?.id, v.angolo?.id, v.pezzi.map((p) => [p.lunghezza, p.raggio])])
+  const conta = (v: Voce) => JSON.stringify([v.larghezza, v.giunto, v.braccio, v.cubo?.id, v.angolo?.id, v.pezzi.map((p) => [p.lunghezza, p.raggio]), v.serie])
   if (conta(a) === conta(b)) return dopo
   return dopo.elementi.reduce((d, e) => {
     // disegni vecchi con le misure fatte a mano: si sistemano solo quando lo si chiede
