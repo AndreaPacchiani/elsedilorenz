@@ -12,6 +12,8 @@
  * Le altezze (muri, oggetti, quota degli apparecchi) servono alla vista 3D.
  */
 
+import { arredo, misuraIniziale, type IdArredo } from './arredi'
+
 export type Punto = { x: number; y: number }
 
 export type GenereZona = 'area' | 'riservata' | 'tecnica' | 'passaggio'
@@ -24,9 +26,10 @@ export type Livello = 'ambiente' | 'allestimento'
  * torri e motori come sostegni); 4 = strutture dai modelli, con i pezzi
  * scelti salvati nei lati (un'app della 3 li perderebbe salvando); 5 = torri
  * in americana fatte di pezzi come le americane (quelli scelti per le torri di
- * una struttura) e torri che stanno in piedi da sole sulla pianta.
+ * una struttura) e torri che stanno in piedi da sole sulla pianta; 6 = oggetti
+ * da evento (auto, transenne, sedie…): ostacoli con un modello.
  */
-export const VERSIONE_DOCUMENTO = 5
+export const VERSIONE_DOCUMENTO = 6
 
 type Comune = { id: string; livello: Livello; etichetta: string; note: string }
 
@@ -39,8 +42,10 @@ export type Zona = Comune & { tipo: 'zona'; punti: Punto[]; genere: GenereZona }
  * larghezza = luce del vano, profondità = spessore del muro; il lato +y è
  * "dentro" (verso cui si apre la porta). specchio = cerniera dall'altra parte.
  * altezza = altezza in 3D (per le aperture: altezza del vano).
+ * modello = solo per gli ostacoli: che oggetto è (arredi.ts: «auto»,
+ * «transenna»…). Larghezza e profondità dicono anche quanti pezzi sono.
  */
-export type Oggetto = Comune & { tipo: TipoOggetto; x: number; y: number; larghezza: number; profondita: number; rotazione: number; specchio: boolean; altezza: number }
+export type Oggetto = Comune & { tipo: TipoOggetto; x: number; y: number; larghezza: number; profondita: number; rotazione: number; specchio: boolean; altezza: number; modello?: string }
 export type Quota = Comune & { tipo: 'quota'; a: Punto; b: Punto }
 /** Il testo è nell'etichetta; altezza in metri (scala con il disegno) */
 export type Testo = Comune & { tipo: 'testo'; x: number; y: number; altezza: number; rotazione: number }
@@ -97,7 +102,7 @@ export type Voce = {
   braccio: number
   /** americana: campata massima tra due sostegni (indicativa, non è un calcolo) */
   campata: number
-  /** torre: base (croce o peso), sleeve block (scorre sulla torre e regge l'americana) e top section */
+  /** torre: base (croce o peso). Sleeve e top restano nei disegni salvati ma non si usano: torre e americana le unisce il cubo */
   base: ArticoloRif | null
   sleeve: ArticoloRif | null
   top: ArticoloRif | null
@@ -333,8 +338,8 @@ export function trovaVoce(doc: Pick<Documento, 'voci'>, id: string): Voce | null
 }
 
 export function nomeElemento(e: Elemento, voci: Voce[] = []): string {
-  if (eOggetto(e)) return OGGETTI[e.tipo].nome
-  if (e.tipo === 'parete') return e.chiusa ? 'Perimetro' : 'Parete'
+  if (eOggetto(e)) return arredo(e)?.nome ?? OGGETTI[e.tipo].nome
+  if (e.tipo === 'parete') return e.chiusa ? 'Stanza' : 'Muro'
   if (e.tipo === 'zona') return ZONE[e.genere].nome
   if (e.tipo === 'quota') return 'Quota'
   if (e.tipo === 'struttura') return e.nome || 'Struttura'
@@ -372,6 +377,11 @@ export function nuovaZona(punti: Punto[], genere: GenereZona = 'area'): Zona {
 export function nuovoOggetto(tipo: TipoOggetto, centro: Punto): Oggetto {
   const c = OGGETTI[tipo]
   return { ...comune(), tipo, x: centro.x, y: centro.y, larghezza: c.larghezza, profondita: c.profondita, rotazione: 0, specchio: false, altezza: c.altezza }
+}
+
+/** Oggetto da evento (auto, transenna, sedie…) con le sue misure vere */
+export function nuovoArredo(id: IdArredo, centro: Punto): Oggetto {
+  return { ...nuovoOggetto('ostacolo', centro), ...misuraIniziale(id), modello: id }
 }
 
 export function nuovaQuota(a: Punto, b: Punto): Quota {
@@ -774,7 +784,7 @@ function leggiStruttura(o: Record<string, unknown>, base: Comune): Struttura | n
     if (!ok(a) || !ok(b) || a === b) return []
     // pezzi scelti dal modello (dalla versione 4): solo numeri sensati, altrimenti si ricompone
     const pezzi = lunghezze(l.pezzi)
-    return [{ a, b, curva: num(l.curva, 0), ...(pezzi && pezzi.length ? { pezzi } : {}) }]
+    return [{ a, b, curva: num(l.curva, 0), ...(pezzi ? { pezzi } : {}) }]
   })
   if (!lati.length) return null
   const sostegni = (Array.isArray(o.sostegni) ? o.sostegni : []).flatMap((v): Sostegno[] => {
@@ -898,6 +908,7 @@ function leggiElemento(v: unknown): Elemento | null {
       rotazione: num(o.rotazione, 0),
       specchio: o.specchio === true,
       altezza: positivo(o.altezza, OGGETTI[t].altezza, 0.05),
+      ...(t === 'ostacolo' && str(o.modello) ? { modello: str(o.modello).slice(0, 40) } : {}),
     }
   }
   return null

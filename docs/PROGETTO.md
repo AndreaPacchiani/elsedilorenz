@@ -25,6 +25,8 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
 | Strutture 2 | «Nuova struttura» dalle misure (ring, dritta, portale, ground support 4 e 6 torri): pezzi da 3/2/1 m scelti con quelli liberi, proposte vicine, sostegni dalla campata, modifica per misure, disegno in versione 4 | ✅ (da provare in Chrome) |
 | Strutture 2b | Ring con traverso (cubi a T) e «Aggiungi traverso» a mano, anche nella vista 3D | ✅ (da provare in Chrome) |
 | Torri a pezzi | Torri in americana montate come le americane (3 m + 3 m + base), anche in piedi da sole sulla pianta; 3D pezzo per pezzo con i giunti, disegno in versione 5 (`0014`) | ✅ (da provare in Chrome) |
+| Montaggio a pezzi veri | I pezzi sono rigidi e le misure vengono da pezzi e cubi: una torre va solo sulle giunzioni, il suo cubo si mette da solo e la struttura si allunga; «Pezzi, lato per lato» nella scheda (`montaggio.ts`) | ✅ |
+| Stanze e oggetti | Stanze disegnate trascinando, muri che si spingono, misure che si scrivono sul disegno, rientranze e sporgenze; ostacoli che si allargano dai bordi; 71 oggetti da evento (mezzi, transenne, pubblico, servizi, persone e musicisti, strumenti) in pianta e in 3D, disegno in versione 6 (`0015`) | ✅ |
 | Strutture 2c | «Salva come modello» (tabella nuova), connettori per giunto, catena dei motori e punti d'appendimento | da fare |
 | Strutture 3 | Torri elevatrici e motori: controlli di carico dal peso degli apparecchi appesi (`peso_kg`) | da fare |
 | Strutture 4 | Vista 3D: scelta col tocco, scheda e quota, spostamento col dito, traverso e sostegni ✅ (da provare in Chrome); resta lo spostamento in altezza col dito | in parte |
@@ -590,7 +592,8 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
     (`voce` della famiglia struttura, simbolo americana / torre / elevatrice /
     motore) ha `pezzi` `{articolo, lunghezza, raggio}` (raggio 0 = diritto),
     `cubo`, `angolo`, `giunto` preferito (`cubo` | `angolo`), `braccio`,
-    `campata`; per le torri `base`, `sleeve`, `top`; per le elevatrici
+    `campata`; per le torri `base` (`sleeve` e `top` non si
+    usano più); per le elevatrici
     `altezzaMin`, `altezzaMax`, `portata`; per i motori `portata` e
     `accessori` `{articolo, quantita}` per punto. Una americana della
     versione 2 diventa una struttura con gli stessi punti; le sue torri
@@ -599,19 +602,20 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
     (non abbassare la versione) vale già per la 3: nessuna migrazione;
   - **giunti**: cubo dove si incontrano tre o più lati o dove c'è una torre;
     negli altri angoli il giunto preferito del tipo (se manca l'articolo,
-    l'altro). Il cubo toglie mezza sezione al lato, l'angolo a 2 vie il suo
-    braccio; una torre a metà lato spezza il lato con un cubo. Tratti in
-    linea (meno di 5° di differenza) senza giunto;
+    l'altro). Con una torre in americana tutti gli angoli sono cubi. Le
+    misure dei lati le fanno i pezzi e i giunti (vedi «Montaggio con i
+    pezzi veri»);
   - **composizione**: come nella fase 2 (passi di 5 cm, meno pezzi, minimo
     eccesso), ma a parità di pezzi vince il più lungo (4 m = 3 + 1, non
     2 + 2). I lati curvi usano solo i pezzi con quel raggio (tolleranza
     del 3 %, almeno 5 cm), altrimenti un avviso. Torri: pezzi verticali
-    fino a quota + 0,5 m, base, sleeve, top;
+    fino alla quota, base e, in cima, il cubo;
   - **avvisi** («Da verificare», indicativi, mai un calcolo strutturale):
     il grafo si taglia sui sostegni (union-find) e ogni tratto libero oltre
     la campata del tipo è segnalato (predefinita 6 m per sezioni sotto 35
     cm, 8 m da 35 cm in su), così come gli sbalzi oltre 1 m, i tratti
-    senza sostegni, la quota fuori dall'altezza minima / massima delle
+    senza sostegni (un traverso poggia sui lati dove arriva: la sua campata
+    è solo la sua), la quota fuori dall'altezza minima / massima delle
     elevatrici, i pezzi curvi o i pezzi del magazzino mancanti;
   - **appesi**: un apparecchio è appeso se sta entro 2 cm dall'asse di un
     lato (anche curvo) e alla quota della struttura meno il suo ingombro.
@@ -627,10 +631,10 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
     si aggancia alla struttura (e all'angolo entro 14 px); scheda della
     struttura (`ProprietaStruttura.tsx`) con misure, pezzi uniti per
     articolo, avvisi, lunghezza e raggio dei lati del punto scelto, sostegni
-    e azioni. Il «+» a metà lato aggiunge un punto. Dal menu ⋯ «Strutture»
+    e azioni. Il «+» a metà lato aggiunge un punto (non sugli anelli). Dal menu ⋯ «Strutture»
     apre l'elenco anche in sola lettura (senza i tipi);
-  - **vista 3D**: lati curvi a segmenti, cubi sui giunti, torri con base,
-    sleeve e top, elevatrici con stabilizzatori e forche, motori con la
+  - **vista 3D**: lati curvi a segmenti, cubi sui giunti, torri con base
+    e cubo in cima, elevatrici con stabilizzatori e forche, motori con la
     catena, sigle `T2.1` e il nome della struttura;
   - **bozza**: dopo un salvataggio riuscito, se intanto sono arrivate altre
     modifiche, la bozza locale si riscrive con la revisione nuova (prima
@@ -662,7 +666,7 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
     per portale e ground support; motori ed elevatrici sugli angoli e lungo
     i lati a distanze uguali entro la campata del tipo (ai 5 cm). Se in
     legenda non c'è un tipo adatto se ne crea uno, con gli articoli che
-    sembrano giusti dal nome (base, sleeve, top; paranco e portata in kg):
+    sembrano giusti dal nome (base; paranco e portata in kg):
     da controllare;
   - **documento versione 4**: `Lato.pezzi` = lunghezze scelte, in ordine.
     `dettaglioStruttura` li usa finché la somma torna con il lato e i pezzi
@@ -693,9 +697,8 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
     arrotondato per eccesso da `dettaglioStruttura`;
   - **«Aggiungi traverso»** nella scheda della struttura: due tocchi
     sull'americana (sul nodo se vicino, altrimenti ai 5 cm lungo il lato; il
-    secondo punto si mette a squadra col primo se è lì vicino). `aggiungiTraverso`
-    spezza i lati (`spezzaLatoIn`) e aggiunge il lato nuovo; sostegni e appesi
-    restano dove sono. No sullo stesso lato, tra nodi già collegati o sotto i
+    secondo punto si mette a squadra col primo se è lì vicino). Dal montaggio
+    a pezzi veri lo fa `mettiTraverso`: va sulle giunzioni, con i suoi cubi. No sullo stesso lato, tra nodi già collegati o sotto i
     30 cm. La struttura diventa forma libera (`modello` nullo);
   - **vista 3D** (`Vista3d.tsx`): un solo motore per tutta l'apertura, la
     scena si rifà a ogni modifica senza muovere la camera. Ogni oggetto porta
@@ -827,15 +830,24 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
   - **torri fatte di pezzi, come le americane** (documento versione 5,
     `0014_planimetrie_torri.sql`: controlla solo la forma dei campi nuovi;
     i disegni vecchi si leggono e le torri si compongono da sole):
-    - una torre è `3 m + 3 m + base` (`componiTorre` in
-      `allestimento.ts`: pezzi dal basso, altezza vera = somma). Sotto una
-      struttura si compone da sola fino a circa 50 cm sopra l'americana, col
-      minor numero di pezzi anche se sporge fino a 1 m in più (a 5 m: 3 + 3,
-      non più 3 + 2 + 0,5: **nei disegni vecchi il materiale delle torri può
-      cambiare**). Dalla scheda della struttura i pezzi si tolgono e si
-      aggiungono (`PezziTorre.tsx`): valgono per tutte le torri di quel
-      tipo in quella struttura (`Struttura.torri`) finché arrivano
-      all'americana, altrimenti si ricompongono;
+    - una torre è `3 m + 2 m + base` (`componiTorre` in
+      `allestimento.ts`: pezzi dal basso, altezza vera = somma). **Sotto una
+      struttura arriva esattamente alla sua altezza e lì ci poggia il cubo
+      dell'americana, che unisce la torre ai lati** (5 m = 3 + 2 + cubo):
+      nessun pezzo spunta sopra, e il cubo si conta una volta sola, con la
+      struttura. Regola decisa da chi monta: sostituisce il mezzo metro in
+      più, lo sleeve block e la top section, che non si contano più (chi li
+      usa li mette negli «articoli in più per ogni torre»). **Nei disegni
+      vecchi il materiale delle torri cambia** (a 5 m: 3 + 2 al posto di
+      3 + 3 o 3 + 2 + 0,5). Se i pezzi non fanno l'altezza (5,2 m) la torre
+      viene al mezzo metro sopra, con un avviso e il tasto per portare lì
+      l'americana;
+    - dalla scheda della struttura un pezzo si sceglie e si cambia con un
+      altro, si toglie o se ne aggiungono (`PezziTorre.tsx`): l'americana
+      sale o scende con la torre, con quello che ha appeso (`conTorri`).
+      I pezzi valgono per tutte le torri di quel tipo in quella struttura
+      (`Struttura.torri`) finché fanno la sua altezza, altrimenti si
+      ricompongono;
     - **torre in piedi da sola**: con lo strumento di una torre, toccando
       un punto libero (pianta o 3D, anche sul palco) nasce un elemento a sé
       (`Apparecchio` con `pezzi`, `alto` = somma): si sposta, gira,
@@ -843,8 +855,8 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
       dello stesso tipo. Non si appende e «Rinumera» non la tocca (divide i
       numeri con le torri delle strutture);
     - nel materiale: pezzi, base e «articoli in più per ogni torre» (pesi,
-      controventi…); sleeve block e top section solo se regge una struttura;
-    - avvisi nuovi: base o sleeve block da scegliere, pezzi presi in prestito
+      controventi…);
+    - avvisi nuovi: base o cubo da scegliere, pezzi presi in prestito
       da un'americana di un'altra sezione, pezzi verticali mancanti;
     - **3D pezzo per pezzo**: `trattiStruttura` dice quali pezzi vanno su
       ogni lato e in che ordine, e la usano sia il conto del materiale sia il
@@ -853,6 +865,87 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
       dell'articolo parla di peso o zavorra; bracci degli angoli a 2 vie.
       Il pulsante «Pezzi» mostra la lunghezza su ognuno.
       Giunti, spine e coppiglie si vedono ma **non si contano ancora**.
+- **Montaggio con i pezzi veri** (`montaggio.ts`, solo conti, niente React;
+  documento sempre versione 5, nessuna migrazione). Regole di chi monta:
+  - **i pezzi sono rigidi**: un 3 m resta 3 m. Lato = giunto + pezzi + giunto,
+    mai il contrario. `lati[].pezzi` dice quali pezzi, in fila da `a` a `b`;
+  - **una torre va su un angolo, su una punta o tra due pezzi**, mai a metà di
+    un pezzo. Tra due pezzi il cubo si mette da solo e la struttura si allunga
+    della sua larghezza (29 cm); quello che viene dopo si sposta, con gli
+    appesi che restano sul loro pezzo. Tolta la torre, il cubo va via e tutto
+    torna com'era. Motori e torri elevatrici stanno dove si vuole e non
+    cambiano le misure;
+  - **un anello deve chiudersi**: se un lato si allunga, quello di fronte
+    prende lo stesso cubo o lo stesso pezzo (`taglio`). I lati di fronte hanno
+    i pezzi a specchio, così le giunzioni si guardano (`aSpecchio`);
+  - **sulla pianta**: con lo strumento della torre i punti gialli dicono dove
+    può andare; trascinando un angolo si cambiano i pezzi, uno scatto alla
+    volta, e il rettangolo resta rettangolo. Niente «+» sugli anelli;
+  - **traverso**: parte e arriva sulle giunzioni, il punto giallo è quello
+    dritto di fronte; se servono, prende i cubi del lato parallelo;
+  - **disegno a mano**: restano i pezzi mostrati mentre si disegna (7 m → 3 +
+    3 + 1) e i cubi si aggiungono (`soloPezzi`): 7 × 4 disegnato viene
+    7,29 × 4,29. Negli anelli a L o a U i cubi che mancano vanno sul lato
+    lungo, di fronte all'angolo interno (`chiudiConCubi`). Se non si chiude lo
+    stesso, la struttura resta com'è disegnata e un avviso lo dice;
+  - **scheda**: «Pezzi, lato per lato» (`LatiStruttura.tsx`), una fila per
+    lato con pezzi e cubi in ordine. Un tocco su un pezzo: metti la torre dopo,
+    cambialo, toglilo, aggiungine uno. Un tocco su un cubo: metti o togli
+    torre o motore, o perché quel cubo è lì. Le azioni rare stanno in «Altre
+    azioni»;
+  - **disegni vecchi**: non cambiano aprendoli. Se le misure non tornano con i
+    pezzi (di solito una torre a metà lato) la scheda lo dice e offre «Monta
+    con i pezzi veri».
+- **Stanze semplici e oggetti da evento** (documento versione 6,
+  `0015_planimetrie_oggetti.sql`: controlla solo il campo nuovo
+  `modello` degli ostacoli; i disegni vecchi si leggono senza cambiare):
+  - **stanza**: si sceglie la forma (rettangolo, a L, a U, tonda) e si
+    trascina da un angolo all'altro; due tocchi funzionano ancora. Con un dito
+    si disegna, con due si sposta e si ingrandisce la pianta;
+  - **cambiarla**: un muro si prende in qualunque punto e si spinge, gli
+    angoli restano dritti (`Muovi gli angoli liberamente` li libera), la
+    maniglia al centro sposta tutta la stanza. Porte e finestre seguono il
+    loro muro, e se ne vanno con la stanza quando la si elimina;
+  - **misure vive** (`MisureVive.tsx`): le pillole blu si toccano e ci si
+    scrive la misura. Stanno fuori dai bordi dello schermo, dai comandi e
+    dalle altre pillole, o si nascondono;
+  - **muro scelto**: porta, finestra, rientranza, sporgenza, angolo in più,
+    togli il muro. I conti sono in `stanze.ts` (solo funzioni, niente React);
+  - **ostacoli, palco e zone** si disegnano e si allargano allo stesso modo:
+    il bordo opposto resta fermo. Il tasto R gira di 90°;
+  - **oggetti** (`arredi.ts`: nomi, misure, pezzi e simbolo in pianta): sono
+    ostacoli con `modello`. Le transenne e gli altri oggetti in fila si
+    trascinano e il numero esce da solo; le sedie riempiono il rettangolo.
+    Spostando il palco si sposta anche quello che c'è sopra. **Non entrano
+    nella lista del materiale**: servono al disegno. Un modello che l'app non
+    conosce si vede come ostacolo semplice, con le sue misure;
+  - **forme 3D** (`arredi3d.ts`): i mezzi vengono dal «Free Low Poly
+    Vehicles Pack» di Raphael Gonçalves (Rgsdev) su OpenGameArt, di pubblico
+    dominio (CC0: uso libero, anche in vendita, senza citare l'autore), messi
+    in `modelli/veicoli.json` con la licenza in `modelli/LICENZA.txt`. Tutti
+    gli altri sono disegnati dal codice. Per aggiungerne solo modelli CC0, e
+    si scrive da dove vengono in quel file.
+- **Persone e strumenti musicali** (`manichini3d.ts`; altri 32 oggetti del
+  catalogo, nessuna migrazione): disegnati tutti dal codice, niente modelli
+  presi da fuori. `manichino` prende i punti di gomiti, mani, ginocchia e
+  caviglie, più i colori dei vestiti: una posa nuova sono pochi numeri. Gli
+  attrezzi comuni stanno in `officina3d.ts` (`dentro` = pezzo inclinato).
+  La folla è `varianti`: cinque persone diverse mescolate, ognuna disegnata
+  una volta e ripetuta, con meno triangoli. `gira` = nasce già girato (sedie,
+  tribuna e pubblico verso l'alto del foglio). Il fronte di tutti è verso +y.
+- **Più elementi insieme** («Scegli più»; `gruppo.ts`, solo conti; documento
+  sempre versione 6, la scelta non si salva):
+  - il riquadro prende oggetti, apparecchi e scritte con il centro dentro, e
+    stanze, zone, quote e strutture solo se ci stanno tutte: un riquadro
+    dentro la sala prende le sedie e non la sala;
+  - si sceglie nel livello in uso; «Anche l'allestimento» (o l'ambiente) li
+    unisce. Strutture bloccate e nascoste non entrano;
+  - `conSeguito` trova porte, appesi e cose sul palco: ognuno si sposta una
+    volta sola, anche se è stato scelto insieme a chi lo porta. Una porta
+    senza il suo muro si aggancia a quello vicino; una luce senza la sua
+    americana si appende a quella che trova o va a terra;
+  - un'eliminazione è un solo passo di «Annulla», che sta anche nell'avviso
+    (sul telefono l'avviso copre i pulsanti in alto).
 - **L'app sul computer** (da 1024 px, `lg:`; sul telefono resta com'era):
   - **menu fisso a sinistra** (`MenuPc.tsx`) con tutte le pagine scritte per
     intero, i contatori, i dati dell'azienda, le impostazioni ed «Esci»; la
@@ -1008,7 +1101,7 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
   metà lato, nascoste, conti); `planimetrie_prova.sql` in versione 3 su
   PGlite sopra 0012 e 0013 ha 66 controlli (lettura e riscrittura identica,
   legenda, ring e pista con i pezzi — ring 8 × 3 m e 2 × 1 m, torri
-  4 × (3 + 2 + 0,5), pista 2 × 3 m e 1 × 2 m — cubi, basi, sleeve, paranchi
+  4 × (3 + 2), pista 2 × 3 m e 1 × 2 m — cubi, basi, paranchi
   con fasce, grilli e cavi di sicurezza, apparecchi appesi, una versione 2
   che non sovrascrive la 3 (MS003), ripetizione, magazzino mancante). In
   Chrome (pagina temporanea, 92 controlli in 17 parti): tipo d'americana
@@ -1027,6 +1120,23 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
   (disegno vecchio già presente, forme sbagliate respinte, MS003). Vista 3D
   e `PezziTorre` guardati con Edge senza finestra su pagine temporanee. Non
   provati: l'editor intero nel browser, Supabase vero.
+- Stanze e oggetti: 50 controlli in Node sulla geometria delle stanze,
+  `0015` e `planimetrie_prova.sql` su PGlite (forme sbagliate respinte, app
+  vecchia fermata con MS003). L'editor intero guardato con Edge senza
+  finestra e un database finto, a 1366 px col mouse e a 390 px con tocchi
+  simulati: stanze, muri, misure scritte, rientranze, transenne, sedie, mezzi,
+  ostacoli, zone, quote, 3D, PNG e PDF. Non provati: Supabase vero, un
+  telefono vero.
+- Più elementi insieme: 20 controlli in Node (`gruppo.ts`) e Edge senza
+  finestra a 1366 px (riquadro, tocchi, Maiusc, Canc, Esc, due livelli) e a
+  390 px con tocchi simulati. Non provato: un telefono vero.
+- Planimetrie di prova (sala, giardino, dieci eventi, festival): su PGlite
+  `aggiorna_planimetrie_prova.sql` dà gli stessi disegni dei file nuovi
+  partendo da quelli vecchi, la seconda volta non cambia niente, non tocca le
+  altre planimetrie e lascia stare i pezzi spostati a mano; controllo
+  automatico di oggetti che si toccano o passano i muri; tutte le strutture
+  tornano con i pezzi. Guardate in pianta e in 3D a 1366 px, quattro anche a
+  390 px. Non provato: Supabase vero.
 - Le animazioni (fogli, pagine) si provano con Chrome senza finestra
   pilotato dal protocollo DevTools (WebSocket da Node, tempo reale): con
   `--virtual-time-budget` GSAP rallenta (lag smoothing) e i risultati

@@ -19,7 +19,6 @@ import {
   cambiaVoce,
   contaVoci,
   dettaglioStruttura,
-  eliminaVoce,
   indovinaSimbolo,
   materiale,
   nuovaVoce,
@@ -35,6 +34,7 @@ import {
   vociOrdinate,
   type ContoVoce,
 } from './allestimento'
+import { rimontaTipo, togliTipo } from './montaggio'
 import { Azione, CampoNumero, CampoTesto } from './Campi'
 import { COLORI, FAMIGLIE, ORDINE_FAMIGLIE, SIMBOLI, SOSTEGNI, campataPredefinita, formatta, type ArticoloRif, type Documento, type Famiglia, type Pezzo, type Simbolo, type Struttura, type Voce } from './modello'
 import { NuovaStruttura, Subnoleggia } from './NuovaStruttura'
@@ -51,7 +51,7 @@ import { Segmenti } from './Segmenti'
  *    blocca) e i tipi da disegnare (americane) o da mettere (torri, motori);
  *  - modifica di un tipo: nome, sigla, simbolo, colore, articolo del
  *    magazzino, misure (americane: pezzi diritti e curvi, cubi e angoli,
- *    campata; torri: pezzi, base, sleeve e top; motori: accessori);
+ *    campata; torri: pezzi e base; motori: accessori);
  *  - legenda: tutti i tipi con quanti ne sono stati messi;
  *  - materiale: cosa serve dal magazzino e «Carica nel lavoro».
  */
@@ -80,7 +80,7 @@ type Props = {
 }
 
 type Bozza = { voce: Voce; nuova: boolean; ritorno: VistaPannello | null }
-type Scopo = 'articolo' | 'pezzo' | 'angolo' | 'cubo' | 'base' | 'sleeve' | 'top' | 'accessorio'
+type Scopo = 'articolo' | 'pezzo' | 'angolo' | 'cubo' | 'base' | 'accessorio'
 
 const TITOLI_SCOPO: Record<Scopo, string> = {
   articolo: 'Articolo del magazzino',
@@ -88,8 +88,6 @@ const TITOLI_SCOPO: Record<Scopo, string> = {
   angolo: 'Angolo a 2 vie',
   cubo: 'Cubo (box corner)',
   base: 'Base della torre (croce o peso)',
-  sleeve: 'Sleeve block',
-  top: 'Top section',
   accessorio: 'Accessorio',
 }
 
@@ -190,13 +188,13 @@ export function PannelloAllestimento({ iniziale, doc, modificabile, lavoro, appl
                     esci()
                     return
                   }
-                } else applica(cambiaVoce(doc, voce))
+                } else applica(rimontaTipo(doc, cambiaVoce(doc, voce), voce.id))
                 torna()
               }}
               elimina={() => {
                 const n = usiVoce(doc, bozza.voce.id)
                 if (!window.confirm(n ? `Eliminare il tipo ${bozza.voce.sigla} e i ${n} elementi sulla pianta?` : `Eliminare il tipo ${bozza.voce.sigla}?`)) return
-                applica(eliminaVoce(doc, bozza.voce.id))
+                applica(togliTipo(doc, bozza.voce.id))
                 torna()
               }}
             />
@@ -299,8 +297,6 @@ function conArticolo(v: Voce, a: ArticoloConPezzi, scopo: Scopo, tutti: Articolo
   if (scopo === 'angolo') return { ...v, angolo: rif(a) }
   if (scopo === 'cubo') return { ...v, cubo: rif(a) }
   if (scopo === 'base') return { ...v, base: rif(a) }
-  if (scopo === 'sleeve') return { ...v, sleeve: rif(a) }
-  if (scopo === 'top') return { ...v, top: rif(a) }
   if (scopo === 'accessorio') return v.accessori.some((x) => x.articolo.id === a.id) ? v : { ...v, accessori: [...v.accessori, { articolo: rif(a), quantita: 1 }] }
   if (scopo === 'pezzo') {
     if (v.pezzi.some((p) => p.articolo.id === a.id)) return v
@@ -352,7 +348,7 @@ function descrizioneVoce(v: Voce): string {
     const giunto = v.giunto === 'angolo' && v.angolo ? 'angoli a 2 vie' : v.cubo ? 'cubi' : v.angolo ? 'angoli a 2 vie' : 'giunti da scegliere'
     return `${v.pezzi.map((p) => (p.raggio ? `${fmtM(p.lunghezza)} R ${formatta(p.raggio)}` : fmtM(p.lunghezza))).join(' · ')} · ${giunto}`
   }
-  if (v.simbolo === 'torre') return [v.pezzi.length ? v.pezzi.map((p) => fmtM(p.lunghezza)).join(' · ') : 'pezzi dell’americana', v.base ? 'base' : 'base da scegliere', v.sleeve ? 'sleeve' : '', v.top ? 'top' : ''].filter(Boolean).join(' · ')
+  if (v.simbolo === 'torre') return [v.pezzi.length ? v.pezzi.map((p) => fmtM(p.lunghezza)).join(' · ') : 'pezzi dell’americana', v.base ? 'base' : 'base da scegliere'].join(' · ')
   return v.articolo?.nome ?? 'Articolo del magazzino da scegliere'
 }
 
@@ -521,7 +517,7 @@ function ElencoStrutture({
                       <span className="truncate">
                         {voce.sigla}.{e.numero} {e.etichetta || voce.nome}
                       </span>
-                      {avvisiTorre(t, voce, null, false).length > 0 && <TriangleAlert className="size-4 shrink-0 text-fuori" aria-label="Da verificare" />}
+                      {avvisiTorre(t, voce, null).length > 0 && <TriangleAlert className="size-4 shrink-0 text-fuori" aria-label="Da verificare" />}
                     </span>
                     <span className="block truncate text-nota text-testo-tenue tabular-nums">{testoTorre(t, voce) || 'Pezzi da scegliere nel tipo'}</span>
                   </span>
@@ -805,10 +801,8 @@ function CampiStruttura({ v, cambia, scegliArticolo }: { v: Voce; cambia: (v: Vo
         {sezione}
         <ElencoPezzi v={v} cambia={cambia} aggiungi={() => scegliArticolo('pezzo')} titolo="Pezzi verticali" aiuto="I pezzi d’americana con cui si monta la torre (3 m, 2 m…). Se non ne scegli, quelle che reggono una struttura usano i pezzi diritti della sua americana." curvi={false} />
         <RigaArticolo etichetta="Base (croce o peso)" articolo={v.base} scegli={() => scegliArticolo('base')} togli={() => cambia({ ...v, base: null })} />
-        <RigaArticolo etichetta="Sleeve block (regge l’americana)" articolo={v.sleeve} scegli={() => scegliArticolo('sleeve')} togli={() => cambia({ ...v, sleeve: null })} />
-        <RigaArticolo etichetta="Top section" articolo={v.top} scegli={() => scegliArticolo('top')} togli={() => cambia({ ...v, top: null })} />
         <Accessori v={v} cambia={cambia} aggiungi={() => scegliArticolo('accessorio')} titolo="Articoli in più per ogni torre" aiuto="Pesi, controventi, piedini…: si contano per ogni torre." unita="Per torre" />
-        <p className="text-nota text-testo-tenue">Sotto una struttura la torre si compone da sola fino a circa 50 cm sopra l’americana; i pezzi si cambiano dalla scheda della struttura. Sleeve block e top section si contano solo lì, non sulle torri in piedi da sole.</p>
+        <p className="text-nota text-testo-tenue">Sotto una struttura la torre arriva all’altezza scritta e in cima ha il cubo dell’americana, che le unisce: a 5 m è 3 + 2 + cubo. I pezzi si cambiano dalla scheda della struttura.</p>
       </>
     )
   }

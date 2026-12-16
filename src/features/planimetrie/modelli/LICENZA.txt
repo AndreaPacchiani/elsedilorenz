@@ -1,0 +1,14 @@
+veicoli.json
+
+Modelli dal pacchetto "Free Low Poly Vehicles Pack" di Raphael Gonçalves
+(Rgsdev), pubblicato su OpenGameArt.org con licenza Creative Commons Zero
+(CC0 1.0, pubblico dominio): si possono usare e modificare anche per lavoro,
+senza chiedere permesso e senza citare l'autore.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Qui sono stati portati alle misure vere e ridotti a posizioni (millimetri,
+Int16) e triangoli (Uint16) in base64, divisi per parte (corpo, vetri, gomme…).
+Il «camion» è la motrice del pacchetto con un cassone disegnato dall'app.
+
+Gli altri oggetti (transenne, sedie, gazebo…) sono disegnati dal codice, in
+arredi3d.ts e arredi.ts: non vengono da nessun pacchetto.

@@ -1,4 +1,6 @@
-import { centroStruttura, ruotaStruttura, spostaNodo, spostaStruttura } from './allestimento'
+import { centroStruttura, eRing, ruotaStruttura, spostaNodo, spostaStruttura } from './allestimento'
+import { arredo, misuraArredo } from './arredi'
+import { accosta, accostaPunto, angoloRetto, assi, bordi, centroForma, dritto, eChiusa, lato, quantiLati, scarto, spingiLato, spostaParete, trascinaAngolo, trasformaParete, type Cambiata } from './stanze'
 import {
   APERTURE,
   distanza,
@@ -11,6 +13,7 @@ import {
   riquadro,
   puntiLato,
   ruota,
+  type Poligonale,
   type Documento,
   type Elemento,
   type Oggetto,
@@ -32,7 +35,7 @@ export function passoGriglia(k: number): { passo: number; forte: number } {
   return { passo, forte }
 }
 
-const arrotonda = (v: number, passo: number) => Math.round(v / passo) * passo
+export const arrotonda = (v: number, passo: number) => Math.round(v / passo) * passo
 
 export type Guida = 'vertice' | 'angolo' | 'griglia' | 'muro' | null
 
@@ -58,8 +61,25 @@ export function vertici(doc: Documento, escludi?: string, livello?: Elemento['li
     if (ePoligonale(e)) v.push(...e.punti)
     else if (e.tipo === 'quota') v.push(e.a, e.b)
     else if (e.tipo === 'struttura' && !e.nascosta) v.push(...e.nodi)
+    // una fila di transenne continua da dove finisce l'altra
+    else if (eOggetto(e) && arredo(e)?.uso === 'riga') v.push(...capi(e))
   }
   return v
+}
+
+/** I due capi di una fila di pezzi (transenne, bancone…) */
+export function capi(o: Oggetto): [Punto, Punto] {
+  return [ruota({ x: o.x - o.larghezza / 2, y: o.y }, o, o.rotazione), ruota({ x: o.x + o.larghezza / 2, y: o.y }, o, o.rotazione)]
+}
+
+/** Fila di pezzi da a a b: quanti ne servono per arrivarci, girata in quella direzione */
+export function filaTra(o: Oggetto, a: Punto, b: Punto): Oggetto {
+  const id = arredo(o)?.id
+  const l = distanza(a, b)
+  if (!id || l < 1e-6) return o
+  const m = misuraArredo(id, l, o.profondita)
+  const u = { x: (b.x - a.x) / l, y: (b.y - a.y) / l }
+  return { ...o, ...m, x: a.x + (u.x * m.larghezza) / 2, y: a.y + (u.y * m.larghezza) / 2, rotazione: Math.round(gradi(Math.atan2(u.y, u.x)) * 100) / 100 }
 }
 
 export function aggancia(doc: Documento, p: Punto, o: OpzioniAggancio): { p: Punto; guida: Guida } {
@@ -132,27 +152,34 @@ export function suMuro(o: Oggetto, doc: Documento, k: number): Oggetto {
 export type Maniglia =
   | { tipo: 'vertice'; i: number; p: Punto }
   | { tipo: 'medio'; i: number; p: Punto }
-  | { tipo: 'larghezza' | 'profondita' | 'rotazione'; p: Punto }
+  /** a metà di un muro o di una zona: lo si spinge avanti e indietro */
+  | { tipo: 'lato'; i: number; p: Punto; angolo: number }
+  /** tutta la stanza */
+  | { tipo: 'centro'; p: Punto }
+  /** bordo (o angolo) di un oggetto: l'altra parte sta ferma */
+  | { tipo: 'bordo'; sx: -1 | 0 | 1; sy: -1 | 0 | 1; p: Punto }
+  | { tipo: 'rotazione'; p: Punto }
   | { tipo: 'estremo'; quale: 'a' | 'b'; p: Punto }
 
 /** Maniglie dell'elemento selezionato, in metri */
 export function maniglie(e: Elemento, k: number): Maniglia[] {
   if (ePoligonale(e)) {
-    const m: Maniglia[] = e.punti.map((p, i) => ({ tipo: 'vertice', i, p }))
-    const n = e.tipo === 'zona' || e.chiusa ? e.punti.length : e.punti.length - 1
-    for (let i = 0; i < n; i++) {
-      const a = e.punti[i]
-      const b = e.punti[(i + 1) % e.punti.length]
-      // il "+" in mezzo al lato solo se c'è spazio
-      if (distanza(a, b) * k > 56) m.push({ tipo: 'medio', i, p: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } })
+    // una stanza tonda ha tanti angoli: se sono fitti non si mettono le maniglie su ognuno
+    const fitti = e.punti.length > 12 && quantiLati(e) > 0 && Array.from({ length: quantiLati(e) }, (_, i) => lato(e, i).l * k).some((l) => l < 40)
+    const m: Maniglia[] = fitti ? [] : e.punti.map((p, i) => ({ tipo: 'vertice', i, p }))
+    for (let i = 0; i < quantiLati(e) && !fitti; i++) {
+      const { a, b, u, l } = lato(e, i)
+      if (l * k > 56) m.push({ tipo: 'lato', i, p: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, angolo: gradi(Math.atan2(u.y, u.x)) })
     }
+    if (eChiusa(e)) m.push({ tipo: 'centro', p: centroForma(e) })
     return m
   }
   if (e.tipo === 'quota') return [{ tipo: 'estremo', quale: 'a', p: e.a }, { tipo: 'estremo', quale: 'b', p: e.b }]
   if (e.tipo === 'struttura') {
     // nodi, «+» a metà dei lati e, sopra, la maniglia per ruotare tutto il blocco
     const m: Maniglia[] = e.nodi.map((p, i) => ({ tipo: 'vertice', i, p }))
-    e.lati.forEach((l, i) => {
+    // un anello si allarga e si stringe dagli angoli: un punto in più lo storcerebbe
+    if (!eRing(e)) e.lati.forEach((l, i) => {
       const a = e.nodi[l.a]
       const b = e.nodi[l.b]
       if (distanza(a, b) * k > 56) m.push({ tipo: 'medio', i, p: puntoLato(a, b, l.curva, 0.5) })
@@ -163,11 +190,24 @@ export function maniglie(e: Elemento, k: number): Maniglia[] {
   }
   if (eOggetto(e)) {
     const c = { x: e.x, y: e.y }
-    return [
-      { tipo: 'larghezza', p: ruota({ x: e.x + e.larghezza / 2, y: e.y }, c, e.rotazione) },
-      { tipo: 'profondita', p: ruota({ x: e.x, y: e.y + e.profondita / 2 }, c, e.rotazione) },
-      { tipo: 'rotazione', p: ruota({ x: e.x, y: e.y - e.profondita / 2 - 30 / k }, c, e.rotazione) },
-    ]
+    const in_ = (x: number, y: number) => ruota({ x: e.x + x, y: e.y + y }, c, e.rotazione)
+    const m: Maniglia[] = [{ tipo: 'rotazione', p: in_(0, -e.profondita / 2 - 34 / k) }]
+    const uso = arredo(e)?.uso
+    if (uso === 'fisso') return m
+    // un vano sta nel muro e una fila di transenne è profonda quanto una: si allargano solo di lato
+    const soloLarghezza = APERTURE.has(e.tipo) || uso === 'riga'
+    // su un oggetto piccolo le maniglie stanno un po' fuori, o coprirebbero tutto
+    const w = e.larghezza / 2 + Math.max(0, 14 - (e.larghezza * k) / 4) / k
+    const d = e.profondita / 2 + Math.max(0, 14 - (e.profondita * k) / 4) / k
+    for (const sx of [-1, 0, 1] as const) {
+      for (const sy of [-1, 0, 1] as const) {
+        if ((!sx && !sy) || (soloLarghezza && sy)) continue
+        // a metà bordo solo se c'è spazio tra i due angoli
+        if (!soloLarghezza && ((!sx && e.larghezza * k < 70) || (!sy && e.profondita * k < 70))) continue
+        m.push({ tipo: 'bordo', sx, sy, p: in_(sx * w, sy * d) })
+      }
+    }
+    return m
   }
   // apparecchi: le misure sono quelle del tipo, si ruotano soltanto
   if (e.tipo === 'apparecchio') {
@@ -185,7 +225,7 @@ export function manigliaVicina(e: Elemento, p: Punto, k: number): Maniglia | nul
   const centro = eRuotabile(e) ? { x: e.x, y: e.y } : null
   for (const m of maniglie(e, k)) {
     const d = distanza(m.p, p)
-    if (centro && distanza(centro, p) <= d) continue
+    if ((centro && distanza(centro, p) <= d) || (m.tipo === 'centro' && d > 18 / k)) continue
     // a parità i vertici vincono sui "+"
     if (d < dMin - (m.tipo === 'medio' ? 1e-6 : 0)) {
       dMin = d
@@ -195,14 +235,8 @@ export function manigliaVicina(e: Elemento, p: Punto, k: number): Maniglia | nul
   return best
 }
 
-const minimo = 0.05
-
 /** Elemento modificato trascinando la maniglia fino a p (già agganciato dove serve) */
 export function trascinaManiglia(e: Elemento, m: Maniglia, p: Punto, opz: { griglia: boolean; fine: boolean }): Elemento {
-  if (ePoligonale(e) && m.tipo === 'vertice') {
-    const punti = e.punti.map((q, i) => (i === m.i ? p : q))
-    return { ...e, punti }
-  }
   if (e.tipo === 'quota' && m.tipo === 'estremo') return { ...e, [m.quale]: p }
   if (e.tipo === 'struttura' && m.tipo === 'vertice') return spostaNodo(e, m.i, p)
   if (e.tipo === 'struttura' && m.tipo === 'rotazione') {
@@ -218,16 +252,112 @@ export function trascinaManiglia(e: Elemento, m: Maniglia, p: Punto, opz: { grig
     return { ...e, rotazione: normaleAngolo(arrotonda(g, opz.fine ? 1 : 15)) }
   }
   if (eOggetto(e)) {
-    const loc = ruota(p, { x: e.x, y: e.y }, -e.rotazione)
-    const passo = opz.griglia ? 0.05 : 0.01
-    if (m.tipo === 'larghezza') return { ...e, larghezza: Math.max(minimo, arrotonda(Math.abs(loc.x - e.x) * 2, passo)) }
-    if (m.tipo === 'profondita') return { ...e, profondita: Math.max(minimo, arrotonda(Math.abs(loc.y - e.y) * 2, passo)) }
     if (m.tipo === 'rotazione') {
       const g = gradi(Math.atan2(p.y - e.y, p.x - e.x)) + 90
       return { ...e, rotazione: normaleAngolo(arrotonda(g, opz.fine ? 1 : 15)) }
     }
   }
   return e
+}
+
+type Tiro = { k: number; griglia: boolean; libero: boolean }
+
+/** Muri e zone si muovono a misure tonde: mezzo metro da lontano, 10 cm da vicino (più fini ingrandendo) */
+export const passoFine = (k: number) => (k < 40 ? 0.5 : Math.min(0.1, passoGriglia(k).passo))
+
+/** La forma cambiata dentro il disegno: porte e finestre seguono il muro */
+export function cambiaForma(doc: Documento, prima: Poligonale, r: Cambiata): Documento {
+  if (prima.tipo === 'parete' && r.el.tipo === 'parete') return trasformaParete(doc, prima, r.el, r.da)
+  return { ...doc, elementi: doc.elementi.map((e) => (e.id === prima.id ? r.el : e)) }
+}
+
+/** Stanza o zona con un lato, un angolo o il centro tirato fino a p */
+export function tiraForma(doc: Documento, e: Poligonale, m: Maniglia, p: Punto, o: Tiro): Documento {
+  const tol = 9 / o.k
+  const linee = assi(doc, e.id)
+  if (m.tipo === 'lato') {
+    const { a, u, n } = lato(e, m.i)
+    let d = (p.x - m.p.x) * n.x + (p.y - m.p.y) * n.y
+    // in linea con un altro muro, o a misura tonda del muro accanto
+    const x = Math.abs(u.x) < 0.005
+    const v = x ? a.x + n.x * d : a.y + n.y * d
+    const s = x || Math.abs(u.y) < 0.005 ? scarto([v], x ? linee.x : linee.y, tol) : null
+    if (s !== null) d += s * (x ? n.x : n.y)
+    else if (o.griglia) {
+      const j = (m.i - 1 + e.punti.length) % e.punti.length
+      const vicino = angoloRetto(e, m.i) ? lato(e, j) : null
+      const verso = vicino ? Math.sign(n.x * vicino.u.x + n.y * vicino.u.y) : 1
+      const era = vicino?.l ?? 0
+      d = (arrotonda(era + d * verso, passoFine(o.k)) - era) * verso
+    }
+    return cambiaForma(doc, e, spingiLato(e, m.i, d))
+  }
+  if (m.tipo === 'vertice') {
+    const g = aggancia(doc, p, { k: o.k, griglia: o.griglia, escludi: e.id })
+    const a = accostaPunto(p, linee, tol)
+    const q = g.guida === 'vertice' ? g.p : { x: a.x ? a.p.x : g.p.x, y: a.y ? a.p.y : g.p.y }
+    return cambiaForma(doc, e, trascinaAngolo(e, m.i, q, o.libero))
+  }
+  return spostaForma(doc, e, p.x - m.p.x, p.y - m.p.y, o)
+}
+
+/** Tutta la stanza (o la zona) spostata, accostata ai muri vicini o alla griglia */
+export function spostaForma(doc: Documento, e: Poligonale, dx: number, dy: number, o: { k: number; griglia: boolean }): Documento {
+  const linee = assi(doc, e.id)
+  const passo = passoFine(o.k)
+  const asse = (d: number, valori: number[], l: number[]) => {
+    const s = scarto(valori.map((v) => v + d), l, 9 / o.k)
+    return s !== null ? d + s : o.griglia ? arrotonda(valori[0] + d, passo) - valori[0] : d
+  }
+  const x = asse(dx, e.punti.map((q) => q.x), linee.x)
+  const y = asse(dy, e.punti.map((q) => q.y), linee.y)
+  if (e.tipo === 'parete') return spostaParete(doc, e, x, y)
+  return { ...doc, elementi: doc.elementi.map((q) => (q.id === e.id ? sposta(e, x, y) : q)) }
+}
+
+/**
+ * Bordo o angolo di un oggetto tirato fino a p: il bordo opposto sta fermo. Si
+ * accosta ai muri e agli altri oggetti, altrimenti va a passi di 10 cm.
+ */
+export function tiraBordo(doc: Documento, e: Oggetto, m: Maniglia, p: Punto, o: Tiro): Oggetto {
+  if (m.tipo !== 'bordo') return e
+  const c = { x: e.x, y: e.y }
+  // il bordo vero (su un oggetto piccolo la maniglia sta un po' fuori) spostato quanto il dito
+  const b = ruota({ x: e.x + (m.sx * e.larghezza) / 2, y: e.y + (m.sy * e.profondita) / 2 }, c, e.rotazione)
+  let q = { x: b.x + p.x - m.p.x, y: b.y + p.y - m.p.y }
+  let accostato = { x: false, y: false }
+  if (dritto(e.rotazione) && !APERTURE.has(e.tipo)) {
+    const a = accostaPunto(q, bordi(doc, new Set([e.id])), 9 / o.k)
+    q = a.p
+    accostato = Math.abs(Math.cos((e.rotazione * Math.PI) / 180)) > 0.5 ? a : { x: a.y, y: a.x }
+  }
+  const loc = ruota(q, c, -e.rotazione)
+  const misura = (s: number, d: number, era: number, fermo: boolean) => (s ? Math.max(0.05, arrotonda(d * s + era / 2, o.griglia && !fermo ? 0.1 : 0.01)) : era)
+  return ridimensiona(e, misura(m.sx, loc.x - e.x, e.larghezza, accostato.x), misura(m.sy, loc.y - e.y, e.profondita, accostato.y), m.sx, m.sy)
+}
+
+/** Oggetto spostato di (dx, dy): si accosta a muri e oggetti; una fila continua quella vicina */
+export function spostaOggetto(doc: Documento, e: Oggetto, dx: number, dy: number, o: { k: number; griglia: boolean }): Oggetto {
+  const libero = { ...e, x: e.x + dx, y: e.y + dy }
+  if (arredo(e)?.uso === 'riga') {
+    const punti = doc.elementi.flatMap((x) => (x.id !== e.id && eOggetto(x) && arredo(x)?.uso === 'riga' ? capi(x) : []))
+    for (const c of capi(libero)) for (const q of punti) if (distanza(c, q) < 12 / o.k) return { ...libero, x: libero.x + q.x - c.x, y: libero.y + q.y - c.y }
+  }
+  const a = accosta(libero, bordi(doc, new Set([e.id])), 9 / o.k)
+  const passo = passoGriglia(o.k).passo
+  const asse = (v: number, s: number | null) => (s !== null ? v + s : o.griglia ? arrotonda(v, passo) : v)
+  return { ...libero, x: asse(libero.x, a.dx), y: asse(libero.y, a.dy) }
+}
+
+/**
+ * Oggetto con le misure nuove: il bordo opposto a (sx, sy) sta fermo (0 = si
+ * allarga da tutte e due le parti). Le file e i blocchi prendono pezzi interi.
+ */
+export function ridimensiona(e: Oggetto, larghezza: number, profondita: number, sx: number, sy: number): Oggetto {
+  const a = arredo(e)
+  const m = a && a.uso !== 'fisso' ? misuraArredo(a.id, larghezza, profondita) : { larghezza, profondita }
+  const c = ruota({ x: e.x + (sx * (m.larghezza - e.larghezza)) / 2, y: e.y + (sy * (m.profondita - e.profondita)) / 2 }, { x: e.x, y: e.y }, e.rotazione)
+  return { ...e, ...m, x: Math.round(c.x * 1e4) / 1e4, y: Math.round(c.y * 1e4) / 1e4 }
 }
 
 /** Sposta un elemento di (dx, dy) metri */

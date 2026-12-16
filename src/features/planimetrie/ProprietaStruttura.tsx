@@ -1,4 +1,4 @@
-import { Copy, Eye, EyeOff, FlipHorizontal2, Lock, LockOpen, Pencil, Plus, RectangleHorizontal, Replace, RotateCw, Ruler, Spline, Trash2, TriangleAlert, Unlink, X } from 'lucide-react'
+import { ChevronDown, Copy, Eye, EyeOff, FlipHorizontal2, Lock, LockOpen, Pencil, Plus, RectangleHorizontal, Replace, RotateCw, Ruler, Spline, Trash2, TriangleAlert, Unlink, Wrench, X } from 'lucide-react'
 import { conMouse } from '../../lib/mouse'
 import { useMemo, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
@@ -24,13 +24,14 @@ import {
   proposteStruttura,
   richiestaDa,
   rifaiStruttura,
-  sostegniConsigliati,
   sostegnoPrincipale,
   testoMisureModello,
   type FormaStruttura,
   type MappaLati,
   type PropostaStruttura,
 } from './allestimento'
+import { LatiStruttura } from './LatiStruttura'
+import { aggiungiSostegni, lungoLato, monta, pronta, rimettiSostegni, rimonta, togliSostegni, type Errore, type Montata } from './montaggio'
 import type { LavoroCompleto } from '../lavori/dati'
 import { Azione, CampoNumero, CampoTesto } from './Campi'
 import { SOSTEGNI, formatta, lunghezzaLato, metri, trovaVoce, type Documento, type Struttura, type Voce } from './modello'
@@ -53,6 +54,8 @@ export type AzioniStruttura = {
   applica: (d: Documento, seleziona?: string) => void
   /** strumento per mettere sostegni di quel tipo toccando la struttura */
   mettiSostegno: (voce: Voce) => void
+  /** mette subito un sostegno in quel punto della struttura (una torre porta il suo cubo) */
+  mettiIn: (s: Struttura, voce: Voce, dove: { lato: number; t: number }) => void
   /** strumento per aggiungere un traverso toccando due punti della struttura */
   traverso: () => void
   /** elenco dei tipi di struttura (per crearne uno di sostegno) */
@@ -78,8 +81,11 @@ type Props = {
 
 const NOMI: Record<string, string> = { torre: 'Torre', elevatrice: 'Torre elevatrice', motore: 'Motore' }
 
-export function ProprietaStruttura({ s, doc, vertice, verificata: v, modificabile, azioni: z }: Props) {
+export function ProprietaStruttura({ s: disegnata, doc, vertice, verificata: v, modificabile, azioni: z }: Props) {
   const dentro = useDentroLaterale()
+  // con i pezzi segnati, se tornano senza spostare niente; altrimenti com'è disegnata
+  const montata = useMemo(() => pronta(disegnata, doc.voci), [disegnata, doc.voci])
+  const s = montata ?? disegnata
   const voce = trovaVoce(doc, s.voce)
   const d = useMemo(() => dettaglioStruttura(s, doc.voci), [s, doc.voci])
   const appesi = useMemo(() => appesiA(doc, s).length, [doc, s])
@@ -88,8 +94,29 @@ export function ProprietaStruttura({ s, doc, vertice, verificata: v, modificabil
   const nodo = vertice !== null && vertice < s.nodi.length ? vertice : null
   const principale = sostegnoPrincipale(doc, s)
 
+  /** Cambio passato dal montaggio: si applica, o si dice perché non si può */
+  const applica = (r: Montata | Errore, fatto?: string) => {
+    if ('errore' in r) {
+      toast.error(r.errore)
+      return
+    }
+    z.trasforma(r.struttura, r.mappa)
+    if (r.struttura.nodi.length !== s.nodi.length) z.setVertice(null)
+    if (!r.chiude) toast.warning('Con questi pezzi l’anello non si chiude preciso: controlla le misure')
+    else if (fatto) toast.success(fatto)
+  }
+  const togli = (id: string) => {
+    const r = togliSostegni(s, doc.voci, new Set([id]))
+    applica(r)
+    if (r.cuboResta) toast.info('Il cubo resta: serve a chiudere l’anello con il lato di fronte')
+  }
+
   const campi: ReactNode[] = []
   const azioni: ReactNode[] = []
+  /** lunghezza e curva dei lati del punto scelto */
+  const campiNodo: ReactNode[] = []
+  /** cose che si usano di rado: stanno chiuse sotto «Altre azioni» */
+  const altre: ReactNode[] = []
 
   if (libera) {
     campi.push(<CampoTesto key="n" etichetta="Nome" valore={s.nome} cambia={(t) => t && z.trasforma({ ...s, nome: t })} />)
@@ -104,17 +131,23 @@ export function ProprietaStruttura({ s, doc, vertice, verificata: v, modificabil
       const a = s.nodi[l.a]
       const b = s.nodi[l.b]
       const nome = `${nodo + 1}–${altro + 1}`
-      campi.push(
-        <CampoNumero
-          key={`l${i}`}
-          etichetta={`Lato ${nome}`}
-          unita="m"
-          valore={lunghezzaLato(a, b, l.curva)}
-          min={0.1}
-          max={500}
-          cambia={(n) => z.trasforma(lunghezzaLatoDa(s, i, nodo, n))}
-        />,
-        <CampoNumero key={`r${i}`} etichetta={`Raggio ${nome} (0 = dritto)`} unita="m" valore={raggioLato(a, b, l.curva)} min={0} max={500} cambia={(n) => z.trasforma(curvaLato(s, i, n))} />,
+      if (l.pezzi && montata && l.curva === 0) {
+        campiNodo.push(
+          <CampoNumero
+            key={`l${i}`}
+            etichetta={`Lato ${nome}, senza giunti`}
+            unita="m"
+            valore={l.pezzi.reduce((t, x) => t + x, 0)}
+            min={0.5}
+            max={200}
+            cambia={(n) => applica(lungoLato(s, doc.voci, i, n))}
+          />,
+        )
+      } else {
+        campiNodo.push(<CampoNumero key={`l${i}`} etichetta={`Lato ${nome}`} unita="m" valore={lunghezzaLato(a, b, l.curva)} min={0.1} max={500} cambia={(n) => applica(rimonta(lunghezzaLatoDa(s, i, nodo, n), doc.voci))} />)
+      }
+      campiNodo.push(
+        <CampoNumero key={`r${i}`} etichetta={`Raggio ${nome} (0 = dritto)`} unita="m" valore={raggioLato(a, b, l.curva)} min={0} max={500} cambia={(n) => applica(rimonta(curvaLato(s, i, n), doc.voci))} />,
       )
     }
     const curvi = latiNodo.filter(({ l }) => l.curva !== 0)
@@ -133,7 +166,7 @@ export function ProprietaStruttura({ s, doc, vertice, verificata: v, modificabil
         disabled={!tolto}
         onClick={() => {
           if (!tolto) return
-          z.trasforma(tolto.struttura, tolto.mappa)
+          applica(rimonta(tolto.struttura, doc.voci, tolto.mappa))
           z.setVertice(null)
         }}
       >
@@ -143,7 +176,7 @@ export function ProprietaStruttura({ s, doc, vertice, verificata: v, modificabil
     for (const t of tipiSostegno) {
       const x = sostegnoSulNodo(doc, s, t, nodo)
       azioni.push(
-        <Azione key={`sn${t.id}`} icona={<Plus className="size-4" />} disabled={!x} onClick={() => x && z.trasforma({ ...s, sostegni: [...s.sostegni, x] })}>
+        <Azione key={`sn${t.id}`} icona={<Plus className="size-4" />} disabled={!x} onClick={() => x && z.mettiIn(s, t, x)}>
           {t.sigla} qui
         </Azione>,
       )
@@ -163,15 +196,15 @@ export function ProprietaStruttura({ s, doc, vertice, verificata: v, modificabil
     const chiusa = !eRing(s) ? chiudiAnello(s) : null
     const aperta = eRing(s) ? apriAnello(s) : null
     if (chiusa) {
-      azioni.push(
-        <Azione key="chiudi" icona={<RectangleHorizontal className="size-4" />} onClick={() => z.trasforma(chiusa)}>
+      altre.push(
+        <Azione key="chiudi" icona={<RectangleHorizontal className="size-4" />} onClick={() => applica(rimonta(chiusa, doc.voci))}>
           Chiudi ad anello
         </Azione>,
       )
     }
     if (aperta) {
-      azioni.push(
-        <Azione key="apri" icona={<Unlink className="size-4" />} onClick={() => z.trasforma(aperta.struttura, aperta.mappa)}>
+      altre.push(
+        <Azione key="apri" icona={<Unlink className="size-4" />} onClick={() => applica(rimonta(aperta.struttura, doc.voci, aperta.mappa))}>
           Apri l’anello
         </Azione>,
       )
@@ -190,6 +223,8 @@ export function ProprietaStruttura({ s, doc, vertice, verificata: v, modificabil
       >
         Duplica
       </Azione>,
+    )
+    altre.push(
       <Azione key="blocca" icona={s.bloccata ? <LockOpen className="size-4" /> : <Lock className="size-4" />} onClick={() => z.trasforma({ ...s, bloccata: !s.bloccata })}>
         {s.bloccata ? 'Sblocca' : 'Blocca'}
       </Azione>,
@@ -200,16 +235,18 @@ export function ProprietaStruttura({ s, doc, vertice, verificata: v, modificabil
   }
   if (libera) {
     if (voce) {
-      azioni.push(
+      altre.push(
         <Azione key="tipo" icona={<Pencil className="size-4" />} onClick={() => z.modificaVoce(voce.id)}>
           Modifica tipo {voce.sigla}
         </Azione>,
       )
     }
-    azioni.push(
+    altre.push(
       <Azione key="cambia" icona={<Replace className="size-4" />} onClick={z.cambiaTipo}>
         Cambia tipo
       </Azione>,
+    )
+    azioni.push(
       <Azione key="x" icona={<Trash2 className="size-4" />} pericolo onClick={z.elimina}>
         Elimina
       </Azione>,
@@ -278,10 +315,26 @@ export function ProprietaStruttura({ s, doc, vertice, verificata: v, modificabil
       {campi.length > 0 && <div className="mt-3 grid grid-cols-2 gap-2 @md:grid-cols-3 @2xl:grid-cols-4">{campi}</div>}
       {libera && nodo === null && s.modello && eForma(s.modello.forma) && <MisureModello key={s.id} s={s} doc={doc} lavoro={z.lavoro} trasforma={z.trasforma} />}
 
+      {!montata && voce && (
+        <div className="mt-3 rounded-xl bg-fuori/12 px-3 py-2.5 text-[14px]">
+          <p>
+            <b>Le misure non tornano con i pezzi veri.</b> Montandola, ogni lato prende la misura più vicina che si fa e i cubi vanno al loro posto.
+          </p>
+          {libera && (
+            <div className="mt-2 flex">
+              <Azione icona={<Wrench className="size-4" />} onClick={() => applica(monta(s, doc.voci, { disegnata: true }), `${s.nome} rimontata con i pezzi veri`)}>
+                Monta con i pezzi veri
+              </Azione>
+            </div>
+          )}
+        </div>
+      )}
+      {montata && voce && voce.pezzi.length > 0 && <LatiStruttura s={s} doc={doc} voce={voce} tipi={tipiSostegno} modificabile={libera} applica={applica} metti={(t, dove) => z.mettiIn(s, t, dove)} togli={(x) => togli(x.id)} />}
+
       {(perTipo.some((x) => x.lista.length) || (libera && nodo === null)) && (
         <div className="mt-3">
-          <p className="mb-1 ml-1 text-nota font-medium text-testo-tenue">Sostegni (torri e motori)</p>
-          {perTipo.every((x) => !x.lista.length) && <p className="ml-1 text-[13px] text-testo-tenue">Nessuno: la struttura non sa cosa la regge.</p>}
+          <p className="mb-1 ml-1 text-nota font-medium text-testo-tenue">Torri e motori</p>
+          {perTipo.every((x) => !x.lista.length) && <p className="ml-1 text-[13px] text-testo-tenue">Nessuno: scegli cosa la regge.</p>}
           <div className="flex flex-wrap gap-1.5">
             {perTipo.flatMap(({ t, lista }) =>
               lista.map((x) => {
@@ -290,7 +343,7 @@ export function ProprietaStruttura({ s, doc, vertice, verificata: v, modificabil
                   <span key={x.id} className="flex h-9 items-center gap-1 rounded-full pr-1 pl-2.5 text-[13px] font-semibold text-white tabular-nums" style={{ background: t.colore }} title={`${NOMI[t.simbolo] ?? t.nome}${n !== null ? ` sul punto ${n + 1}` : ''}`}>
                     {t.sigla}.{x.numero}
                     {libera ? (
-                      <button type="button" aria-label={`Togli ${t.sigla}.${x.numero}`} onClick={() => z.trasforma({ ...s, sostegni: s.sostegni.filter((y) => y.id !== x.id) })} className="flex size-9 items-center justify-center rounded-full active:bg-black/20">
+                      <button type="button" aria-label={`Togli ${t.sigla}.${x.numero}`} onClick={() => togli(x.id)} className="flex size-9 items-center justify-center rounded-full active:bg-black/20">
                         <X className="size-3.5" />
                       </button>
                     ) : (
@@ -310,7 +363,7 @@ export function ProprietaStruttura({ s, doc, vertice, verificata: v, modificabil
                   t={torre}
                   titolo={numeri.length === 1 ? `Torre ${t.sigla}.${numeri[0]}` : `${numeri.length} torri ${t.sigla}, ognuna`}
                   americana={voce}
-                  minima={s.quota}
+                  quota={s.quota}
                   modificabile={libera}
                   cambia={(p) => z.trasforma(conTorri(s, t.id, p))}
                 />
@@ -319,17 +372,17 @@ export function ProprietaStruttura({ s, doc, vertice, verificata: v, modificabil
           {libera && nodo === null && (
             <div className="mt-2 flex flex-wrap gap-1.5">
               {principale && (
-                <Azione icona={<Ruler className="size-4" />} onClick={() => z.trasforma(sostegniConsigliati(doc, s, principale))}>
+                <Azione icona={<Ruler className="size-4" />} onClick={() => applica(rimettiSostegni(doc, s, principale))}>
                   Rimetti {principale.sigla} secondo la campata
                 </Azione>
               )}
               {tipiSostegno.map((t) => (
                 <span key={t.id} className="contents">
-                  <Azione icona={<IconaVoce voce={t} dim={18} />} onClick={() => z.trasforma(sostegniAiNodi(doc, s, t))}>
+                  <Azione icona={<IconaVoce voce={t} dim={18} />} onClick={() => applica(aggiungiSostegni(s, doc.voci, sostegniAiNodi(doc, s, t).sostegni.slice(s.sostegni.length)))}>
                     {t.sigla} su ogni angolo
                   </Azione>
                   <Azione icona={<Plus className="size-4" />} onClick={() => z.mettiSostegno(t)}>
-                    Metti {t.sigla}
+                    {t.simbolo === 'torre' ? 'Metti torri' : t.simbolo === 'motore' ? 'Metti motori' : 'Metti elevatrici'} {t.sigla}
                   </Azione>
                 </span>
               ))}
@@ -341,8 +394,17 @@ export function ProprietaStruttura({ s, doc, vertice, verificata: v, modificabil
         </div>
       )}
 
-      {libera && nodo === null && <p className="mt-2 text-nota text-testo-tenue">{conMouse('Trascinala per spostarla con gli apparecchi appesi, il cerchio in alto per ruotarla. Tocca un punto per scriverne i lati o curvarli; trascina il «+» per aggiungerne uno.')}</p>}
+      {libera && nodo === null && <p className="mt-2 text-nota text-testo-tenue">{conMouse('Trascinala per spostarla con gli apparecchi appesi; dagli angoli si allarga e si stringe, un pezzo alla volta; il cerchio in alto la ruota.')}</p>}
       {azioni.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{azioni}</div>}
+      {altre.length > 0 && (
+        <details className="group mt-2">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-[14px] font-semibold text-primario">
+            {campiNodo.length ? 'Lunghezza e curva dei lati, altre azioni' : 'Altre azioni'} <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
+          </summary>
+          {campiNodo.length > 0 && <div className="mb-3 grid grid-cols-2 gap-2 @md:grid-cols-3 @2xl:grid-cols-4">{campiNodo}</div>}
+          <div className="flex flex-wrap gap-1.5">{altre}</div>
+        </details>
+      )}
     </section>
   )
 }

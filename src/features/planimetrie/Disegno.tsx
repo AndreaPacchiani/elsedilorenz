@@ -1,9 +1,12 @@
 import { createContext, memo, useContext, type ReactNode } from 'react'
 import { centroStruttura, dettaglioStruttura, giunti, latiStruttura, moduli, puntoSostegno } from './allestimento'
+import { arredo } from './arredi'
+import { SimboloArredo } from './SimboloArredo'
 import {
   APERTURE,
   SIMBOLI,
   ZONE,
+  angoliOggetto,
   area,
   distanza,
   eOggetto,
@@ -64,6 +67,8 @@ type Props = {
   carattere?: number
   /** anteprima piccola: solo nomi di oggetti e zone, niente sigle */
   miniatura?: boolean
+  /** muro scelto: le sue misure le mostra l'editor, da toccare per cambiarle */
+  senzaMisure?: string | null
   /** true = le strutture nascoste non si disegnano (nell'editor; nei file ci sono sempre) */
   nascondi?: boolean
 }
@@ -169,6 +174,15 @@ function ingombriParete(p: Parete, u: number): Ingombro[] {
   })
 }
 
+/** Palco, auto, sedie, transenne: i nomi delle zone ci stanno accanto (sui tetti no: lì sotto c'è posto) */
+function ingombroArredo(o: Oggetto): Ingombro[] {
+  const a = arredo(o)
+  if (o.tipo !== 'palco' && (!a || a.copertura)) return []
+  const xs = angoliOggetto(o).map((p) => p.x)
+  const ys = angoliOggetto(o).map((p) => p.y)
+  return [{ id: o.id, x: o.x, y: o.y, l: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }]
+}
+
 /** I lati dritti e orizzontali o verticali di un'americana */
 function ingombriStruttura(s: Struttura, sezione: number, u: number): Ingombro[] {
   return latiStruttura(s).flatMap((x) => {
@@ -195,7 +209,8 @@ function scritteZona(z: Zona, u: number, f: number, misure: boolean, verificata:
   const mh = (misure ? 17 : 10) * u * f
   const ml = (larghezzaTesto(testo, 12 * f) / 2 + 4) * u
   const [su, giu, sx, dx] = [Math.min(...ys) + mh, Math.max(...ys) - mh, Math.min(...xs) + ml, Math.max(...xs) - ml]
-  const posti = [c, { x: c.x, y: su }, { x: c.x, y: giu }, { x: dx + 2 * ml, y: c.y }, { x: sx - 2 * ml, y: c.y }, { x: c.x, y: su - 2 * mh }, { x: c.x, y: giu + 2 * mh }, { x: sx, y: su }, { x: dx, y: su }, { x: sx, y: giu }, { x: dx, y: giu }]
+  // prima i posti dentro la zona, poi quelli appena fuori
+  const posti = [c, { x: c.x, y: su }, { x: c.x, y: giu }, { x: sx, y: su }, { x: dx, y: su }, { x: sx, y: giu }, { x: dx, y: giu }, { x: sx, y: c.y }, { x: dx, y: c.y }, { x: dx + 2 * ml, y: c.y }, { x: sx - 2 * ml, y: c.y }, { x: c.x, y: su - 2 * mh }, { x: c.x, y: giu + 2 * mh }]
   return { chiave: z.id, testo, dim: 12 * f, righe: misure ? 2 : 1, posti, sempre: true }
 }
 
@@ -235,7 +250,7 @@ function Freccia({ da, a, u, colore, spessore = 2 }: { da: Punto; a: Punto; u: n
 }
 
 /** Simbolo dell'oggetto in coordinate locali (centro in 0,0, non ruotato) */
-function Simbolo({ o, u }: { o: Oggetto; u: number }) {
+export function Simbolo({ o, u }: { o: Oggetto; u: number }) {
   const w = o.larghezza
   const d = o.profondita
   const x0 = -w / 2
@@ -274,6 +289,7 @@ function Simbolo({ o, u }: { o: Oggetto; u: number }) {
     case 'pilastro':
       return <rect x={x0} y={y0} width={w} height={d} fill={GRIGIO} stroke={INCHIOSTRO} strokeWidth={linea} />
     case 'ostacolo':
+      if (arredo(o)) return <SimboloArredo modello={o.modello} larghezza={w} profondita={d} u={u} />
       return (
         <>
           <rect x={x0} y={y0} width={w} height={d} fill="#d1d5db" stroke={INCHIOSTRO} strokeWidth={linea} />
@@ -609,7 +625,7 @@ function DisegnoApparecchio({ a, voce, u, interattivo, posto }: { a: Apparecchio
   )
 }
 
-export const Disegno = memo(function Disegno({ doc, pxPerM, ui = 1, sfondoUrl, misure = true, interattivo = false, attivo, tenue = null, allestimento = true, nascondi = false, carattere = 1, miniatura = false }: Props) {
+export const Disegno = memo(function Disegno({ doc, pxPerM, ui = 1, sfondoUrl, misure = true, interattivo = false, attivo, tenue = null, allestimento = true, nascondi = false, carattere = 1, miniatura = false, senzaMisure = null }: Props) {
   const u = ui / pxPerM
   const v = doc.scalaVerificata
   const s = doc.sfondo
@@ -619,8 +635,9 @@ export const Disegno = memo(function Disegno({ doc, pxPerM, ui = 1, sfondoUrl, m
   const zone = doc.elementi.filter((e): e is Zona => e.tipo === 'zona')
   const pareti = doc.elementi.filter((e): e is Parete => e.tipo === 'parete')
   const oggetti = doc.elementi.filter(eOggetto)
-  // prima gli oggetti, poi le aperture (che "tagliano" il muro)
-  const ordinati = [...oggetti.filter((o) => !APERTURE.has(o.tipo)), ...oggetti.filter((o) => APERTURE.has(o.tipo))]
+  // dal basso: palchi, tetti (gazebo, tendoni), gli altri oggetti, poi le aperture (che "tagliano" il muro)
+  const strato = (o: Oggetto) => (APERTURE.has(o.tipo) ? 3 : o.tipo === 'palco' ? 0 : arredo(o)?.copertura ? 1 : 2)
+  const ordinati = [...oggetti].sort((a, b) => strato(a) - strato(b))
   const voci = new Map(doc.voci.map((x) => [x.id, x]))
   const strutture = allestimento ? doc.elementi.filter((e): e is Struttura => e.tipo === 'struttura' && !(nascondi && e.nascosta) && e.lati.length > 0) : []
   // dall'alto: prima quello che sta più in basso
@@ -646,10 +663,10 @@ export const Disegno = memo(function Disegno({ doc, pxPerM, ui = 1, sfondoUrl, m
       ...zone.map((z) => scritteZona(z, u, f, misure, v)),
       // in miniatura le sigle sono puntini illeggibili: bastano i simboli
       ...(miniatura ? [] : [...perStruttura.map((x) => x.nome), ...perStruttura.flatMap((x) => x.sostegni), ...conVoce.map(({ a, voce }) => scritteApparecchio(a, voce, u, f))]),
-      ...(misure ? pareti.flatMap((p) => misureLati(p.id, p, u, f, v)) : []),
+      ...(misure ? pareti.filter((p) => p.id !== senzaMisure).flatMap((p) => misureLati(p.id, p, u, f, v)) : []),
       ...(miniatura ? [] : perStruttura.flatMap((x) => x.misure)),
     ],
-    [...conVoce.filter((x) => !SIMBOLI[x.voce.simbolo].superficie).map(({ a, voce }) => ingombroApparecchio(a, voce, u)), ...pareti.flatMap((p) => ingombriParete(p, u))],
+    [...conVoce.filter((x) => !SIMBOLI[x.voce.simbolo].superficie).map(({ a, voce }) => ingombroApparecchio(a, voce, u)), ...pareti.flatMap((p) => ingombriParete(p, u)), ...oggetti.flatMap(ingombroArredo)],
     u,
     // nei file (ui > 1) c'è tutto: lì non si può ingrandire per leggere
     ui <= 1,
@@ -677,7 +694,7 @@ export const Disegno = memo(function Disegno({ doc, pxPerM, ui = 1, sfondoUrl, m
           <DisegnoZona posto={posto} key={z.id} z={z} u={u} misure={misure} verificata={v} interattivo={ia} />
         ))}
         {pareti.map((p) => (
-          <DisegnoParete posto={posto} key={p.id} p={p} u={u} misure={misure} verificata={v} interattivo={ia} />
+          <DisegnoParete posto={posto} key={p.id} p={p} u={u} misure={misure && p.id !== senzaMisure} verificata={v} interattivo={ia} />
         ))}
         {ordinati.map((o) => (
           <DisegnoOggetto posto={posto} key={o.id} o={o} u={u} interattivo={ia} />

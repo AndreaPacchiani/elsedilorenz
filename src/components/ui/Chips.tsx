@@ -1,7 +1,7 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { gsap, useGSAP } from '../../lib/animazioni'
 
-type Opzione<T extends string> = { valore: T; etichetta: string; n?: number }
+type Opzione<T extends string> = { valore: T; etichetta: string; n?: number; icona?: ReactNode }
 
 type Props<T extends string> = {
   opzioni: Opzione<T>[]
@@ -79,6 +79,7 @@ export function Chips<T extends string>({ opzioni, valore, cambia, etichetta }: 
               attiva ? 'text-su-primario' : 'bg-testo/[0.07] text-testo active:bg-testo/[0.12]',
             ].join(' ')}
           >
+            {o.icona}
             {o.etichetta}
             {o.n !== undefined && <span className={attiva ? 'opacity-80' : 'text-testo-tenue'}>{o.n}</span>}
           </button>

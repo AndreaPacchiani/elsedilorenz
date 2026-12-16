@@ -59,8 +59,6 @@ function nuovoSostegno(doc: Documento, simbolo: Simbolo, americana: Voce | null,
       profondita: sez,
       alto: sez,
       base: trova(inventario, /\bbase(plate|ment)?\b|piastra|\bcroce\b/i),
-      sleeve: trova(inventario, /sleeve/i),
-      top: trova(inventario, /top ?section|cerniera|hinge/i),
     }
   }
   const articolo = RICERCA[simbolo] ? trova(inventario, RICERCA[simbolo]!) : null
@@ -354,7 +352,7 @@ export function NuovaStruttura({ doc, lavoro, stato, setStato, creaAmericana, mo
           {tipoNuovo && (
             <p className="mt-1 ml-1 text-nota text-testo-tenue">
               Si crea il tipo {tipoNuovo.sigla} «{tipoNuovo.nome}»
-              {tipoNuovo.simbolo === 'torre' ? `: base ${tipoNuovo.base?.nome ?? 'da scegliere'}, sleeve ${tipoNuovo.sleeve?.nome ?? 'da scegliere'}` : tipoNuovo.articolo ? '' : ': articolo del magazzino da scegliere'}. Controllalo poi nella legenda.
+              {tipoNuovo.simbolo === 'torre' ? `: base ${tipoNuovo.base?.nome ?? 'da scegliere'}, con il cubo dell’americana in cima` : tipoNuovo.articolo ? '' : ': articolo del magazzino da scegliere'}. Controllalo poi nella legenda.
             </p>
           )}
           {!info.soloNodi && sostegno && americana && <p className="mt-1 ml-1 text-nota text-testo-tenue">Sugli angoli e lungo i lati, al massimo ogni {fmtM(americana.campata)} (campata indicativa del tipo {americana.sigla}).</p>}

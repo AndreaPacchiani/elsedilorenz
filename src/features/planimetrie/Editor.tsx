@@ -32,16 +32,26 @@ import { SchermataErrore } from '../inventario/SchermataErrore'
 import { useLavoro } from '../lavori/dati'
 import {
   aggancia,
+  cambiaForma,
+  filaTra,
   manigliaVicina,
   maniglie,
   passoGriglia,
   riferimento,
   sposta,
+  spostaForma,
+  spostaOggetto,
   suMuro,
+  tiraBordo,
+  tiraForma,
   trascinaManiglia,
   type Guida,
   type Maniglia,
 } from './aggancio'
+import { arredo, misuraArredo, pezziArredo, testoPezzi } from './arredi'
+import { MisureVive } from './MisureVive'
+import { accosta, accostaPunto, apertureDi, assi, bordi, lato as latoDi, puntiForma, quantiLati, spostaParete, trasformaParete, type Cambiata } from './stanze'
+import { bloccato, conSeguito, nelRiquadro, passoGruppo, riassunto, riquadroGruppo, sceglibili, spostaGruppo, togliGruppo } from './gruppo'
 import { PannelloAllestimento, type VistaPannello } from './PannelloAllestimento'
 import { AFFIANCATA_DA, creaColonna, Laterale, spazioCoperto } from './contestoLaterale'
 import { ColonnaPannelli, PannelloLaterale, type VoceColonna } from './Laterale'
@@ -57,10 +67,10 @@ import {
   trascinaApparecchio,
   trasformaOggetto,
   cambiaTipo,
-  aggiungiTraverso,
   centroStruttura,
   dettaglioStruttura,
   famigliaDi,
+  giunti,
   nascosti,
   posaStruttura,
   puntoSuStruttura,
@@ -69,6 +79,7 @@ import {
   nuovaTorre,
   nuovoApparecchio,
   nuovoSostegno,
+  misureStruttura,
   prossimoNumero,
   puntoSostegno,
   quotaAppeso,
@@ -77,42 +88,49 @@ import {
   spezzaLato,
   strutturaVicina,
   suStruttura,
+  testoMisure,
   trasforma,
   type MappaLati,
   type PuntoStruttura,
 } from './allestimento'
+import { aggiungiSostegno, arriviTraverso, conAmericana, lunghezzeDritte, mettiTraverso, monta, montabile, pezziVicini, postiTorre, postoVicino, scalaDisegno, pronta, trascinaNodo } from './montaggio'
 import { cambiaSfondo, leggiPlanimetria, usePlanimetria, type Planimetria } from './dati'
 import { Disegno } from './Disegno'
 import {
-  applicaScala,
   applicaScalaSfondo,
   distanza,
   eOggetto,
   ePoligonale,
   metri,
+  APERTURE,
   nuovaParete,
   nuovaQuota,
+  nuovoArredo,
   nuovaZona,
   nuovoOggetto,
   nuovoTesto,
   puntiElemento,
+  proiezioneSegmento,
   puntiLato,
   riquadro,
   riquadroDocumento,
-  stanzaRettangolare,
   angoliOggetto,
   eRuotabile,
+  formatta,
+  nuovoId,
   SOSTEGNI,
   trovaVoce,
   VERSIONE_DOCUMENTO,
   type Documento,
   type Elemento,
   type Livello,
+  type Oggetto,
+  type Poligonale,
   type Punto,
   type Struttura,
   type Voce,
 } from './modello'
-import { BarraDisegno, BarraStrumenti, MenuEditor, Proprieta, type OpzioniStruttura, type Strumento } from './Pannelli'
+import { BarraDisegno, BarraInsieme, BarraStrumenti, MenuEditor, Proprieta, type OpzioniStruttura, type Strumento } from './Pannelli'
 import { cancellaBozza, leggiBozza, useSalvataggio, type StatoSalvataggio } from './salvataggio'
 
 // three.js pesa: si scarica solo quando si apre la vista 3D
@@ -130,19 +148,26 @@ const Vista3d = lazy(() => import('./Vista3d'))
 type Vista = { x: number; y: number; k: number }
 
 type Gesto =
-  | { tipo: 'attesa'; id: number; inizio: Punto; bersaglio: string | null; maniglia: Maniglia | null; /** elementi sotto il dito, dal più alto */ sotto: string[] }
+  | { tipo: 'attesa'; id: number; inizio: Punto; bersaglio: string | null; maniglia: Maniglia | null; /** elementi sotto il dito, dal più alto */ sotto: string[]; /** si stanno scegliendo più elementi */ insieme: boolean }
   | { tipo: 'pan'; id: number; ultimo: Punto }
   /** ignora: strutture già sopra l'apparecchio quando lo si è preso (non lo prendono finché il dito non se ne va) */
   | { tipo: 'sposta'; id: number; inizio: Punto; prima: Documento; el: Elemento; ignora: Map<string, number> }
   /** el: l'elemento da trascinare (per una struttura col «+» è già spezzato: «mappa» dice dove finiscono gli appesi) */
   | { tipo: 'maniglia'; id: number; maniglia: Maniglia; prima: Documento; el: Elemento; mappa?: MappaLati }
-  | { tipo: 'mira'; id: number }
+  /** strumenti di disegno. a = dove si è premuto: trascinando si disegna da lì (stanze, misure, file di transenne) */
+  | { tipo: 'mira'; id: number; inizio: Punto; a: Punto; tira: boolean }
+  /** tutti gli scelti insieme (tutti = anche quelli che vanno con loro) */
+  | { tipo: 'gruppo'; id: number; inizio: Punto; prima: Documento; tutti: Set<string> }
+  /** riquadro che sceglie quello che c'è dentro */
+  | { tipo: 'riquadro'; id: number; a: Punto }
   | { tipo: 'pinch'; d0: number; k0: number; m0: Punto; prima: Documento }
   | { tipo: 'sfondo'; id: number; inizio: Punto; prima: Documento }
 
 const K_MIN = 0.3
 const K_MAX = 3000
 const SOGLIA_TOCCO = 8
+/** trascinamento per disegnare: un po' di più, così un tocco incerto resta un tocco */
+const SOGLIA_DISEGNO = 12
 
 /**
  * Vista che mostra tutto il disegno (o 20 × 14 m se è vuoto) nella parte
@@ -181,9 +206,10 @@ function useStoria(iniziale: Documento) {
     }, []),
     /** cambio provvisorio (durante un trascinamento) */
     anteprima: useCallback((d: Documento) => setS((v) => ({ ...v, presente: d })), []),
+    /** se = solo se il disegno è ancora questo */
     annulla: useCallback(
-      () =>
-        setS((v) => (v.passato.length ? { passato: v.passato.slice(0, -1), presente: v.passato[v.passato.length - 1], futuro: [v.presente, ...v.futuro] } : v)),
+      (se?: Documento) =>
+        setS((v) => (v.passato.length && (!se || v.presente === se) ? { passato: v.passato.slice(0, -1), presente: v.passato[v.passato.length - 1], futuro: [v.presente, ...v.futuro] } : v)),
       [],
     ),
     ripeti: useCallback(
@@ -318,7 +344,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
   const torna = useTorna()
   const lavoro = useLavoro(p.lavoro_id)
   const storia = useStoria(iniziale.documento)
-  const { doc, applica, anteprima } = storia
+  const { doc, applica, anteprima, annulla } = storia
   const [nome, setNome] = useState(iniziale.nome)
   const [sfondoPath, setSfondoPath] = useState(p.sfondo_path)
   const sfondoUrl = useUrlFoto(sfondoPath)
@@ -328,7 +354,25 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
     modificabile && p.documento.sfondo && !p.documento.scalaVerificata && p.documento.elementi.length === 0 ? { tipo: 'scala' } : { tipo: 'seleziona' },
   )
   const [selezione, setSelezione] = useState<string | null>(null)
-  const [vertice, setVertice] = useState<number | null>(null)
+  /** più elementi scelti insieme (null = se ne sceglie uno alla volta). anche = pure quelli dell'altro livello */
+  const [insieme, setInsieme] = useState<{ ids: ReadonlySet<string>; anche: boolean } | null>(null)
+  /** riquadro che si sta trascinando per sceglierli (metri) */
+  const [riquadroScelta, setRiquadroScelta] = useState<{ a: Punto; b: Punto } | null>(null)
+  const [vertice, setVerticeGrezzo] = useState<number | null>(null)
+  /** muro scelto della stanza (o lato della zona) */
+  const [lato, setLatoGrezzo] = useState<number | null>(null)
+  const setVertice = useCallback((i: number | null) => {
+    setVerticeGrezzo(i)
+    setLatoGrezzo(null)
+  }, [])
+  const setLato = (i: number | null) => {
+    setVerticeGrezzo(null)
+    setLatoGrezzo(i)
+  }
+  /** angoli delle stanze: a squadra (di solito) o liberi */
+  const [liberi, setLiberi] = useState(false)
+  /** dove è cominciato il trascinamento che disegna */
+  const [partenza, setPartenza] = useState<Punto | null>(null)
   const [bozza, setBozza] = useState<Punto[]>([])
   const [cursore, setCursore] = useState<{ p: Punto; guida: Guida } | null>(null)
   /** apparecchio trascinato: struttura che si illumina (dove si appende) e cosa succede lasciandolo */
@@ -381,6 +425,9 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
     setCalibra(null)
     setNuovoTestoIn(null)
     setCursore(null)
+    setPartenza(null)
+    setInsieme(null)
+    setRiquadroScelta(null)
     // nella vista 3D si usano solo scelta, traverso e sostegni: per disegnare si torna alla pianta
     if (s.tipo !== 'seleziona' && s.tipo !== 'traverso' && s.tipo !== 'sostegno') setVista3d(false)
     if (s.tipo !== 'seleziona') {
@@ -389,7 +436,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
       // si comincia a disegnare: il pannello non deve coprire il foglio
       colonna.faSpazio()
     }
-  }, [colonna])
+  }, [colonna, setVertice])
 
   const setLivello = (l: Livello) => {
     setStrumento({ tipo: 'seleziona' })
@@ -397,6 +444,39 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
     setVertice(null)
     setLivelloGrezzo(l)
     if (l === 'allestimento') setMostraAllestimento(true)
+  }
+
+  /** Avviso con il suo «Annulla» (sul telefono l'avviso copre quello in alto). Vale finché il disegno è ancora quello */
+  const avvisaTolti = useCallback((testo: string, dopo: Documento) => {
+    toast.success(testo, { action: { label: 'Annulla', onClick: () => annulla(dopo) } })
+  }, [annulla])
+
+  // ----- più elementi insieme -----
+  /** quelli che si possono prendere: del livello in uso, o di tutti e due */
+  const prendibili = (anche = insieme?.anche ?? false) => sceglibili(docVisibile, anche ? null : livello)
+  const scelti = useMemo(() => {
+    if (!insieme) return []
+    const ids = new Set(insieme.ids)
+    if (riquadroScelta) for (const e of nelRiquadro(sceglibili(docVisibile, insieme.anche ? null : livello), riquadroScelta.a, riquadroScelta.b)) ids.add(e.id)
+    return docVisibile.elementi.filter((e) => ids.has(e.id) && !bloccato(e))
+  }, [insieme, riquadroScelta, docVisibile, livello])
+  /** si comincia a sceglierne più di uno (tenendo quello già scelto) */
+  const scegliInsieme = (altri: string[] = []) => {
+    const prima = selezione
+    setStrumento({ tipo: 'seleziona' })
+    setSelezione(null)
+    setVertice(null)
+    setVista3d(false)
+    setInsieme({ ids: new Set([...(el && prima && !bloccato(el) ? [prima] : []), ...altri]), anche: false })
+  }
+  const scegliTutto = () => setInsieme((g) => ({ ids: new Set(prendibili(g?.anche).map((e) => e.id)), anche: g?.anche ?? false }))
+  const eliminaInsieme = () => {
+    if (!insieme || !scelti.length) return
+    const d = togliGruppo(doc, new Set(scelti.map((e) => e.id)))
+    const n = doc.elementi.length - d.elementi.length
+    applica(d)
+    setInsieme({ ...insieme, ids: new Set() })
+    avvisaTolti(n === 1 ? 'Tolto 1 elemento' : `Tolti ${n} elementi`, d)
   }
 
   /** tipo dell'allestimento che si sta mettendo */
@@ -534,6 +614,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
       setStrumentoGrezzo({ tipo: 'seleziona' })
       setSelezione(nuovo.id)
       setVertice(null)
+      setCursore(null)
       portaInVista(nuovo)
     }
   }
@@ -544,12 +625,17 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
         toast.error(`${x.nome} è bloccata: sbloccala per eliminarla`)
         return
       }
-      // tolto il palco, quello che ci stava sopra scende a terra
-      applica(x && eOggetto(x) ? trasformaOggetto(doc, x, null) : { ...doc, elementi: doc.elementi.filter((e) => e.id !== id) })
+      // una stanza porta via le sue porte; tolto il palco, quello che ci stava sopra scende a terra
+      if (x?.tipo === 'parete') {
+        const n = apertureDi(doc, x).length
+        const d = trasformaParete(doc, x, null)
+        applica(d)
+        if (n) avvisaTolti(`Tolti i muri e ${n === 1 ? 'la loro apertura' : `le loro ${n} aperture`}`, d)
+      } else applica(x && eOggetto(x) ? trasformaOggetto(doc, x, null) : { ...doc, elementi: doc.elementi.filter((e) => e.id !== id) })
       setSelezione(null)
       setVertice(null)
     },
-    [applica, doc],
+    [applica, avvisaTolti, doc, setVertice],
   )
 
   /** Modifica dal pannello delle proprietà */
@@ -559,15 +645,69 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
     if (vecchio?.tipo === 'struttura' && nuovo.tipo === 'struttura') applica(trasforma(doc, vecchio, nuovo))
     // il palco si porta dietro quello che ci sta sopra (anche cambiando altezza)
     else if (vecchio && eOggetto(vecchio) && eOggetto(nuovo)) applica(trasformaOggetto(doc, vecchio, nuovo))
+    // le porte sono spesse come il loro muro
+    else if (vecchio?.tipo === 'parete' && nuovo.tipo === 'parete' && vecchio.spessore !== nuovo.spessore) applica(trasformaParete(doc, vecchio, nuovo))
     else applica(sostituisci(doc, nuovo.id, nuovo))
   }
 
-  /** Punto agganciato per gli strumenti di disegno */
-  const puntoDisegno = (m: Punto): { p: Punto; guida: Guida } => {
+  /** Stanza o zona cambiata dal pannello o dalle misure sul disegno */
+  const cambiaStanza = (prima: Poligonale, r: Cambiata) => {
+    if (!(prima.tipo === 'parete' && r.el.tipo === 'parete' && prima.chiusa !== r.el.chiusa) && r.el.punti.length === prima.punti.length && r.el.punti.every((q, i) => distanza(q, prima.punti[i]) < 1e-6)) {
+      toast.error('Con questa misura i muri si incrocerebbero')
+      return
+    }
+    applica(cambiaForma(doc, prima, r))
+    if (r.el.punti.length !== prima.punti.length) setVertice(null)
+  }
+  /** Porta o finestra in mezzo al muro scelto */
+  const apriNelMuro = (p: Poligonale, i: number, tipo: 'porta' | 'finestra') => {
+    const { a, b } = latoDi(p, i)
+    aggiungi(suMuro(nuovoOggetto(tipo, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }), doc, v.k))
+  }
+
+  /** Strumenti che disegnano trascinando: si preme dove comincia e si lascia dove finisce */
+  const tirabile =
+    strumento.tipo === 'stanza' ||
+    strumento.tipo === 'quota' ||
+    strumento.tipo === 'zona' ||
+    (strumento.tipo === 'oggetto' && !APERTURE.has(strumento.oggetto) && arredo(strumento)?.uso !== 'fisso')
+
+  /** Quello che nasce andando da «da» a q (o toccando q, se da è null): si vede mentre si disegna ed è quello che resta */
+  function cosaNasce(da: Punto | null, q: Punto): Elemento | null {
+    const [x, y] = da ? [Math.min(da.x, q.x), Math.min(da.y, q.y)] : [q.x, q.y]
+    const [l, h] = da ? [Math.abs(q.x - da.x), Math.abs(q.y - da.y)] : [0, 0]
+    if (strumento.tipo === 'stanza') return l >= 0.3 && h >= 0.3 ? nuovaParete(puntiForma(strumento.forma, x, y, l, h), true) : null
+    if (strumento.tipo === 'zona') return da && l >= 0.1 && h >= 0.1 ? nuovaZona(puntiForma('rettangolo', x, y, l, h), strumento.genere) : null
+    if (strumento.tipo !== 'oggetto') return null
+    if (APERTURE.has(strumento.oggetto)) return suMuro(nuovoOggetto(strumento.oggetto, q), doc, v.k)
+    const id = arredo(strumento)?.id
+    const rotazione = strumento.rotazione ?? 0
+    const o: Oggetto = { ...(id ? nuovoArredo(id, q) : nuovoOggetto(strumento.oggetto, q)), rotazione }
+    if (da && id && arredo(strumento)?.uso === 'riga') return filaTra(o, da, q)
+    if (da && l >= 0.1 && h >= 0.1) {
+      // girato di 90° la sua larghezza è l'altezza del rettangolo
+      const [w, d] = Math.abs(Math.sin((rotazione * Math.PI) / 180)) > 0.5 ? [h, l] : [l, h]
+      return { ...o, ...(id ? misuraArredo(id, w, d) : { larghezza: w, profondita: d }), x: x + l / 2, y: y + h / 2 }
+    }
+    const a = accosta(o, bordi(doc, new Set()), 10 / v.k)
+    return { ...o, x: o.x + (a.dx ?? 0), y: o.y + (a.dy ?? 0) }
+  }
+
+  /** Punto agganciato per gli strumenti di disegno (inizio = da dove si sta trascinando) */
+  const puntoDisegno = (m: Punto, inizio: Punto | null = partenza): { p: Punto; guida: Guida } => {
+    if (strumento.tipo === 'stanza' || strumento.tipo === 'oggetto' || (strumento.tipo === 'zona' && inizio)) {
+      const oggetto = strumento.tipo === 'oggetto'
+      const riga = oggetto && arredo(strumento)?.uso === 'riga'
+      // un oggetto si mette dove si tocca, non sull'angolo della stanza vicina
+      const g = aggancia(oggetto && !riga && !inizio ? { ...doc, elementi: [] } : doc, m, { k: v.k, griglia, da: riga ? inizio : null, livello })
+      if (g.guida === 'vertice' || g.guida === 'angolo' || (oggetto && !inizio)) return g
+      const a = accostaPunto(m, oggetto ? bordi(doc, new Set()) : assi(doc, ''), 10 / v.k)
+      return a.x || a.y ? { p: { x: a.x ? a.p.x : g.p.x, y: a.y ? a.p.y : g.p.y }, guida: 'muro' } : g
+    }
     if (strumento.tipo === 'traverso') {
       // sul lato della struttura (sull'angolo vicino; il secondo punto a squadra col primo)
       const s = doc.elementi.find((e) => e.id === strumento.struttura)
-      const x = s?.tipo === 'struttura' ? puntoSuStruttura(s, m, v.k, strumento.primo?.punto) : null
+      const x = s?.tipo === 'struttura' ? puntoPerTraverso(s, m, v.k) : null
       return x ? { p: x.punto, guida: x.t === 0 || x.t === 1 ? 'vertice' : 'muro' } : { p: m, guida: null }
     }
     if ((strumento.tipo === 'apparecchio' && appendibile(voceAttiva)) || strumento.tipo === 'sostegno') {
@@ -575,6 +715,9 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
       const st = strutturaVicina(docVisibile, m, v.k)
       if (st) {
         if (strumento.tipo === 'sostegno') {
+          // una torre va sugli angoli o tra due pezzi: si vede subito dove finisce
+          const posto = voceAttiva?.simbolo === 'torre' ? postoVicino(st.struttura, doc.voci, m) : null
+          if (posto) return { p: posto.p, guida: 'vertice' }
           const nodo = st.struttura.nodi.find((n) => distanza(n, m) < 14 / v.k)
           if (nodo) return { p: nodo, guida: 'vertice' }
         }
@@ -586,8 +729,8 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
     const da =
       strumento.tipo === 'parete' || strumento.tipo === 'zona' || strumento.tipo === 'struttura'
         ? (bozza[bozza.length - 1] ?? null)
-        : strumento.tipo === 'quota' && bozza.length === 1
-          ? bozza[0]
+        : strumento.tipo === 'quota'
+          ? (inizio ?? bozza[0] ?? null)
           : null
     // calibrando sull'immagine non si aggancia alla griglia (conta il punto preciso)
     return aggancia(doc, m, { k: v.k, griglia: griglia && strumento.tipo !== 'scala', da, extra: bozza, livello })
@@ -599,8 +742,13 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
     let s = nuovaStruttura(doc, voceAttiva, punti, chiusa, opzStruttura.quota)
     const sostegno = opzStruttura.sostegno ? trovaVoce(doc, opzStruttura.sostegno) : null
     if (sostegno) s = sostegniAiNodi(doc, s, sostegno)
+    // restano i pezzi mostrati mentre si disegna (7 m → 3 + 3 + 1); i cubi si aggiungono
+    const r = monta(s, doc.voci, { disegnata: true, soloPezzi: true })
+    s = r.struttura
     applica({ ...doc, elementi: [...doc.elementi, s] })
-    toast.success(`${s.nome} messa: puoi disegnarne un’altra o premere Fine`)
+    const cubi = montabile(s, doc.voci) ? giunti(s, voceAttiva, doc.voci).filter((g) => g === 'cubo').length : 0
+    if (!r.chiude) toast.warning(`${s.nome}: con questi pezzi l’anello non si chiude preciso. Prova a farlo a squadra.`)
+    else toast.success(`${s.nome} messa: ${testoMisure(misureStruttura(s))}${cubi ? `, ${cubi} ${cubi === 1 ? 'cubo compreso' : 'cubi compresi'}` : ''}`)
   }
 
   /** Mette la struttura di «Nuova struttura» con il centro in p, e la seleziona */
@@ -611,18 +759,18 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
     toast.success(`${s.nome} messa: ${d.testo}`)
   }
   /** Traverso tra due punti di una struttura: nascono i cubi a T; sostegni e appesi seguono */
-  const mettiTraverso = (s: Struttura, a: PuntoStruttura, b: PuntoStruttura) => {
-    const r = aggiungiTraverso(s, a, b)
-    if (!r) {
-      toast.error('Qui il traverso non va: scegli un punto su un altro lato')
+  const posaTraverso = (s: Struttura, a: PuntoStruttura, b: PuntoStruttura) => {
+    const r = mettiTraverso(s, doc.voci, a, b)
+    if ('errore' in r) {
+      toast.error(r.errore)
       return false
     }
     applica(trasforma(doc, s, r.struttura, r.mappa))
     setStrumento({ tipo: 'seleziona' })
     setSelezione(s.id)
     setVertice(null)
-    const nuovo = r.struttura.lati[r.struttura.lati.length - 1]
-    toast.success(`Traverso di ${metri(distanza(r.struttura.nodi[nuovo.a], r.struttura.nodi[nuovo.b]))}: ${dettaglioStruttura(r.struttura, doc.voci).testo}`)
+    if (!r.chiude) toast.warning('Il traverso non torna preciso con i pezzi: mettilo a squadra, su due punti uno di fronte all’altro')
+    else    toast.success(`Traverso di ${metri(r.metri)}: ${dettaglioStruttura(r.struttura, doc.voci).testo}`)
     return true
   }
   /** Centro dello schermo sulla pianta (agganciato alla griglia) */
@@ -649,12 +797,17 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
   )
 
   /** Il dito si è alzato su questo punto (strumenti di disegno) */
-  function metti(m: Punto) {
-    const { p: q } = puntoDisegno(m)
+  function metti(m: Punto, inizio: Punto | null = null) {
+    const { p: q } = puntoDisegno(m, inizio)
     switch (strumento.tipo) {
       case 'parete':
       case 'struttura':
       case 'zona': {
+        if (inizio) {
+          const z = cosaNasce(inizio, q)
+          if (z) aggiungi(z)
+          return
+        }
         const ultimo = bozza[bozza.length - 1]
         if (ultimo && distanza(ultimo, q) < 1e-6) return
         if (bozza.length >= 3 && distanza(bozza[0], q) < 1e-6) {
@@ -670,22 +823,28 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
       case 'stanza':
       case 'quota':
       case 'scala': {
-        if (!bozza.length) {
+        const a = inizio ?? bozza[0]
+        if (!a) {
           setBozza([q])
           return
         }
-        const a = bozza[0]
         setBozza([])
         if (distanza(a, q) < 0.01) return
         if (strumento.tipo === 'stanza') {
-          aggiungi(stanzaRettangolare(Math.min(a.x, q.x), Math.min(a.y, q.y), Math.abs(q.x - a.x), Math.abs(q.y - a.y)))
+          const s = cosaNasce(a, q)
+          if (s) aggiungi(s)
+          else toast.error('Troppo stretta: trascina in diagonale, da un angolo a quello opposto')
         } else if (strumento.tipo === 'quota') aggiungi(nuovaQuota(a, q))
         else setCalibra({ a, b: q })
         return
       }
       case 'oggetto': {
-        const o = suMuro(nuovoOggetto(strumento.oggetto, q), doc, v.k)
-        aggiungi(o)
+        const o = cosaNasce(inizio, q)
+        if (!o) return
+        const uso = arredo(strumento)?.uso
+        // auto e transenne si mettono una dopo l'altra; il resto si sceglie, così lo si allarga subito
+        if (uso === 'fisso' || uso === 'riga') applica({ ...doc, elementi: [...doc.elementi, o] })
+        else aggiungi(o)
         return
       }
       case 'testo':
@@ -734,6 +893,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
     const nuovo = sposta(el, dx, dy)
     if (el.tipo === 'struttura' && nuovo.tipo === 'struttura') return { doc: trasforma(prima, el, nuovo), su: null, testo: null }
     if (eOggetto(el) && eOggetto(nuovo)) return { doc: trasformaOggetto(prima, el, suMuro(nuovo, prima, k)), su: null, testo: null }
+    if (el.tipo === 'parete') return { doc: spostaParete(prima, el, dx, dy), su: null, testo: null }
     return { doc: sostituisci(prima, el.id, nuovo), su: null, testo: null }
   }
   /** L'apparecchio appeso portato giù, sul palco o a terra sotto di lui (null se non è appeso) */
@@ -743,12 +903,23 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
     return { app: giu, testo: pianoSotto(doc, a) > 0 ? 'Metti sul palco' : 'Metti a terra' }
   }
 
+  /** Dove parte o arriva un traverso: sugli angoli e tra due pezzi, se la struttura è montata a pezzi */
+  function puntoPerTraverso(s: Struttura, m: Punto, k: number) {
+    const primo = strumento.tipo === 'traverso' ? strumento.primo?.punto : undefined
+    const x = puntoSuStruttura(s, m, k, primo)
+    // dopo il primo punto si va dritti di fronte, se si tocca lì vicino
+    const fronte = primo && arriviTraverso(s, primo).sort((a, b) => distanza(a.p, m) - distanza(b.p, m))[0]
+    if (fronte && distanza(fronte.p, m) < Math.max(1.5, 40 / k)) return { lato: fronte.lato, t: fronte.t, punto: fronte.p }
+    const posto = x && postoVicino(s, doc.voci, m)
+    return posto ? { lato: posto.lato, t: posto.t, punto: posto.p } : x
+  }
+
   /** Un punto del traverso, dalla pianta o dalla vista 3D (k = pixel per metro lì) */
   function puntoTraverso(m: Punto, k: number) {
     if (strumento.tipo !== 'traverso') return
     const s = doc.elementi.find((e) => e.id === strumento.struttura)
     if (s?.tipo !== 'struttura') return
-    const x = puntoSuStruttura(s, m, k, strumento.primo?.punto)
+    const x = puntoPerTraverso(s, m, k)
     if (!x) {
       toast.error(`${conMouse('Tocca')} ${s.nome}: il traverso parte e arriva sulla struttura`)
       return
@@ -758,7 +929,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
       setBozza([x.punto])
       return
     }
-    mettiTraverso(s, strumento.primo, x)
+    posaTraverso(s, strumento.primo, x)
   }
 
   /** Un sostegno del tipo in uso sotto la struttura s, vicino a q (dalla pianta o dalla vista 3D) */
@@ -780,12 +951,37 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
     }
     const x = nuovoSostegno(doc, s, voceAttiva, q, k)
     if (!x) return
+    const posto = voceAttiva.simbolo === 'torre' ? postoVicino(s, doc.voci, q) : null
+    mettiSostegnoIn(s, voceAttiva, posto ?? x)
+  }
+
+  /** Mette il sostegno in quel punto del lato. Una torre porta il suo cubo: la struttura si allunga, gli appesi seguono */
+  function mettiSostegnoIn(s: Struttura, voce: Voce, dove: PuntoStruttura) {
+    const x = { id: nuovoId(), voce: voce.id, numero: prossimoNumero(doc, voce.id), lato: dove.lato, t: dove.t }
     const p = puntoSostegno(s, x)
     if (s.sostegni.some((y) => distanza(puntoSostegno(s, y), p) < 0.05)) {
       toast.error('Qui c’è già un sostegno')
       return
     }
-    applica(sostituisci(doc, s.id, { ...s, sostegni: [...s.sostegni, x] }))
+    const r = aggiungiSostegno(s, doc.voci, x)
+    if ('errore' in r) {
+      toast.error(r.errore)
+      return
+    }
+    applica(trasforma(doc, s, r.struttura, r.mappa))
+    setVertice(null)
+    const sigla = `${voce.sigla}.${x.numero}`
+    if (!r.chiude) toast.warning(`${sigla} messa, ma con il suo cubo l’anello non si chiude preciso: controlla i pezzi`)
+    else if (voce.simbolo === 'torre' && r.cubi) {
+      toast.success(`${sigla}: ${r.cubi === 1 ? 'aggiunto il suo cubo' : `aggiunti ${r.cubi} cubi${r.cubi === 2 ? ' (uno anche di fronte, così l’anello si chiude)' : ', così l’anello si chiude'}`}. Ora è ${testoMisure(misureStruttura(r.struttura))}`)
+    }
+  }
+
+  /** Di 90 gradi: quello che si sta mettendo o l'oggetto scelto */
+  function gira() {
+    const g = (n: number) => ((n + 90 + 180) % 360) - 180
+    if (strumento.tipo === 'oggetto') setStrumentoGrezzo({ ...strumento, rotazione: g(strumento.rotazione ?? 0) })
+    else if (strumento.tipo === 'seleziona' && el && eOggetto(el)) cambiaElemento({ ...el, rotazione: g(el.rotazione) })
   }
 
   // ----- puntatore -----
@@ -803,12 +999,15 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
     if (puntatori.current.size === 2) {
       // secondo dito: zoom; si annulla quello che stava facendo il primo
       const g = gesto.current
-      const prima = g && (g.tipo === 'sposta' || g.tipo === 'maniglia' || g.tipo === 'sfondo') ? g.prima : doc
+      const prima = g && (g.tipo === 'sposta' || g.tipo === 'gruppo' || g.tipo === 'maniglia' || g.tipo === 'sfondo') ? g.prima : doc
       if (prima !== doc) anteprima(prima)
       const [a, b] = [...puntatori.current.values()]
       const c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
       gesto.current = { tipo: 'pinch', d0: Math.max(10, distanza(a, b)), k0: v.k, m0: aMondo(c), prima }
       setCursore(null)
+      setPartenza(null)
+      setRiquadroScelta(null)
+      setAggancio(null)
       return
     }
     if (puntatori.current.size > 2) return
@@ -824,8 +1023,9 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
     }
     if (modificabile && strumento.tipo !== 'seleziona') {
       if (calibra || nuovoTestoIn) return
-      gesto.current = { tipo: 'mira', id: e.pointerId }
-      setCursore(puntoDisegno(aMondo(s)))
+      const c = puntoDisegno(aMondo(s), null)
+      gesto.current = { tipo: 'mira', id: e.pointerId, inizio: s, a: c.p, tira: false }
+      setCursore(c)
       return
     }
     const m = aMondo(s)
@@ -839,7 +1039,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
           .filter((x): x is string => !!x),
       ),
     ]
-    gesto.current = { tipo: 'attesa', id: e.pointerId, inizio: s, bersaglio, maniglia, sotto }
+    gesto.current = { tipo: 'attesa', id: e.pointerId, inizio: s, bersaglio, maniglia, sotto, insieme: modificabile && (!!insieme || (!maniglia && e.pointerType === 'mouse' && (e.shiftKey || e.ctrlKey || e.metaKey))) }
   }
 
   function muovi(e: PE<SVGSVGElement>) {
@@ -862,23 +1062,36 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
     }
     if (g.id !== e.pointerId) return
     if (g.tipo === 'mira') {
-      setCursore(puntoDisegno(aMondo(s)))
+      if (!g.tira && tirabile && !bozza.length && distanza(s, g.inizio) >= SOGLIA_DISEGNO) {
+        g.tira = true
+        setPartenza(g.a)
+      }
+      setCursore(puntoDisegno(aMondo(s), g.tira ? g.a : null))
       return
     }
     if (g.tipo === 'attesa') {
       if (distanza(s, g.inizio) < (e.pointerType === 'mouse' ? 3 : SOGLIA_TOCCO)) return
+      if (g.insieme) {
+        const p = aMondo(g.inizio)
+        const r = riquadroGruppo(scelti)
+        const centro = r && S({ x: (r.minX + r.maxX) / 2, y: (r.minY + r.maxY) / 2 })
+        // si prende uno degli scelti (o la maniglia al centro): si spostano tutti
+        if (scelti.length && ((centro && distanza(centro, g.inizio) < 26) || g.sotto.some((id) => scelti.some((x) => x.id === id)))) {
+          gesto.current = { tipo: 'gruppo', id: g.id, inizio: p, prima: doc, tutti: conSeguito(doc, new Set(scelti.map((x) => x.id))) }
+        } else {
+          if (!insieme) scegliInsieme()
+          gesto.current = { tipo: 'riquadro', id: g.id, a: p }
+        }
+        muovi(e)
+        return
+      }
+      const preso = modificabile && e.pointerType === 'mouse' && g.bersaglio !== selezione ? doc.elementi.find((x) => x.id === g.bersaglio && eOggetto(x) && x.tipo !== 'palco') : undefined
       if (g.maniglia && el) {
         let elemento = el
         let man = g.maniglia
         // il "+" a metà lato aggiunge un punto e lo trascina
         let mappa: MappaLati | undefined
-        if (man.tipo === 'medio' && ePoligonale(el)) {
-          const punti = [...el.punti]
-          punti.splice(man.i + 1, 0, man.p)
-          elemento = { ...el, punti }
-          man = { tipo: 'vertice', i: man.i + 1, p: man.p }
-          setVertice(man.i)
-        } else if (man.tipo === 'medio' && el.tipo === 'struttura') {
+        if (man.tipo === 'medio' && el.tipo === 'struttura') {
           // il lato diventa due: il punto nuovo è l'ultimo nodo
           const r = spezzaLato(el, man.i)
           elemento = r.struttura
@@ -886,7 +1099,19 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
           man = { tipo: 'vertice', i: el.nodi.length, p: man.p }
           setVertice(man.i)
         } else if (man.tipo === 'vertice') setVertice(man.i)
+        else if (man.tipo === 'lato') setLato(man.i)
         gesto.current = { tipo: 'maniglia', id: g.id, maniglia: man, prima: doc, el: elemento, mappa }
+      } else if (modificabile && g.bersaglio === selezione && el?.tipo === 'parete' && el.chiusa) {
+        // un muro della stanza si tira da qualunque punto (tutta la stanza si sposta dal centro)
+        const p = aMondo(g.inizio)
+        const i = latoVicino(el, p)
+        setLato(i)
+        gesto.current = { tipo: 'maniglia', id: g.id, maniglia: { tipo: 'lato', i, p, angolo: 0 }, prima: doc, el }
+      } else if (preso) {
+        // con il mouse un oggetto si prende e si sposta subito, senza sceglierlo prima
+        setSelezione(preso.id)
+        setVertice(null)
+        gesto.current = { tipo: 'sposta', id: g.id, inizio: aMondo(g.inizio), prima: doc, el: preso, ignora: new Map() }
       } else if (modificabile && g.bersaglio && g.bersaglio === selezione && el && !fermo) {
         // una struttura si porta dietro gli apparecchi appesi; un apparecchio appeso si può staccare
         const ignora = el.tipo === 'apparecchio' ? struttureVicine(doc, el, v.k) : new Map<string, number>()
@@ -906,6 +1131,16 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
       return
     }
     const m = aMondo(s)
+    if (g.tipo === 'riquadro') {
+      setRiquadroScelta({ a: g.a, b: m })
+      return
+    }
+    if (g.tipo === 'gruppo') {
+      const d = passoGruppo(g.prima, g.tutti, m.x - g.inizio.x, m.y - g.inizio.y, { k: v.k, griglia })
+      anteprima(spostaGruppo(g.prima, new Set(scelti.map((x) => x.id)), d.x, d.y, v.k, g.tutti))
+      setAggancio({ su: null, testo: `Spostati di ${metri(Math.hypot(d.x, d.y), doc.scalaVerificata)}` })
+      return
+    }
     if (g.tipo === 'sfondo') {
       const sf = g.prima.sfondo
       if (sf) anteprima({ ...g.prima, sfondo: { ...sf, x: sf.x + m.x - g.inizio.x, y: sf.y + m.y - g.inizio.y } })
@@ -914,6 +1149,14 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
     if (g.tipo === 'sposta') {
       let dx = m.x - g.inizio.x
       let dy = m.y - g.inizio.y
+      if (ePoligonale(g.el)) {
+        anteprima(spostaForma(g.prima, g.el, dx, dy, { k: v.k, griglia }))
+        return
+      }
+      if (eOggetto(g.el) && !APERTURE.has(g.el.tipo)) {
+        anteprima(trasformaOggetto(g.prima, g.el, spostaOggetto(g.prima, g.el, dx, dy, { k: v.k, griglia })))
+        return
+      }
       const r0 = riferimento(g.el)
       if (griglia) {
         const { passo } = passoGriglia(v.k)
@@ -927,7 +1170,26 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
       return
     }
     if (g.tipo === 'maniglia') {
+      if (ePoligonale(g.el)) {
+        anteprima(tiraForma(g.prima, g.el, g.maniglia, m, { k: v.k, griglia, libero: liberi || e.shiftKey }))
+        return
+      }
+      if (g.maniglia.tipo === 'bordo' && eOggetto(g.el)) {
+        anteprima(trasformaOggetto(g.prima, g.el, tiraBordo(g.prima, g.el, g.maniglia, m, { k: v.k, griglia, libero: false })))
+        return
+      }
       const agganciato = g.maniglia.tipo === 'vertice' || g.maniglia.tipo === 'estremo' ? aggancia(g.prima, m, { k: v.k, griglia, escludi: g.el.id }).p : m
+      if (g.el.tipo === 'struttura' && g.maniglia.tipo === 'vertice') {
+        // gli angoli scattano sulle misure che si fanno con i pezzi; un anello a squadra resta a squadra
+        const r = trascinaNodo(g.el, doc.voci, g.maniglia.i, agganciato, e.shiftKey)
+        const com0 = g.prima.elementi.find((x) => x.id === g.el.id)
+        const { mappa } = g
+        if (com0?.tipo === 'struttura') {
+          anteprima(trasforma(g.prima, com0, r.struttura, mappa ? (l, t) => { const x = mappa(l, t); return x && r.mappa(x.lato, x.t) } : r.mappa))
+          setAggancio({ su: null, testo: r.chiude ? testoMisure(misureStruttura(r.struttura)) : 'Così non si chiude preciso con i pezzi' })
+        }
+        return
+      }
       const nuovo = trascinaManiglia(g.el, g.maniglia, agganciato, { griglia, fine: e.shiftKey || !griglia })
       // la struttura com'era nel documento: da lì si ritrovano gli appesi
       const prima = g.prima.elementi.find((x) => x.id === g.el.id)
@@ -952,27 +1214,64 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
     if (g.id !== e.pointerId) return
     gesto.current = null
     setAggancio(null)
+    setPartenza(null)
+    setRiquadroScelta(null)
     if (annullato) {
-      if (g.tipo === 'sposta' || g.tipo === 'maniglia' || g.tipo === 'sfondo') anteprima(g.prima)
+      if (g.tipo === 'sposta' || g.tipo === 'gruppo' || g.tipo === 'maniglia' || g.tipo === 'sfondo') anteprima(g.prima)
       setCursore(null)
       return
     }
     if (g.tipo === 'mira') {
-      metti(aMondo(posizione(e)))
+      metti(aMondo(posizione(e)), g.tira ? g.a : null)
       if (e.pointerType !== 'mouse') setCursore(null)
       return
     }
-    if (g.tipo === 'sposta' || g.tipo === 'maniglia' || g.tipo === 'sfondo') {
+    if (g.tipo === 'riquadro') {
+      const presi = nelRiquadro(prendibili(), g.a, aMondo(posizione(e))).map((x) => x.id)
+      setInsieme((x) => ({ ids: new Set([...(x?.ids ?? []), ...presi]), anche: x?.anche ?? false }))
+      return
+    }
+    if (g.tipo === 'sposta' || g.tipo === 'gruppo' || g.tipo === 'maniglia' || g.tipo === 'sfondo') {
       applica(doc, g.prima)
       return
     }
     if (g.tipo === 'attesa') {
+      if (g.insieme) {
+        // un tocco aggiunge, un altro tocco lascia fuori
+        const x = doc.elementi.find((q) => q.id === g.bersaglio)
+        if (!x) return
+        if (bloccato(x)) {
+          toast.error(`${x.tipo === 'struttura' ? x.nome : 'Questo'} è bloccata: sbloccala per spostarla o eliminarla`)
+          return
+        }
+        if (!insieme) {
+          scegliInsieme(x.id === selezione ? [] : [x.id])
+          return
+        }
+        const ids = new Set(insieme.ids)
+        if (!ids.delete(x.id)) ids.add(x.id)
+        setInsieme({ ...insieme, ids })
+        return
+      }
       // tocco senza movimento: selezione
       if (g.maniglia?.tipo === 'vertice') {
         setVertice(g.maniglia.i === vertice ? null : g.maniglia.i)
         return
       }
-      if (g.maniglia) return
+      if (g.maniglia?.tipo === 'lato') {
+        setLato(g.maniglia.i === lato ? null : g.maniglia.i)
+        return
+      }
+      // (al centro della stanza può esserci qualcosa da scegliere)
+      if (g.maniglia && (g.maniglia.tipo !== 'centro' || !g.bersaglio)) return
+      // un tocco su un muro della stanza già scelta sceglie quel muro
+      if (modificabile && el?.tipo === 'parete' && g.bersaglio === selezione) {
+        const i = latoVicino(el, aMondo(g.inizio))
+        if (i !== lato) {
+          setLato(i)
+          return
+        }
+      }
       // un altro tocco su quello già selezionato prende quello sotto
       // (es. il sub sotto il line array appeso nello stesso punto)
       const i = g.bersaglio && g.bersaglio === selezione ? g.sotto.indexOf(g.bersaglio) : -1
@@ -1013,9 +1312,19 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
         if (strumento.tipo === 'traverso') setStrumento({ tipo: 'seleziona' })
         else if (bozza.length) setBozza([])
         else if (strumento.tipo !== 'seleziona') setStrumento({ tipo: 'seleziona' })
+        else if (insieme) setInsieme(null)
         else setSelezione(null)
+      } else if (ctrl && e.key.toLowerCase() === 'a' && !modale && !vista3d) {
+        e.preventDefault()
+        if (!insieme) scegliInsieme()
+        scegliTutto()
+      } else if (e.key.toLowerCase() === 'r' && !ctrl && !e.altKey && !modale && !vista3d) {
+        gira()
       } else if (e.key === 'Enter' && bozza.length && !modale) {
         concludi(false)
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && insieme && !modale) {
+        e.preventDefault()
+        eliminaInsieme()
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && selezione && !modale) {
         // (una struttura bloccata non si elimina: lo dice «elimina»)
         e.preventDefault()
@@ -1024,7 +1333,8 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
     }
     window.addEventListener('keydown', tasto)
     return () => window.removeEventListener('keydown', tasto)
-  }, [modificabile, storia, bozza, strumento, selezione, elimina, concludi, setStrumento, vista3d])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modificabile, storia, bozza, strumento, selezione, insieme, scelti, livello, elimina, concludi, setStrumento, vista3d])
 
   // ----- calibrazione -----
   function applicaCalibrazione(reale: number, soloImmagine: boolean) {
@@ -1036,7 +1346,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
       // il disegno è già giusto: si ingrandisce solo l'immagine, tenendo fermo il primo punto
       applica(applicaScalaSfondo(doc, f, calibra.a))
     } else {
-      applica(applicaScala(doc, f))
+      applica(scalaDisegno(doc, f))
       setVista((w) => (w ? { ...w, k: w.k / f } : w))
     }
     setCalibra(null)
@@ -1050,12 +1360,16 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
   const lf = forte * v.k
 
   const anteprimaDisegno = useMemo(() => {
-    if (!cursore && !bozza.length) return null
-    const pts = cursore ? [...bozza, cursore.p] : bozza
-    return pts
-  }, [bozza, cursore])
+    if (strumento.tipo === 'oggetto' || (!cursore && !bozza.length)) return null
+    const primi = partenza ? [partenza] : bozza
+    return cursore ? [...primi, cursore.p] : primi
+  }, [bozza, cursore, partenza, strumento.tipo])
+  /** quello che nasce lasciando qui */
+  const nascente = modificabile && cursore && !vista3d ? cosaNasce(partenza ?? (strumento.tipo === 'stanza' ? (bozza[0] ?? null) : null), cursore.p) : null
 
   const S = aSchermo
+  /** elemento scelto: le sue misure stanno sul disegno e si toccano per scriverle */
+  const misureVive = modificabile && strumento.tipo === 'seleziona' && !vista3d && !!el && !!vista
   const strumentoDisegno = modificabile && strumento.tipo !== 'seleziona'
 
   // misura del segmento in disegno, sopra il dito
@@ -1064,11 +1378,21 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
     const a = anteprimaDisegno[anteprimaDisegno.length - 2]
     const b = anteprimaDisegno[anteprimaDisegno.length - 1]
     const sb = S(b)
-    if (strumento.tipo === 'stanza') {
+    if (strumento.tipo === 'stanza' || (strumento.tipo === 'zona' && partenza)) {
       misuraCorrente = { testo: `${metri(Math.abs(b.x - a.x), doc.scalaVerificata)} × ${metri(Math.abs(b.y - a.y), doc.scalaVerificata)}`, dove: { x: sb.x, y: sb.y - 44 } }
     } else {
-      misuraCorrente = { testo: metri(distanza(a, b), doc.scalaVerificata || strumento.tipo === 'scala'), dove: { x: sb.x, y: sb.y - 44 } }
+      const d = distanza(a, b)
+      const len = strumento.tipo === 'struttura' ? lunghezzeDritte(voceAttiva) : []
+      const pezzi = len.length && d > 0.3 ? pezziVicini(d, len) : null
+      misuraCorrente = { testo: metri(d, doc.scalaVerificata || strumento.tipo === 'scala') + (pezzi ? ` → ${pezzi.map((x) => formatta(x)).join(' + ')}` : ''), dove: { x: sb.x, y: sb.y - 44 } }
     }
+  }
+
+  if (cursore && partenza && nascente && eOggetto(nascente)) {
+    const pezzi = testoPezzi(nascente)
+    const larga = metri(nascente.larghezza, doc.scalaVerificata)
+    const misura = arredo(nascente)?.uso === 'riga' ? larga : `${larga} × ${metri(nascente.profondita, doc.scalaVerificata)}`
+    misuraCorrente = { testo: pezzi ? `${pezzi} · ${misura}` : misura, dove: { x: S(cursore.p).x, y: S(cursore.p).y - 44 } }
   }
 
   const stato = salvataggio.stato
@@ -1083,6 +1407,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
         verificata={doc.scalaVerificata}
         modificabile={modificabile}
         cambia={cambiaElemento}
+        forma={{ lato, setLato, liberi, setLiberi, cambia: cambiaStanza, apri: apriNelMuro }}
         suMuro={(o) => suMuro(o, doc, v.k)}
         suStruttura={(a) => suStruttura(a, docVisibile, v.k)}
         aTerra={aTerra}
@@ -1096,6 +1421,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
             }
           },
           mettiSostegno: (t) => usaVoce(t),
+          mettiIn: mettiSostegnoIn,
           lavoro: lavoro.data ?? null,
           traverso: () => el.tipo === 'struttura' && setStrumento({ tipo: 'traverso', struttura: el.id, primo: null }),
           apriTipi: () => apriPannello({ tipo: 'tipi', famiglia: 'struttura' }),
@@ -1139,7 +1465,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
           </div>
           {modificabile && (
             <>
-              <button type="button" onClick={storia.annulla} disabled={!storia.puoAnnullare} aria-label="Annulla" title="Annulla l’ultima modifica (Ctrl+Z)" className="flex size-11 items-center justify-center rounded-full text-primario active:bg-superficie-2 disabled:text-testo-tenue disabled:opacity-60 lg:w-auto lg:gap-2 lg:px-4">
+              <button type="button" onClick={() => storia.annulla()} disabled={!storia.puoAnnullare} aria-label="Annulla" title="Annulla l’ultima modifica (Ctrl+Z)" className="flex size-11 items-center justify-center rounded-full text-primario active:bg-superficie-2 disabled:text-testo-tenue disabled:opacity-60 lg:w-auto lg:gap-2 lg:px-4">
                 <Undo2 className="size-5" />
                 <span className="hidden text-[16px] font-semibold lg:inline">Annulla</span>
               </button>
@@ -1169,6 +1495,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
             valore={vista3d ? '3d' : 'pianta'}
             cambia={(v) => {
               if (v === '3d' && strumento.tipo !== 'seleziona' && strumento.tipo !== 'traverso' && strumento.tipo !== 'sostegno') setStrumento({ tipo: 'seleziona' })
+              if (v === '3d') setInsieme(null)
               setVista3d(v === '3d')
             }}
           />
@@ -1245,10 +1572,11 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
                 sfondoUrl={sfondoUrl.data}
                 misure={misure}
                 interattivo={!strumentoDisegno}
-                attivo={livello}
-                tenue={livello === 'ambiente' ? 'allestimento' : null}
-                allestimento={mostraAllestimento || livello === 'allestimento'}
+                attivo={insieme?.anche ? undefined : livello}
+                tenue={livello === 'ambiente' && !insieme?.anche ? 'allestimento' : null}
+                allestimento={mostraAllestimento || livello === 'allestimento' || !!insieme?.anche}
                 carattere={(dim?.l ?? 0) >= 1024 ? 1.2 : 1}
+                senzaMisure={misureVive ? el?.id : null}
               />
             </g>
           )}
@@ -1257,7 +1585,17 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
           {aggancio?.su && <Illuminata s={doc.elementi.find((e) => e.id === aggancio.su)} S={S} />}
 
           {/* Selezione e maniglie (in pixel dello schermo) */}
-          {el && <Selezione el={el} S={S} k={v.k} vertice={vertice} modificabile={modificabile && !fermo} />}
+          {el && <Selezione el={el} S={S} k={v.k} vertice={vertice} lato={lato} modificabile={modificabile && !fermo} />}
+
+          {/* Più elementi scelti insieme, e il riquadro che li prende */}
+          {insieme && <Insieme scelti={scelti} S={S} k={v.k} riquadro={riquadroScelta} />}
+
+          {/* Dove può andare una torre (o un traverso): angoli, punte e giunzioni tra i pezzi */}
+          {modificabile && (strumento.tipo === 'traverso' || (strumento.tipo === 'sostegno' && voceAttiva?.simbolo === 'torre')) && (
+            <Posti strutture={docVisibile.elementi.filter((e): e is Struttura => e.tipo === 'struttura' && (strumento.tipo !== 'traverso' || e.id === strumento.struttura))} voci={doc.voci} S={S} torre={strumento.tipo === 'sostegno'} primo={strumento.tipo === 'traverso' ? strumento.primo?.punto : undefined} />
+          )}
+          {/* Struttura scelta: le giunzioni tra i pezzi */}
+          {el?.tipo === 'struttura' && strumento.tipo === 'seleziona' && <Giunzioni s={el} voci={doc.voci} S={S} k={v.k} />}
 
           {/* Struttura da mettere: segue il dito (o sta al centro dello schermo) */}
           {vista && strumento.tipo === 'modello' && modificabile && (
@@ -1266,9 +1604,16 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
             </g>
           )}
 
+          {/* Quello che nasce lasciando qui: stanza, transenne, auto… */}
+          {vista && nascente && (
+            <g transform={`translate(${v.x} ${v.y}) scale(${v.k})`} opacity={0.65} pointerEvents="none">
+              <Disegno doc={{ ...doc, sfondo: null, elementi: [nascente] }} pxPerM={v.k} misure={false} />
+            </g>
+          )}
+
           {/* Disegno in corso */}
           {anteprimaDisegno && anteprimaDisegno.length > 0 && (
-            <AnteprimaDisegno punti={anteprimaDisegno} S={S} strumento={strumento} colore={voceAttiva?.colore} />
+            <AnteprimaDisegno punti={anteprimaDisegno} S={S} strumento={strumento} colore={voceAttiva?.colore} rettangolo={!!partenza} />
           )}
           {calibra && (
             <g pointerEvents="none">
@@ -1277,7 +1622,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
               <circle cx={S(calibra.b).x} cy={S(calibra.b).y} r={6} fill="#d97706" />
             </g>
           )}
-          {cursore && strumentoDisegno && (
+          {cursore && strumentoDisegno && !(nascente && eOggetto(nascente) && !partenza) && (
             <g pointerEvents="none">
               {cursore.guida === 'vertice' ? (
                 <rect x={S(cursore.p).x - 7} y={S(cursore.p).y - 7} width={14} height={14} fill="none" stroke="#2563eb" strokeWidth={2} />
@@ -1307,6 +1652,10 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
             </g>
           )}
         </svg>
+
+        {misureVive && el && (ePoligonale(el) || eOggetto(el)) && (
+          <MisureVive key={el.id} el={el} S={S} k={v.k} vista={{ l: (dim?.l ?? 0) - coperto.destra, h: (dim?.h ?? 0) - coperto.basso }} verificata={doc.scalaVerificata} cambiaForma={(r) => ePoligonale(el) && cambiaStanza(el, r)} cambia={cambiaElemento} />
+        )}
 
         {/* Avvisi sopra il foglio, al centro della parte che si vede */}
         <div className="pointer-events-none absolute top-2 left-0 flex flex-col items-center gap-1.5 px-3" style={{ right: coperto.destra }} hidden={vista3d}>
@@ -1435,8 +1784,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
           }}
           creaStanza={(l, h) => {
             const c = aggancia(doc, aMondo({ x: (dim?.l ?? 0) / 2, y: (dim?.h ?? 0) / 2 }), { k: v.k, griglia: true }).p
-            const nuova = stanzaRettangolare(c.x - l / 2, c.y - h / 2, l, h)
-            aggiungi(nuova)
+            if (strumento.tipo === 'stanza') aggiungi(nuovaParete(puntiForma(strumento.forma, c.x - l / 2, c.y - h / 2, l, h), true))
           }}
           applicaCalibrazione={applicaCalibrazione}
           annullaCalibrazione={() => setCalibra(null)}
@@ -1445,13 +1793,38 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
             setNuovoTestoIn(null)
           }}
           cambiaGenere={(g) => setStrumentoGrezzo({ tipo: 'zona', genere: g })}
-          cambiaOggetto={(t) => setStrumentoGrezzo({ tipo: 'oggetto', oggetto: t })}
+          cambiaForma={(f) => setStrumentoGrezzo({ tipo: 'stanza', forma: f })}
+          cambiaOggetto={setStrumento}
+          ruotaOggetto={gira}
           fine={() => setStrumento({ tipo: 'seleziona' })}
           voce={voceAttiva}
-          messi={voceAttiva ? doc.elementi.filter((e) => e.tipo === 'apparecchio' && e.voce === voceAttiva.id).length : 0}
+          messi={
+            voceAttiva
+              ? doc.elementi.filter((e) => e.tipo === 'apparecchio' && e.voce === voceAttiva.id).length
+              : strumento.tipo === 'oggetto' && strumento.modello
+                ? doc.elementi.reduce((n, e) => n + (eOggetto(e) && e.modello === strumento.modello ? pezziArredo(e)[0] * pezziArredo(e)[1] : 0), 0)
+                : 0
+          }
           struttura={opzStruttura}
           setStruttura={setOpzStruttura}
           cambiaTipo={() => voceAttiva && apriPannello({ tipo: 'tipi', famiglia: voceAttiva.famiglia })}
+        />
+      )}
+      {insieme && modificabile && !vista3d && (
+        <BarraInsieme
+          quanti={scelti.length}
+          testo={riassunto(scelti, doc)}
+          altro={docVisibile.elementi.some((e) => e.livello !== livello) ? (livello === 'ambiente' ? 'Anche l’allestimento' : 'Anche l’ambiente') : null}
+          anche={insieme.anche}
+          cambiaAnche={() => {
+            // togliendo l'altro livello, i suoi elementi escono dal gruppo
+            const miei = new Set(doc.elementi.filter((e) => e.livello === livello).map((e) => e.id))
+            setInsieme({ ids: insieme.anche ? new Set([...insieme.ids].filter((id) => miei.has(id))) : insieme.ids, anche: !insieme.anche })
+          }}
+          tutti={scegliTutto}
+          nessuno={() => setInsieme({ ...insieme, ids: new Set() })}
+          elimina={eliminaInsieme}
+          fine={() => setInsieme(null)}
         />
       )}
       {proprieta && el && (
@@ -1473,9 +1846,13 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
           strumento={strumento}
           cambia={setStrumento}
           livello={livello}
+          conScala={!!doc.sfondo && !doc.scalaVerificata}
+          vaiAmbiente={() => setLivello('ambiente')}
           famigliaAttiva={voceAttiva?.famiglia ?? null}
           apriTipi={(f) => apriPannello({ tipo: 'tipi', famiglia: f })}
           apriPannello={(t) => apriPannello({ tipo: t })}
+          insieme={!!insieme}
+          scegliInsieme={() => !insieme && scegliInsieme()}
         />
       )}
       {!modificabile && <div className="pb-safe bg-superficie" />}
@@ -1537,7 +1914,10 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
             } else if (app?.tipo === 'struttura') {
               if (v.simbolo !== 'americana') toast.error('Una struttura è fatta d’americana: scegli un tipo d’americana')
               else {
-                if (app.voce !== v.id) applica(sostituisci(d, app.id, { ...app, voce: v.id }))
+                if (app.voce !== v.id) {
+                  const r = pronta(app, d.voci) ? conAmericana(app, d.voci, v) : { struttura: { ...app, voce: v.id }, mappa: undefined }
+                  applica(trasforma(d, app, r.struttura, r.mappa))
+                }
                 toast.success(`${app.nome}: ora è ${v.sigla} · ${v.nome}`)
               }
             } else usaVoce(v)
@@ -1576,6 +1956,35 @@ function linea(a: Punto, b: Punto) {
 }
 
 const BLU = '#2563eb'
+const QUATTRO_FRECCE = 'M -9 0 H 9 M 0 -9 V 9 M -6 -3 L -9 0 L -6 3 M 6 -3 L 9 0 L 6 3 M -3 -6 L 0 -9 L 3 -6 M -3 6 L 0 9 L 3 6'
+
+/** Lato della stanza più vicino a p */
+function latoVicino(e: Poligonale, p: Punto): number {
+  const d = Array.from({ length: quantiLati(e) }, (_, i) => proiezioneSegmento(p, latoDi(e, i).a, latoDi(e, i).b).d)
+  return d.indexOf(Math.min(...d))
+}
+
+/** Gli elementi scelti insieme, con la maniglia per spostarli tutti, e il riquadro che si sta trascinando */
+function Insieme({ scelti, S, k, riquadro: q }: { scelti: Elemento[]; S: (p: Punto) => Punto; k: number; riquadro: { a: Punto; b: Punto } | null }) {
+  const r = q ? null : riquadroGruppo(scelti)
+  const c = r && S({ x: (r.minX + r.maxX) / 2, y: (r.minY + r.maxY) / 2 })
+  return (
+    <g pointerEvents="none">
+      <g className="[&_polygon]:fill-[#2563eb]/15 [&_rect]:fill-[#2563eb]/15">
+        {scelti.map((e) => (
+          <Selezione key={e.id} el={e} S={S} k={k} vertice={null} lato={null} modificabile={false} />
+        ))}
+      </g>
+      {c && (
+        <g transform={`translate(${c.x} ${c.y})`} fill="none" stroke={BLU} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+          <circle r={18} fill="#ffffff" strokeWidth={2.5} />
+          <path d={QUATTRO_FRECCE} />
+        </g>
+      )}
+      {q && <rect x={Math.min(S(q.a).x, S(q.b).x)} y={Math.min(S(q.a).y, S(q.b).y)} width={Math.abs(S(q.b).x - S(q.a).x)} height={Math.abs(S(q.b).y - S(q.a).y)} fill={BLU} fillOpacity={0.08} stroke={BLU} strokeWidth={1.5} strokeDasharray="6 4" />}
+    </g>
+  )
+}
 
 /** La struttura che «si illumina»: lasciando lì l'apparecchio si appende a lei */
 function Illuminata({ s, S }: { s: Elemento | undefined; S: (p: Punto) => Punto }) {
@@ -1598,7 +2007,49 @@ function Illuminata({ s, S }: { s: Elemento | undefined; S: (p: Punto) => Punto 
   )
 }
 
-function Selezione({ el, S, k, vertice, modificabile }: { el: Elemento; S: (p: Punto) => Punto; k: number; vertice: number | null; modificabile: boolean }) {
+/** I posti dove può andare una torre: pallini pieni tra due pezzi, quadrati sugli angoli e sulle punte liberi */
+function Posti({ strutture, voci, S, torre, primo }: { strutture: Struttura[]; voci: Voce[]; S: (p: Punto) => Punto; torre: boolean; /** traverso già partito da qui: solo i punti di fronte */ primo?: Punto }) {
+  return (
+    <g pointerEvents="none">
+      {strutture.flatMap((s) => {
+        const pezzi = montabile(s, voci) && !s.bloccata ? pronta(s, voci) : null
+        return !pezzi
+          ? []
+          : (primo ? arriviTraverso(pezzi, primo) : postiTorre(pezzi, voci)).map((x, i) => {
+              if (torre && x.occupato) return null
+              const p = S(x.p)
+              return x.nodo ? (
+                <rect key={`${s.id}${i}`} x={p.x - 7} y={p.y - 7} width={14} height={14} rx={3} fill="#facc15" stroke="#151922" strokeWidth={1.5} />
+              ) : (
+                <circle key={`${s.id}${i}`} cx={p.x} cy={p.y} r={7} fill="#facc15" stroke="#151922" strokeWidth={1.5} />
+              )
+            })
+      })}
+    </g>
+  )
+}
+
+/** Trattini dove finisce un pezzo e comincia l'altro, se c'è posto per vederli */
+function Giunzioni({ s, voci, S, k }: { s: Struttura; voci: Voce[]; S: (p: Punto) => Punto; k: number }) {
+  const pezzi = k < 12 ? null : pronta(s, voci)
+  if (!pezzi) return null
+  return (
+    <g pointerEvents="none">
+      {postiTorre(pezzi, voci).map((x, i) => {
+        if (x.nodo) return null
+        const p = S(x.p)
+        const l = s.lati[x.lato]
+        const a = S(s.nodi[l.a])
+        const b = S(s.nodi[l.b])
+        const d = distanza(a, b) || 1
+        const n = { x: (-(b.y - a.y) / d) * 8, y: ((b.x - a.x) / d) * 8 }
+        return <line key={i} x1={p.x - n.x} y1={p.y - n.y} x2={p.x + n.x} y2={p.y + n.y} stroke={BLU} strokeWidth={2.5} strokeLinecap="round" />
+      })}
+    </g>
+  )
+}
+
+function Selezione({ el, S, k, vertice, lato, modificabile }: { el: Elemento; S: (p: Punto) => Punto; k: number; vertice: number | null; lato: number | null; modificabile: boolean }) {
   const cerchi = modificabile ? maniglie(el, k) : []
   let contorno: ReactNode = null
   if (ePoligonale(el)) {
@@ -1636,6 +2087,7 @@ function Selezione({ el, S, k, vertice, modificabile }: { el: Elemento; S: (p: P
   return (
     <g pointerEvents="none">
       {contorno}
+      {ePoligonale(el) && lato !== null && lato < quantiLati(el) && <line {...linea(S(latoDi(el, lato).a), S(latoDi(el, lato).b))} stroke={BLU} strokeWidth={6} strokeLinecap="round" />}
       {cerchi.map((m, i) => {
         const s = S(m.p)
         if (m.tipo === 'medio') {
@@ -1646,18 +2098,45 @@ function Selezione({ el, S, k, vertice, modificabile }: { el: Elemento; S: (p: P
             </g>
           )
         }
+        // muro da spingere: una levetta con le due frecce nel verso in cui va
+        if (m.tipo === 'lato') {
+          return (
+            <g key={i} transform={`translate(${s.x} ${s.y}) rotate(${m.angolo})`} stroke={BLU} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+              <rect x={-17} y={-7} width={34} height={14} rx={7} fill={m.i === lato ? BLU : '#ffffff'} />
+              <path d="M -4 -13 L 0 -17 L 4 -13 M -4 13 L 0 17 L 4 13" fill="none" />
+            </g>
+          )
+        }
+        // tutta la stanza: le quattro frecce
+        if (m.tipo === 'centro') {
+          return (
+            <g key={i} transform={`translate(${s.x} ${s.y})`} fill="none" stroke={BLU} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+              <circle r={16} fill="#ffffff" strokeWidth={2.5} />
+              <path d={QUATTRO_FRECCE} />
+            </g>
+          )
+        }
+        if (m.tipo === 'bordo') return <rect key={i} x={s.x - 7.5} y={s.y - 7.5} width={15} height={15} rx={4} fill="#ffffff" stroke={BLU} strokeWidth={2.5} transform={`rotate(${(el as Oggetto).rotazione} ${s.x} ${s.y})`} />
+        if (m.tipo === 'rotazione') {
+          return (
+            <g key={i} transform={`translate(${s.x} ${s.y})`} fill="none" stroke={BLU} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+              <circle r={12} fill="#ffffff" strokeWidth={2.5} />
+              <path d="M 5.5 -1.5 A 5.7 5.7 0 1 0 4 4 M 6 -6 V -1.5 H 1.5" />
+            </g>
+          )
+        }
         const attivo = m.tipo === 'vertice' && m.i === vertice
-        return <circle key={i} cx={s.x} cy={s.y} r={m.tipo === 'rotazione' ? 9 : 8} fill={attivo ? BLU : '#ffffff'} stroke={BLU} strokeWidth={2.5} />
+        return <circle key={i} cx={s.x} cy={s.y} r={8} fill={attivo ? BLU : '#ffffff'} stroke={BLU} strokeWidth={2.5} />
       })}
     </g>
   )
 }
 
-function AnteprimaDisegno({ punti, S, strumento, colore }: { punti: Punto[]; S: (p: Punto) => Punto; strumento: Strumento; colore?: string }) {
+function AnteprimaDisegno({ punti, S, strumento, colore, rettangolo }: { punti: Punto[]; /** trascinando, la zona è un rettangolo */ rettangolo: boolean; S: (p: Punto) => Punto; strumento: Strumento; colore?: string }) {
   const s = punti.map(S)
-  if (strumento.tipo === 'stanza' && s.length === 2) {
+  if ((strumento.tipo === 'stanza' || (strumento.tipo === 'zona' && rettangolo)) && s.length === 2) {
     const [a, b] = s
-    return <rect x={Math.min(a.x, b.x)} y={Math.min(a.y, b.y)} width={Math.abs(b.x - a.x)} height={Math.abs(b.y - a.y)} fill="#2563eb" fillOpacity={0.08} stroke={BLU} strokeWidth={2.5} pointerEvents="none" />
+    return <rect x={Math.min(a.x, b.x)} y={Math.min(a.y, b.y)} width={Math.abs(b.x - a.x)} height={Math.abs(b.y - a.y)} fill="#2563eb" fillOpacity={0.08} stroke={BLU} strokeWidth={1.5} strokeDasharray="6 4" pointerEvents="none" />
   }
   const pts = s.map((p) => `${p.x},${p.y}`).join(' ')
   return (

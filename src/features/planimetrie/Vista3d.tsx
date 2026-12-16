@@ -18,6 +18,7 @@ import {
   GridHelper,
   Group,
   HemisphereLight,
+  InstancedMesh,
   LineBasicMaterial,
   LineSegments,
   Matrix4,
@@ -42,6 +43,8 @@ import {
   type Object3D,
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { arredo, pezziArredo } from './arredi'
+import { arredo3d, tribuna3d } from './arredi3d'
 import { appendibile, appesiA, giunti, ingombroGiunto, lati, latiStruttura, moduli, pianoSotto, posaApparecchio, puntoSostegno, sopraPalco, strutturaDi, testoPosa, torreSola, torreStruttura, trattiStruttura } from './allestimento'
 import {
   angoliOggetto,
@@ -114,7 +117,10 @@ function webglDisponibile(): boolean {
  */
 type Fabbrica = {
   geo: { box: BoxGeometry; cil: CylinderGeometry; asta: CylinderGeometry; sfera: SphereGeometry; spigoli: EdgesGeometry; cono: ConeGeometry }
-  mat: (colore: string, o?: { metallo?: number; ruvido?: number }) => Material
+  /** opaco < 1: telo che lascia intravedere */
+  mat: (colore: string, o?: { metallo?: number; ruvido?: number; opaco?: number }) => Material
+  /** oggetti da evento già costruiti: 200 sedie (o 20 auto) usano tutte la stessa forma */
+  moduli: Map<string, Mesh[]>
   piatto: (colore: string) => Material
   tratto: (colore: string) => Material
   /** geometrie e materiali condivisi: non si liberano con il pezzo */
@@ -154,7 +160,18 @@ function creaFabbrica(): Fabbrica {
   const cartellini = new Map<string, Sprite>()
   return {
     geo,
-    mat: (colore, o = {}) => tieni(`s${colore}${o.metallo ?? 0}${o.ruvido ?? 0.6}`, () => new MeshStandardMaterial({ color: colore, metalness: o.metallo ?? 0.1, roughness: o.ruvido ?? 0.6 })),
+    mat: (colore, o = {}) =>
+      tieni(
+        `s${colore}${o.metallo ?? 0}${o.ruvido ?? 0.6}${o.opaco ?? ''}`,
+        () =>
+          new MeshStandardMaterial({
+            color: colore,
+            metalness: o.metallo ?? 0.1,
+            roughness: o.ruvido ?? 0.6,
+            ...(o.opaco ? { transparent: true, opacity: o.opaco, side: DoubleSide, depthWrite: false } : {}),
+          }),
+      ),
+    moduli: new Map(),
     piatto: (colore) => tieni(`b${colore}`, () => new MeshBasicMaterial({ color: colore })),
     tratto: (colore) => tieni(`l${colore}`, () => new LineBasicMaterial({ color: colore })),
     condivisi,
@@ -185,6 +202,7 @@ function liberaPezzo(o: Object3D, condivisi: Set<object>) {
   o.removeFromParent()
   o.traverse((x) => {
     const m = x as Partial<Mesh>
+    if (x instanceof InstancedMesh) x.dispose()
     via(m.geometry)
     for (const mat of Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) {
       via((mat as SpriteMaterial).map)
@@ -410,8 +428,59 @@ function sincronizza(sc: Costruita, doc: Documento) {
   }
 
   // ----- oggetti dell'ambiente -----
+  /** la forma di un pezzo, costruita una volta sola e poi condivisa */
+  const modulo = (chiave: string, costruisci: (g: Group) => void): Mesh[] => {
+    let m = f.moduli.get(chiave)
+    if (!m) {
+      const g = new Group()
+      costruisci(g)
+      compatta(g, f.condivisi)
+      m = g.children as Mesh[]
+      for (const x of m) f.condivisi.add(x.geometry)
+      f.moduli.set(chiave, m)
+    }
+    return m
+  }
+  /** il pezzo ripetuto in quei punti, dentro g */
+  const ripeti = (g: Group, forme: Mesh[], dove: [number, number, number][]) => {
+    for (const x of forme) {
+      const me = new InstancedMesh(x.geometry, x.material, dove.length)
+      dove.forEach((p, i) => me.setMatrixAt(i, new Matrix4().makeTranslation(...p)))
+      g.add(me)
+    }
+  }
   for (const e of doc.elementi) {
     if (!eOggetto(e) || APERTURE.has(e.tipo)) continue
+    const a = arredo(e)
+    if (a) {
+      // sul palco stanno sul palco (non i tendoni e gli alberi: quelli partono da terra)
+      const piano = a.uso === 'libero' ? 0 : pianoSotto(doc, e)
+      pezzo(e.id, [e, piano], () => {
+        const g = new Group()
+        g.position.set(e.x, piano, e.y)
+        g.rotation.y = -e.rotazione * RAD
+        const [nx, ny] = pezziArredo(e)
+        if (a.id === 'tribuna') {
+          const t = tribuna3d(f, e.larghezza, nx, ny, e.profondita, e.altezza)
+          compatta(t.gradoni, f.condivisi)
+          g.add(...t.gradoni.children)
+          ripeti(g, modulo('sedile', (m) => m.add(t.sedile)), t.dove)
+        } else if (a.uso === 'libero') {
+          arredo3d(f, g, a.id, e.larghezza, e.profondita, e.altezza)
+          compatta(g, f.condivisi)
+        } else {
+          const dove = Array.from({ length: nx * ny }, (_, i): [number, number, number] => [-e.larghezza / 2 + ((i % nx) + 0.5) * (e.larghezza / nx), 0, -e.profondita / 2 + (Math.floor(i / nx) + 0.5) * (e.profondita / ny)])
+          // la folla è fatta di persone diverse, mescolate
+          const n = a.varianti ?? 1
+          for (let v = 0; v < n; v++) {
+            const suoi = n === 1 ? dove : dove.filter((_, i) => ((i % nx) + Math.floor(i / nx) * 2) % n === v)
+            if (suoi.length) ripeti(g, modulo(`${a.id}${v}`, (m) => arredo3d(f, m, a.id, a.larghezza, a.profondita, a.altezza, v)), suoi)
+          }
+        }
+        metti(g, e.id, false)
+      })
+      continue
+    }
     pezzo(e.id, [e], () => {
       const g = new Group()
       g.position.set(e.x, 0, e.y)
@@ -600,14 +669,10 @@ function sincronizza(sc: Costruita, doc: Documento) {
         const ct = t.colore
         let alto = e.quota + s + 0.35
         if (t.simbolo === 'torre') {
-          const st = t.larghezza || s
           const torre = torreStruttura(e, t, voce)
-          const H = torre.alta
           torreAPezzi(gs, torre, t, p.x, 0, p.y, e.id)
-          // sleeve block attorno alla torre, all'altezza dell'americana; top section in cima
-          cubo(gs, mat(ct, { metallo: 0.3 }), st * 1.35, s * 1.15, st * 1.35, p.x, y, p.y)
-          cubo(gs, grigioCubo, st * 1.08, 0.12, st * 1.08, p.x, H + 0.06, p.y)
-          alto = H + 0.45
+          // il cubo in cima la unisce ai lati: sugli angoli c'è già, a metà lato si mette qui
+          if (x.t > 1e-3 && x.t < 1 - 1e-3) cubo(gs, grigioCubo, s * 1.06, s * 1.06, s * 1.06, p.x, y, p.y)
         } else if (t.simbolo === 'elevatrice') {
           const lx = Math.max(0.5, t.larghezza)
           const lz = Math.max(0.5, t.profondita)
@@ -976,7 +1041,7 @@ function riquadroAllestimento(d: Documento) {
   for (const e of d.elementi) {
     if (e.tipo === 'struttura') for (const l of latiStruttura(e)) punti.push(...puntiLato(l.a, l.b, l.curva))
     else if (e.tipo === 'apparecchio') punti.push(e)
-    else if (eOggetto(e) && e.tipo === 'palco') punti.push(...angoliOggetto(e))
+    else if (eOggetto(e) && (e.tipo === 'palco' || arredo(e))) punti.push(...angoliOggetto(e))
   }
   return riquadro(punti)
 }
@@ -1016,7 +1081,7 @@ function creaMotore(nodo: HTMLElement, ganci: { current: Ganci }, bussola: { cur
   scena.add(costruita.radice)
   let opz: Opzioni = { fasci: true, sigle: true, pezzi: false, muri: false }
   let r = { minX: 0, minY: 0, maxX: 20, maxY: 14 }
-  /** quello che si inquadra: palco, strutture e apparecchi (se ci sono), sennò tutto */
+  /** quello che si inquadra: palco, strutture, apparecchi e oggetti da evento (se ci sono), sennò tutto */
   let rVista = r
 
   // ----- evidenza dell'elemento scelto (e del primo punto del traverso) -----

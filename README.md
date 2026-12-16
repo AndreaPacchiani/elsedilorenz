@@ -124,14 +124,43 @@ vedere la lista. In fondo il grafico dei prossimi 14 giorni.
   sai la misura (un muro, una porta, la barra della mappa) e scrivi quanto
   misura davvero. «Solo l'immagine» adatta l'immagine al disegno, «Immagine e
   disegno» ridimensiona tutto.
-- Strumenti in basso: **Seleziona** (tocca un elemento: lo sposti, trascini i
-  suoi punti, cambi misure ed etichetta nel pannello), **Muri** (un tocco per
-  ogni angolo, oppure scrivi la lunghezza e scegli la direzione con le
-  frecce; «Chiudi perimetro» torna all'inizio), **Stanza**, **Oggetti**
-  (porte, finestre, uscite di sicurezza, accessi, colonne, pilastri,
-  ostacoli, palco, scale: porte e finestre si agganciano al muro più
-  vicino), **Zona** (area, area riservata, zona tecnica, passaggio),
-  **Quota**, **Testo**, **Scala**. Con due dita sposti e ingrandisci la vista;
+- **Fare una stanza**: strumento **Stanza**, scegli la forma (rettangolo, a L,
+  a U, tonda) e trascina da un angolo all'altro. Poi:
+  - per **allargarla o stringerla** prendi un muro e spingilo;
+  - per la **misura esatta** tocca il numero blu e scrivila;
+  - per **spostarla** trascina la maniglia al centro;
+  - tocca un muro per metterci una porta o una finestra, fare una
+    **rientranza** o una **sporgenza**, aggiungere un angolo o togliere il muro.
+- **Ostacoli, palco e zone** funzionano uguale: li disegni trascinando, li
+  allarghi tirando un bordo (quello opposto resta fermo) o scrivendo la misura.
+- **Oggetti da evento** (strumento **Oggetti**, anche in Allestimento):
+  transenne, auto, furgoni, camion, ambulanza, sedie in fila, tavoli, gazebo,
+  bagni, generatore, estintori, alberi e altro, ognuno con la sua figura.
+  Ci sono anche **persone** (uomo, donna, bambino, pubblico, carrozzina,
+  tecnico, sicurezza, cameriere), **musicisti** già in posa (cantante,
+  chitarrista, bassista, batterista, tastierista, DJ, violino, sax) e
+  **strumenti** da soli (batteria, chitarre, amplificatori, tastiera,
+  pianoforti, contrabbasso, microfono, leggio…). In cima al catalogo i pulsanti
+  portano al gruppo. Il **pubblico** si trascina: riempie lo spazio e guarda
+  verso l'alto del foglio, dove di solito c'è il palco.
+  Tocchi dove metterlo; le **transenne** le trascini e si mettono in fila da
+  sole; le **sedie** riempiono il rettangolo che disegni. «Ruota 90°» (o il
+  tasto R) li gira. Si vedono anche nel 3D e nei file esportati, ma non vanno
+  nella lista del materiale.
+- **Spostare o togliere più cose insieme**: strumento **Scegli più**. Tocca gli
+  elementi uno a uno, oppure trascina un riquadro per prenderli tutti (quelli
+  scelti diventano blu; un altro tocco ne lascia fuori uno). Poi trascina uno
+  di quelli blu, o la maniglia con le quattro frecce, per spostarli insieme, o
+  premi **Elimina tutti**. «Scegli tutto» prende tutto; «Anche l'allestimento»
+  prende insieme sala, americane e luci. Stanze, palco e americane portano con
+  sé porte, quello che hanno sopra e le luci appese. Le strutture bloccate
+  restano ferme. Al computer anche Maiusc + clic, Ctrl+A e Canc.
+- Altri strumenti in basso: **Seleziona** (tocca un elemento per spostarlo e
+  cambiarlo), **Muri** (un tocco per ogni angolo, oppure scrivi la lunghezza e
+  scegli la direzione con le frecce), **Porte** (porte, finestre, uscite di
+  sicurezza, accessi: si agganciano al muro più vicino), **Zona** (area, area
+  riservata, zona tecnica, passaggio), **Quota**, **Testo** e, se c'è
+  un'immagine, **Scala**. Con due dita sposti e ingrandisci la vista;
   sul computer rotella per ingrandire, tasto destro per spostare, «Vedi
   tutto» per tornare al disegno intero, Ctrl+Z / Ctrl+Y e Canc.
 - **Si salva da solo** (in alto «Salvato»). Senza rete le modifiche restano
@@ -173,21 +202,31 @@ vedere la lista. In fondo il grafico dei prossimi 14 giorni.
     stessa americana: 3 m, 2 m, 1 m…), dove gira (con **cubi** o con **angoli
     a 2 vie**: si possono avere tutti e due, conta quello scelto), il cubo,
     l'angolo con il suo braccio e la campata indicativa.
-  - *Torre*: i pezzi verticali, la base, lo sleeve block che regge
-    l'americana e la sezione in cima.
+  - *Torre*: i pezzi verticali, la base e gli articoli in più. Arriva
+    all'altezza scritta e in cima ha il cubo dell'americana, che le unisce:
+    a 5 m è 3 + 2 + cubo.
   - *Torre elevatrice*: altezza minima e massima, portata, ingombro.
   - *Motore*: portata e gli accessori per ogni punto (fasce, grilli, cavo di
     sicurezza…), contati nel materiale.
 - **Disegnare una struttura**: si disegna come i muri, un tocco per angolo,
   poi «Chiudi ad anello» o «Fine struttura». Nella barra c'è l'altezza da
   terra e «Su ogni angolo» (niente, una torre o un motore già scelti).
-  L'app calcola i pezzi di ogni tratto (il meno possibile, i più lunghi a
-  parità: 4 m = 3 + 1; se la misura non torna arrotonda per eccesso e lo
-  scrive), i **cubi** (dove si incontrano tre tratti o c'è una torre) o gli
-  angoli, le basi, gli sleeve, i motori con i loro accessori.
-- **Torri e motori**: scegli il tipo e tocca la struttura dove va (vicino a
-  un angolo si mette sull'angolo). Ogni sostegno ha il suo numero (T2.1,
-  T2.2…). Una torre a metà di un lato lo spezza con un cubo.
+  Mentre disegni vedi i pezzi di ogni tratto (7 m → 3 + 3 + 1): restano
+  quelli, e i cubi si aggiungono (7 × 4 m diventa 7,29 × 4,29). L'app mette
+  da sola i **cubi** (dove si incontrano tre tratti o c'è una torre) o gli
+  angoli, le basi, i motori con i loro accessori.
+- **Torri e motori**: scegli il tipo e tocca la struttura. Una torre va su un
+  angolo, su una punta o **tra due pezzi** (i punti gialli): lì il suo cubo si
+  mette da solo e la struttura **si allunga di 29 cm**. I pezzi non si
+  accorciano mai: un 3 m resta 3 m. In un anello anche il lato di fronte
+  prende un cubo, altrimenti non si chiuderebbe. Togliendo la torre torna
+  tutto com'era. I motori vanno dove vuoi e non cambiano le misure. Ogni
+  sostegno ha il suo numero (T2.1, T2.2…).
+- **Pezzi, lato per lato** (nella scheda della struttura): ogni lato è una fila
+  di pezzi e cubi. Tocca un pezzo per metterci dopo una torre, cambiarlo,
+  toglierlo o aggiungerne uno; tocca un cubo per mettere o togliere la torre.
+- Se apri un disegno vecchio con misure che non tornano, la scheda lo dice:
+  **«Monta con i pezzi veri»** lo sistema.
 - **Struttura selezionata**: misure (es. 9,29 × 4,29 m), altezza, apparecchi
   appesi, pezzi e un riquadro **«Da verificare»** con gli avvisi: tratti
   liberi oltre la campata indicativa (6 m per le americane da 29 cm, 8 m da
@@ -198,8 +237,8 @@ vedere la lista. In fondo il grafico dei prossimi 14 giorni.
   lunghezza e il **raggio** dei suoi lati (0 = dritto; «Inverti la curva»),
   togliere il punto o mettere lì una torre; «T2 su ogni angolo», Ruota 90°,
   Chiudi ad anello / Apri l'anello, Duplica (con gli appesi), Blocca,
-  Nascondi, Cambia tipo, Elimina. Sul disegno: trascini i punti, il «+» a metà
-  di un lato aggiunge un punto, la maniglia in alto ruota.
+  Nascondi, Cambia tipo, Elimina. Sul disegno: trascini gli
+  angoli e il lato cambia di un pezzo alla volta, la maniglia in alto ruota.
 - **Apparecchi**: tocca dove metterli, uno dopo l'altro (poi «Fine»). Vicino a
   un'americana si **appendono** sotto di lei. Ogni tipo ha la sua numerazione
   (L1.1, L1.2…). Nel pannello dell'apparecchio: numero, altezza da terra,
@@ -214,7 +253,7 @@ vedere la lista. In fondo il grafico dei prossimi 14 giorni.
   le quantità sulla pianta; da qui li modifichi, ne crei di nuovi e
   «Rinumera» (da sinistra a destra, dall'alto in basso).
 - **Materiale**: gli articoli che servono (apparecchi, moduli del ledwall,
-  pezzi d'americana con cubi e angoli, torri con basi e sleeve, motori con
+  pezzi d'americana con cubi e angoli, torri con la base, motori con
   i loro accessori), quanti ce ne sono già nel lavoro e
   quanti sono liberi nelle date. **«Carica nel lavoro»** aggiunge solo quello
   che manca: le quantità già nel lavoro non vengono mai ridotte. Se nelle date
@@ -222,8 +261,8 @@ vedere la lista. In fondo il grafico dei prossimi 14 giorni.
   lavoro resta in rosso finché non trovi il materiale). Solo per i lavori in
   opzione o confermati.
 - **Vista 3D** (icona del cubo in alto, anche per i dipendenti): muri con
-  porte e finestre, palco, strutture con i lati curvi, cubi, torri (base,
-  sleeve), torri elevatrici e motori con la catena, apparecchi colorati come
+  porte e finestre, palco, strutture con i lati curvi, cubi, torri (base e
+  cubo in cima), torri elevatrici e motori con la catena, apparecchi colorati come
   nella legenda con i fasci di luce e le sigle. «Dal pubblico», «Dall'alto»,
   «Di lato» (il passaggio è animato), Fasci, Sigle, Muri pieni, «Salva
   immagine». Un dito ruota, due dita avvicinano (verso il punto tra le dita)
@@ -290,7 +329,7 @@ Vercel o Netlify. (Solo se vuoi provarla sul computer, vedi il punto 6.)
 
 > Lo script va eseguito **una sola volta**. Poi esegui allo stesso modo, in
 > ordine e una volta sola, gli altri file della cartella: `0002_…` fino a
-> `0014_planimetrie_torri.sql` (elenco nella sezione 7).
+> `0015_planimetrie_oggetti.sql` (elenco nella sezione 7).
 
 ### 2.3 Blocca le registrazioni pubbliche
 
@@ -438,15 +477,17 @@ dopo, rilancia lo stesso file: aggiunge solo le squadre. Per toglierli:
 (i dipendenti restano: sono accessi veri, si disattivano dall'app).
 `rimuovi_lavori_prova.sql` toglie con i lavori anche le loro squadre.
 
-Per provare le planimetrie, dopo `0014_planimetrie_torri.sql` (e dopo
+Per provare le planimetrie, dopo `0015_planimetrie_oggetti.sql` (e dopo
 magazzino e lavori di prova) esegui
 [`planimetrie_prova.sql`](supabase/dati_prova/planimetrie_prova.sql): mette
 una «Sala ricevimento (prova)» di 24 × 14 m (palco, pilastri, porte, finestre,
 uscite di sicurezza, regia e catering) sui due lavori di prova più vicini e un
-«Giardino (prova)» di 40 × 25 m sul primo. Sono disegnate a mano, senza
+«Giardino (prova)» di 40 × 25 m sul primo, già con mezzi, transenne, sedie,
+gazebo e bagni. In tutte e due c'è anche la gente: la band sul palco, i
+tecnici, il pubblico, i camerieri. Sono disegnate a mano, senza
 immagine, con la scala già verificata. La sala ha anche l'**allestimento**:
-il «Ring palco» di 9,29 × 4,29 m a 5 m con 4 torri ground support (cubi,
-basi e sleeve) e teste mobili e blinder appesi, l'«Americana pista» di 8 m a
+il «Ring palco» di 9,29 × 4,29 m a 5 m con 4 torri ground support (3 + 2 m,
+cubi e basi) e teste mobili e blinder appesi, l'«Americana pista» di 8 m a
 4,5 m su 2 paranchi da 500 kg (con fasce, grilli e cavi di sicurezza) con 4
 PAR, PAR a terra, line array e sub ai lati, monitor, mixer e console luci in
 regia e un ledwall 6 × 3,5 m, con i tipi collegati agli articoli del magazzino
@@ -455,6 +496,19 @@ di prova (il ledwall no: si vede come appare un tipo «da scegliere»). Da
 [`rimuovi_planimetrie_prova.sql`](supabase/dati_prova/rimuovi_planimetrie_prova.sql)
 (le planimetrie dei lavori veri restano); `rimuovi_lavori_prova.sql` le toglie
 insieme ai lavori.
+
+Altre planimetrie di prova, più grandi:
+[`planimetrie_eventi_prova.sql`](supabase/dati_prova/planimetrie_eventi_prova.sql)
+(dieci eventi diversi, dopo `eventi_prova.sql`) e
+[`festival_prova.sql`](supabase/dati_prova/festival_prova.sql) (un festival di
+200 × 130 m).
+
+Se le planimetrie di prova sono **già nel database** non serve toglierle:
+[`aggiorna_planimetrie_prova.sql`](supabase/dati_prova/aggiorna_planimetrie_prova.sql)
+le porta alle novità (gente, strumenti, oggetti veri, americane a misura di
+pezzi) senza toccare le planimetrie vere e senza cambiare i pezzi spostati a
+mano. Va eseguito **dopo** aver pubblicato l'app nuova e fatto la migrazione
+0015: con l'app di prima quei disegni si potrebbero solo guardare.
 
 ---
 
@@ -674,6 +728,7 @@ versione dell'app.
 | `0012_planimetrie.sql` | Planimetrie 1 | Planimetrie dei lavori: disegno (in metri), immagine di riferimento nel bucket `foto` (cartella `planimetrie/`), revisione per non sovrascrivere il lavoro di un altro dispositivo. Le modifica il responsabile; i dipendenti vedono quelle dei loro lavori |
 | `0013_planimetrie_allestimento.sql` | Planimetrie 2 | Allestimento nel disegno (versione 2 con la legenda): il database rifiuta i salvataggi che abbassano la versione, così un'app vecchia rimasta su un telefono non cancella americane e apparecchi (le chiede di aggiornarsi). Nessun dato da convertire. **Dopo averlo eseguito, aggiorna l'app su tutti i telefoni** |
 | `0014_planimetrie_torri.sql` | Torri a pezzi | Torri in americana fatte di pezzi (disegno in versione 5): controlla la forma dei due campi nuovi. Non converte niente |
+| `0015_planimetrie_oggetti.sql` | Stanze e oggetti | Oggetti da evento sulla planimetria: mezzi, transenne, sedie, gazebo, bagni… (disegno in versione 6): controlla il campo nuovo. Non converte niente. **Dopo averlo eseguito, aggiorna l'app su tutti i telefoni** |
 
 Le **strutture** (seconda parte dell'allestimento) non hanno una migrazione: il disegno passa
 alla versione 3 dentro lo stesso campo, l'app converte da sola quelli in
