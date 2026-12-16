@@ -285,8 +285,10 @@ vedere la lista. In fondo il grafico dei prossimi 14 giorni.
   lavoro resta in rosso finché non trovi il materiale). Solo per i lavori in
   opzione o confermati.
 - **Vista 3D** (icona del cubo in alto, anche per i dipendenti): muri con
-  porte e finestre, palco, strutture con i lati curvi, cubi, torri (base e
-  cubo in cima), torri elevatrici e motori con la catena, apparecchi colorati come
+  porte e finestre, palco, americane con i loro tubi veri (quadrate,
+  triangolari, rettangolari: correnti, diagonali, angoli che si raccordano,
+  cubi aperti, curvi; rosso dove manca il pezzo, arancione dove un disegno di
+  prima va corretto), torri, torri elevatrici e motori con la catena, apparecchi colorati come
   nella legenda con i fasci di luce e le sigle. «Dal pubblico», «Dall'alto»,
   «Di lato» (il passaggio è animato), Fasci, Sigle, Muri pieni, «Salva
   immagine». Un dito ruota, due dita avvicinano (verso il punto tra le dita)

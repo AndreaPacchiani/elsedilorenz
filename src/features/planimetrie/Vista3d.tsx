@@ -43,10 +43,11 @@ import {
   type Object3D,
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { disegnaPezzi, nuovaOfficina3d, scegliDettaglio, type Officina3d } from './americana3d'
+import { altezze, posaStruttura, posaTorre, type Posato } from './americane/posa'
 import { arredo, pezziArredo } from './arredi'
 import { arredo3d, tribuna3d } from './arredi3d'
-import { appendibile, appesiA, giunti, ingombri, lati, latiStruttura, moduli, pianoSotto, posaApparecchio, puntoSostegno, sopraPalco, strutturaDi, testoPosa, torreSola, torreStruttura, trattiStruttura, viaLato } from './allestimento'
-import { applica } from './americane/spazio'
+import { appendibile, appesiA, lati, latiStruttura, moduli, pianoSotto, posaApparecchio, puntoSostegno, sopraPalco, strutturaDi, testoPosa, torreSola } from './allestimento'
 import {
   angoliOggetto,
   APERTURE,
@@ -126,6 +127,8 @@ type Fabbrica = {
   tratto: (colore: string) => Material
   /** geometrie e materiali condivisi: non si liberano con il pezzo */
   condivisi: Set<object>
+  /** forme delle americane, una per pezzo */
+  americane: Officina3d
   muro: MeshStandardMaterial
   presa: MeshBasicMaterial
   /** cartellino con la lunghezza di un pezzo («3 m»): uno per lunghezza, per tutti i pezzi uguali */
@@ -158,6 +161,7 @@ function creaFabbrica(): Fabbrica {
   // presa: scatola invisibile attorno a ogni tratto, per toccare l'americana col dito
   const presa = new MeshBasicMaterial({ visible: false })
   condivisi.add(muro).add(presa)
+  const americane = nuovaOfficina3d(condivisi)
   const cartellini = new Map<string, Sprite>()
   return {
     geo,
@@ -176,6 +180,7 @@ function creaFabbrica(): Fabbrica {
     piatto: (colore) => tieni(`b${colore}`, () => new MeshBasicMaterial({ color: colore })),
     tratto: (colore) => tieni(`l${colore}`, () => new LineBasicMaterial({ color: colore })),
     condivisi,
+    americane,
     muro,
     presa,
     cartellino: (testo) => {
@@ -514,91 +519,28 @@ function sincronizza(sc: Costruita, doc: Documento) {
   }
 
   // ----- strutture: americane, torri, torri elevatrici, motori -----
-  /** Tralicci a sezione quadrata lungo l'asse x locale, centrati nell'origine */
-  const traliccio = (g: Object3D, L: number, s: number, colore: string) => {
-    const h = (s / 2) * 0.9
-    const d = Math.max(0.03, s * 0.16)
-    for (const [y, z] of [
-      [h, h],
-      [h, -h],
-      [-h, h],
-      [-h, -h],
-    ]) {
-      const me = new Mesh(geo.asta, metallo)
-      me.scale.set(d, L, d)
-      me.rotation.z = Math.PI / 2
-      me.position.set(0, y, z)
-      g.add(me)
-    }
-    const pos: number[] = []
-    const n = Math.max(1, Math.round(L / s))
-    const passo = L / n
-    for (let i = 0; i < n; i++) {
-      const x0 = -L / 2 + i * passo
-      const x1 = x0 + passo
-      const alterna = i % 2 === 0 ? 1 : -1
-      // quattro facce: sopra, sotto, davanti, dietro
-      pos.push(x0, h, -h * alterna, x1, h, h * alterna)
-      pos.push(x0, -h, -h * alterna, x1, -h, h * alterna)
-      pos.push(x0, -h * alterna, h, x1, h * alterna, h)
-      pos.push(x0, -h * alterna, -h, x1, h * alterna, -h)
-    }
-    const bg = new BufferGeometry()
-    bg.setAttribute('position', new Float32BufferAttribute(pos, 3))
-    g.add(new LineSegments(bg, tratto(colore)))
-  }
-  /**
-   * Un pezzo d'americana vero: traliccio con i telai alle estremità e i quattro
-   * giunti (spinotto e coppiglia) che lo attaccano al pezzo dopo. Tra un pezzo
-   * e l'altro resta un filo di luce, così si contano a occhio. «capi»: quali
-   * estremità hanno il giunto (un pezzo curvo è disegnato a tratti: solo i suoi).
-   */
-  const pezzoTraliccio = (g: Object3D, L: number, s: number, colore: string, capi: number[] = [-1, 1]) => {
-    const luce = capi.length === 2 ? Math.min(0.012, L * 0.02) : 0
-    traliccio(g, L - luce, s, colore)
-    const h = (s / 2) * 0.9
-    const d = Math.max(0.03, s * 0.16)
-    const c = mat(colore, { metallo: 0.4 })
-    for (const v of capi) {
-      const x = v * (L / 2 - luce / 2 - d * 0.4)
-      for (const w of [-h, h]) {
-        cubo(g, c, d * 0.7, d * 0.7, 2 * h, x, w, 0)
-        cubo(g, c, d * 0.7, 2 * h, d * 0.7, x, 0, w)
-        for (const z of [-h, h]) cubo(g, scuro, Math.min(0.09, L / 4), d * 1.5, d * 1.5, v * (L / 2 - Math.min(0.045, L / 8)), w, z)
-      }
-    }
-  }
-  /** Torre montata a pezzi sopra y0: i pezzi dal basso, con la loro base (croce, o peso se lo dice l'articolo) */
-  const torreAPezzi = (g: Object3D, t: { pezzi: { lunghezza: number }[]; alta: number }, voce: Voce, x: number, y0: number, z: number, id: string | null) => {
+  /** La base di una torre (croce, o peso se lo dice l'articolo), girata come lei */
+  const baseTorre = (gs: Object3D, voce: Voce, x: number, z: number, giro: number) => {
     const s = voce.larghezza
-    let y = y0
-    for (const l of t.pezzi.length ? t.pezzi.map((p) => p.lunghezza) : [t.alta]) {
-      const p = new Group()
-      p.position.set(x, y + l / 2, z)
-      p.rotation.z = Math.PI / 2
-      if (t.pezzi.length) pezzoTraliccio(p, l, s, voce.colore)
-      else traliccio(p, l, s, voce.colore)
-      g.add(p)
-      if (id && t.pezzi.length) cartellino(l, x, y + l / 2, z, id)
-      y += l
-    }
+    const g = new Group()
+    g.position.set(x, 0, z)
+    g.rotation.y = giro
+    gs.add(g)
     // senza base scelta c'è solo una piastra sottile
-    cubo(g, grigioBase, s * 1.6, 0.03, s * 1.6, x, y0 + 0.015, z)
+    cubo(g, grigioBase, s * 1.6, 0.03, s * 1.6, 0, 0.015, 0)
     if (!voce.base) return
     if (/peso|zavorr|cemento|blocco/i.test(voce.base.nome)) {
-      cubo(g, grigioBase, 0.9, 0.2, 0.9, x, y0 + 0.1, z)
+      cubo(g, grigioBase, 0.9, 0.2, 0.9, 0, 0.1, 0)
       return
     }
     const braccio = Math.max(1.1, s * 4)
-    cubo(g, grigioBase, braccio, 0.07, 0.1, x, y0 + 0.07, z)
-    cubo(g, grigioBase, 0.1, 0.07, braccio, x, y0 + 0.07, z)
+    cubo(g, grigioBase, braccio, 0.07, 0.1, 0, 0.07, 0)
+    cubo(g, grigioBase, 0.1, 0.07, braccio, 0, 0.07, 0)
     for (const v of [-1, 1]) {
-      cubo(g, scuro, 0.14, 0.04, 0.14, x + (v * braccio) / 2, y0 + 0.02, z)
-      cubo(g, scuro, 0.14, 0.04, 0.14, x, y0 + 0.02, z + (v * braccio) / 2)
+      cubo(g, scuro, 0.14, 0.04, 0.14, (v * braccio) / 2, 0.02, 0)
+      cubo(g, scuro, 0.14, 0.04, 0.14, 0, 0.02, (v * braccio) / 2)
     }
   }
-  const grigioCubo = mat('#9aa3af', { metallo: 0.5, ruvido: 0.4 })
-  const rossoManca = mat('#dc2626')
   const grigioBase = mat('#4b5563', { metallo: 0.3 })
   for (const e of doc.elementi) {
     if (e.tipo !== 'struttura' || !e.lati.length) continue
@@ -608,83 +550,44 @@ function sincronizza(sc: Costruita, doc: Documento) {
       const voce = trovaVoce(doc, e.voce)
       const colore = voce?.colore ?? GRIGIO
       const s = voce?.larghezza ?? 0.29
-      const y = e.quota + s / 2
+      const posata = posaStruttura(e, doc.voci)
+      const y = posata.asse
       let lungo: { m: Punto; l: number } | null = null
-      const tipiGiunto = giunti(e, voce, doc.voci)
-      const ing = ingombri(e, doc.voci)
-      const angoloIn = (n: number) => !!tipiGiunto[n] && !tipiGiunto[n].cubo
-      const tratti = trattiStruttura(e, doc.voci)
+      // la presa per il dito copre tutto il lato, giunti compresi
+      const ps = Math.max(0.35, s * 1.6)
       for (const l of latiStruttura(e)) {
         if (l.lunghezza < 1e-3) continue
-        const ps = Math.max(0.35, s * 1.6)
-        /** traliccio tra due punti del lato (metri dal nodo a); se è curvo, a tratti diritti lungo l'arco */
-        const posaTra = (da: number, a: number, disegna: (g: Group, L: number, capi: number[]) => void) => {
-          const arco = l.curva === 0 ? 1 : Math.max(1, Math.round(((puntiLato(l.a, l.b, l.curva).length - 1) * (a - da)) / l.lunghezza))
-          for (let k = 0; k < arco; k++) {
-            const p = puntoLato(l.a, l.b, l.curva, (da + ((a - da) * k) / arco) / l.lunghezza)
-            const q = puntoLato(l.a, l.b, l.curva, (da + ((a - da) * (k + 1)) / arco) / l.lunghezza)
-            const L = distanza(p, q)
-            if (L < 1e-3) continue
-            const g = new Group()
-            g.position.set((p.x + q.x) / 2, y, (p.y + q.y) / 2)
-            g.rotation.y = -Math.atan2(q.y - p.y, q.x - p.x)
-            disegna(g, L, [...(k === 0 ? [-1] : []), ...(k === arco - 1 ? [1] : [])])
-            gs.add(g)
-          }
-        }
-        // la presa per il dito copre tutto il lato, giunti compresi
-        posaTra(0, l.lunghezza, (g, L) => {
+        const punti = puntiLato(l.a, l.b, l.curva)
+        for (let k = 0; k < punti.length - 1; k++) {
+          const [p, q] = [punti[k], punti[k + 1]]
           const pr = new Mesh(geo.box, f.presa)
-          pr.scale.set(L, ps, ps)
-          g.add(pr)
-        })
-        for (const t of tratti[l.i].tratti) {
-          if (!t.pezzi.length) {
-            posaTra(t.da, t.da + t.lungo, (g, L) => traliccio(g, L, s, colore))
-            continue
-          }
-          // se i pezzi non tornano precisi si stringono quel poco che serve a stare nel disegno
-          const somma = t.pezzi.reduce((n, p) => n + p.lunghezza, 0)
-          let da = t.da
-          for (const p of t.pezzi) {
-            const a = da + (p.lunghezza * t.lungo) / somma
-            posaTra(da, a, (g, L, capi) => pezzoTraliccio(g, L, s, colore, capi))
-            const m = puntoLato(l.a, l.b, l.curva, (da + a) / 2 / l.lunghezza)
-            cartellino(p.lunghezza, m.x, y, m.y, e.id)
-            da = a
-          }
+          pr.scale.set(distanza(p, q), ps, ps)
+          pr.position.set((p.x + q.x) / 2, y, (p.y + q.y) / 2)
+          pr.rotation.y = -Math.atan2(q.y - p.y, q.x - p.x)
+          gs.add(pr)
         }
-        // i bracci degli angoli a 2 vie, dal nodo al primo pezzo
-        const bracci = (g: Group, L: number) => traliccio(g, L, s, '#9aa3af')
-        const [da, a] = [Math.min(ing.a[l.i], l.lunghezza / 2), Math.min(ing.b[l.i], l.lunghezza / 2)]
-        if (da > s / 2 && angoloIn(e.lati[l.i].a)) posaTra(0, da, bracci)
-        if (a > s / 2 && angoloIn(e.lati[l.i].b)) posaTra(l.lunghezza - a, l.lunghezza, bracci)
         if (!lungo || l.lunghezza > lungo.l) lungo = { m: puntoLato(l.a, l.b, l.curva, 0.5), l: l.lunghezza }
       }
-      // cubi e angoli sui nodi, girati come il pezzo del catalogo; rossi dove nessun pezzo va bene
-      tipiGiunto.forEach((gi, i) => {
-        if (!gi) return
-        const g = new Group()
-        g.position.set(e.nodi[i].x, y, e.nodi[i].y)
-        const lato = gi.lati[0]
-        const d = gi.incastro ? applica(gi.incastro.giro, [1, 0, 0]) : lato ? viaLato(e, lato.lato, lato.capo).d : [1, 0, 0]
-        if (Math.abs(d[2]) < 0.5) g.rotation.y = Math.atan2(d[1], d[0])
-        cubo(g, gi.tipo === 'manca' ? rossoManca : grigioCubo, s * 1.06, s * 1.06, s * 1.06, 0, 0, 0)
-        gs.add(g)
-      })
+      const daDisegnare = posata.pezzi.map((pezzo) => ({ pezzo, colore }))
+      for (const t of posata.torri) {
+        daDisegnare.push(...t.pezzi.map((pezzo) => ({ pezzo, colore: t.voce.colore })))
+        baseTorre(gs, t.voce, t.piede[0], -t.piede[1], Math.atan2(t.su[1], t.su[0]))
+        const largo = Math.max(0.35, t.voce.larghezza * 1.6)
+        const pr = new Mesh(geo.box, f.presa)
+        pr.scale.set(largo, e.quota, largo)
+        pr.position.set(t.piede[0], e.quota / 2, -t.piede[1])
+        gs.add(pr)
+      }
+      for (const { pezzo: p } of daDisegnare) if (p.misura) cartellino(p.misura.lunghezza, p.misura.p[0], p.misura.p[2], -p.misura.p[1], e.id)
       // sostegni
       for (const x of e.sostegni) {
         const t = trovaVoce(doc, x.voce)
         if (!t) continue
         const p = puntoSostegno(e, x)
         const ct = t.colore
-        let alto = e.quota + s + 0.35
-        if (t.simbolo === 'torre') {
-          const torre = torreStruttura(e, t, voce)
-          torreAPezzi(gs, torre, t, p.x, 0, p.y, e.id)
-          // il cubo in cima la unisce ai lati: sugli angoli c'è già, a metà lato si mette qui
-          if (x.t > 1e-3 && x.t < 1 - 1e-3) cubo(gs, grigioCubo, s * 1.06, s * 1.06, s * 1.06, p.x, y, p.y)
-        } else if (t.simbolo === 'elevatrice') {
+        let alto = posata.sopra + 0.35
+        // le torri in americana sono già montate con il resto
+        if (t.simbolo === 'elevatrice') {
           const lx = Math.max(0.5, t.larghezza)
           const lz = Math.max(0.5, t.profondita)
           cubo(gs, grigioBase, 0.45, 0.35, 0.45, p.x, 0.32, p.y)
@@ -699,10 +602,10 @@ function sincronizza(sc: Costruita, doc: Documento) {
             cubo(gs, scuro, 0.14, 0.04, 0.14, p.x + dx, 0.02, p.y + dz)
           if (e.quota > 0.5) cubo(gs, metallo, 0.16, e.quota - 0.5, 0.16, p.x, 0.5 + (e.quota - 0.5) / 2, p.y)
           cubo(gs, mat(ct, { metallo: 0.3 }), 0.45, 0.05, 0.45, p.x, e.quota - 0.025, p.y)
-          alto = e.quota + s + 0.55
-        } else {
+          alto = posata.sopra + 0.55
+        } else if (t.simbolo !== 'torre') {
           // motore a catena: corpo sopra l'americana, catena verso l'alto
-          const sopra = e.quota + s
+          const sopra = posata.sopra
           cubo(gs, mat(ct, { metallo: 0.3 }), 0.3, 0.42, 0.3, p.x, sopra + 0.32, p.y)
           cubo(gs, scuro, 0.06, 0.1, 0.06, p.x, sopra + 0.06, p.y)
           cubo(gs, metallo, 0.025, 1.4, 0.025, p.x, sopra + 0.53 + 0.7, p.y)
@@ -710,8 +613,9 @@ function sincronizza(sc: Costruita, doc: Documento) {
         }
         sigla(`${t.sigla}.${x.numero}`, ct, p.x, alto, p.y, e.id)
       }
-      if (lungo) sigla(e.nome || voce?.sigla || 'Struttura', colore, lungo.m.x, e.quota + s + 0.35, lungo.m.y, e.id)
+      if (lungo) sigla(e.nome || voce?.sigla || 'Struttura', colore, lungo.m.x, posata.sopra + 0.35, lungo.m.y, e.id)
       metti(gs, e.id)
+      disegnaPezzi(f.americane, gs, daDisegnare)
     })
   }
 
@@ -732,6 +636,8 @@ function sincronizza(sc: Costruita, doc: Documento) {
     }
     return L
   }
+  /** i pezzi di una torre da sola: si disegnano dopo aver unito il resto dell'apparecchio */
+  let inAttesa: { pezzo: Posato; colore: string }[] = []
   const appesi = new Set<string>()
   for (const e of doc.elementi) if (e.tipo === 'struttura') for (const a of appesiA(doc, e)) appesi.add(a.id)
 
@@ -753,8 +659,10 @@ function sincronizza(sc: Costruita, doc: Documento) {
         corpo.rotation.z = Math.PI
         corpo.position.y = e.alto
       }
+      inAttesa = []
       const altezzaTotale = forma(corpo, simbolo, e, voce, colore)
       metti(g, e.id)
+      disegnaPezzi(f.americane, g, inAttesa)
 
       // fascio di luce
       const apertura = FASCIO[simbolo]
@@ -923,7 +831,8 @@ function sincronizza(sc: Costruita, doc: Documento) {
       case 'torre': {
         // torre in piedi da sola: gli stessi pezzi che si contano nel materiale
         if (!voce) return h
-        torreAPezzi(g, torreSola(e, voce), voce, 0, 0, 0, null)
+        baseTorre(g, voce, 0, 0, 0)
+        inAttesa = posaTorre(torreSola(e, voce), voce, [0, 0, 0], [1, 0, 0]).map((pezzo) => ({ pezzo, colore: voce.colore }))
         let y = e.quota
         for (const l of e.pezzi ?? []) {
           cartellino(l, e.x, y + l / 2, e.y, e.id)
@@ -1178,7 +1087,10 @@ function creaMotore(nodo: HTMLElement, ganci: { current: Ganci }, bussola: { cur
   /** scivolata dopo aver lasciato il dito (metri al millisecondo) */
   let inerzia: { v: Vector3; t: number } | null = null
   const dita = new Map<number, { x: number; y: number }>()
-  const disegna = () => renderer.render(scena, camera)
+  const disegna = () => {
+    scegliDettaglio(costruita.radice.children, camera)
+    renderer.render(scena, camera)
+  }
   const giroCiclo = (ora: number) => {
     let ancora = dita.size > 0
     if (scivolaLibera()) ancora = true
@@ -1311,7 +1223,7 @@ function creaMotore(nodo: HTMLElement, ganci: { current: Ganci }, bussola: { cur
       .filter((h) => !(h.object instanceof LineSegments) && !dentro(h.object, costruita.fasci) && visibile(h.object) && !trasparente(h.object) && !(salta && salta.has(elDi(h.object) ?? '')))
   const strutture = () => (doc?.elementi ?? []).filter((e): e is Struttura => e.tipo === 'struttura' && e.lati.length > 0)
   /** quota dell'asse dell'americana */
-  const asse = (s: Struttura) => s.quota + (trovaVoce(doc!, s.voce)?.larghezza ?? 0.29) / 2
+  const asse = (s: Struttura) => altezze(s, trovaVoce(doc!, s.voce)).asse
 
   // ----- distanze sullo schermo: il dito ragiona su quello che si vede -----
   const vCam = new Vector3()
@@ -1419,7 +1331,7 @@ function creaMotore(nodo: HTMLElement, ganci: { current: Ganci }, bussola: { cur
   /** scatole lungo l'asse della struttura (evidenza e luce), larghe «f» volte la sezione */
   const scatoleStruttura = (g: Group, s: Struttura, m: Material, f: number) => {
     const sez = trovaVoce(doc!, s.voce)?.larghezza ?? 0.29
-    const y = s.quota + sez / 2
+    const y = asse(s)
     const d = sez * f
     for (const l of latiStruttura(s)) {
       const punti = puntiLato(l.a, l.b, l.curva)
@@ -1448,7 +1360,7 @@ function creaMotore(nodo: HTMLElement, ganci: { current: Ganci }, bussola: { cur
     const el = id ? doc.elementi.find((e) => e.id === id) : null
     if (el?.tipo === 'struttura') {
       const sez = trovaVoce(doc, el.voce)?.larghezza ?? 0.29
-      const y = el.quota + sez / 2
+      const y = asse(el)
       scatoleStruttura(evidenza, el, mGiallo, 1.45)
       if (g.strumento?.tipo === 'traverso' && g.strumento.primo) {
         const p = g.strumento.primo

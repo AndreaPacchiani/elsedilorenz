@@ -18,6 +18,8 @@ const S = await app.modulo('americane/spazio.ts')
 const V = await app.modulo('americane/converti.ts')
 const T = await app.modulo('americane/tipo.ts')
 const N = await app.modulo('americane/suggerimenti.ts')
+const F = await app.modulo('americane/forma3d.ts')
+const P = await app.modulo('americane/posa.ts')
 
 let bene = 0
 const male = []
@@ -375,8 +377,112 @@ for (const s of C.SERIE) {
   prova(`${C.nomeSerie(s)}: i tubi stanno dentro le misure`, s.sezione.correnti.every((c) => Math.abs(c.x) + c.diametro / 2 <= s.sezione.larghezza / 2 + MM))
 }
 
+titolo('13. 3D: i pezzi combaciano')
+/** Ogni estremità deve toccare quella del pezzo dopo, corrente su corrente. Restituisce lo scarto massimo e quante restano libere */
+function combacia(r) {
+  const tutti = [...r.pezzi, ...r.torri.flatMap((t) => t.pezzi)]
+  const capi = tutti.flatMap((p, i) => p.capi.map((c) => ({ ...c, i, sez: p.sezione, punti: p.sezione.correnti.map((q) => F.nella(c, q)) })))
+  let scarto = 0
+  const libere = []
+  for (const c of capi) {
+    const vicino = capi.filter((x) => x.i !== c.i && S.scalare(x.d, c.d) < -0.999 && Math.hypot(...S.meno(x.p, c.p)) < 0.03)[0]
+    if (!vicino) libere.push({ cosa: tutti[c.i].cosa, p: c.p, d: c.d })
+    else for (const q of c.punti) scarto = Math.max(scarto, Math.min(...vicino.punti.map((w) => Math.hypot(...S.meno(w, q)))))
+  }
+  return { scarto, libere, tutti }
+}
+/** I correnti disegnati davvero arrivano dove dicono gli attacchi */
+function scartoForma(p) {
+  const f = p.forma()
+  const punte = f.tubi.filter((t) => t.parte === 'corrente').flatMap((t) => [t.punti[0], t.punti[t.punti.length - 1]]).map((q) => S.piu(p.p, S.applica(p.giro, [q[0] * p.scala, q[1], q[2]])))
+  return Math.max(...p.capi.flatMap((c) => p.sezione.correnti.map((q) => Math.min(...punte.map((w) => Math.hypot(...S.meno(w, F.nella(c, q))))))))
+}
+const tornano = (s, voci) => {
+  const r = combacia(P.posaStruttura(s, voci))
+  return { ...r, forma: Math.max(...r.tutti.map(scartoForma)) }
+}
+for (const voce of [quadra, triangolare])
+  for (const [nome, g] of [['45°', [0, 45]], ['60°', [0, 60]], ['90°', [0, 90]], ['120°', [0, 120]], ['135°', [0, 135]], ['T', [0, 90, 180]], ['croce', [0, 90, 180, 270]], ['3 vie a 120° (manca)', [0, 120, 240]], ['2 vie a 100° (manca)', [0, 100]]]) {
+    const s = stella(voce, g)
+    const r = tornano(s, [voce])
+    prova(`${voce === quadra ? 'F34' : 'F33'} ${nome}: correnti in fila entro 1 mm, libere solo le punte`, r.scarto < MM && r.forma < MM && r.libere.length === g.length, JSON.stringify({ scarto: r.scarto, forma: r.forma, libere: r.libere.length }))
+  }
+for (const verso of ['su', 'giu', 'dentro', 'fuori']) {
+  const s = A.giraSezione(M.monta(A.nuovaStruttura(vuoto, triangolare, [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 3 }, { x: 0, y: 3 }], true, 5), [triangolare]).struttura, verso)
+  const r = tornano(s, [triangolare])
+  prova(`F33 ad anello, apice ${verso}: tutto chiuso entro 1 mm`, r.scarto < MM && r.forma < MM && !r.libere.length, JSON.stringify({ scarto: r.scarto, forma: r.forma, libere: r.libere.length }))
+}
+{
+  // la stessa struttura girata: gli stessi pezzi, solo girati
+  const s = conTorre(stella(quadra, [0, 90, 180]))
+  const chiavi = (g) => P.posaStruttura(A.ruotaStruttura(s, g), [quadra, torre]).pezzi.map((p) => p.chiave)
+  const asse = (g) => P.posaStruttura(A.ruotaStruttura(s, g), [quadra, torre]).pezzi.map((p) => S.attorno(p.giro[0], S.SU, g).map((x) => Math.round(x * 1e3) + 0))
+  for (const g of [30, 90]) prova(`girata di ${g}°: stessi pezzi, girati con lei`, JSON.stringify(chiavi(g)) === JSON.stringify(chiavi(0)) && JSON.stringify(asse(g)) === JSON.stringify(asse(0)), JSON.stringify([asse(g), asse(0)]))
+  const t = P.posaStruttura(A.ruotaStruttura(s, 30), [quadra, torre]).torri[0]
+  prova('anche la torre gira con la struttura', Math.abs(Math.abs(S.scalare(t.su, S.attorno([1, 0, 0], S.SU, -30))) - 1) < 1e-6 || Math.abs(S.scalare(t.su, S.attorno([1, 0, 0], S.SU, -30))) < 1e-6, JSON.stringify(t.su))
+}
+{
+  // un lato curvo: i correnti seguono l'arco e continuano dritti nel pezzo dopo
+  for (const [verso, curva] of [['da una parte', 1], ['dall’altra', -1]]) {
+    const s = { ...A.nuovaStruttura(vuoto, quadra, [{ x: 0, y: 0 }, { x: 6, y: 1 }], false, 5) }
+    s.lati = [{ ...s.lati[0], curva }]
+    const voce = { ...quadra, pezzi: [...quadra.pezzi, { articolo: rif('c', 'Curvo'), lunghezza: D.lunghezzaLato(s.nodi[0], s.nodi[1], curva) / 3, raggio: 37 / 8 / Math.abs(curva) + Math.abs(curva) / 2 }] }
+    const r = combacia(P.posaStruttura(s, [voce]))
+    const fine = r.tutti.at(-1).capi[1]
+    prova(`curvo ${verso}: ${r.tutti.length} pezzi che combaciano e finiscono sul nodo`, r.tutti.every((p) => p.chiave.startsWith('c|')) && r.tutti.length >= 3 && r.scarto < MM && Math.max(...r.tutti.map(scartoForma)) < MM && Math.hypot(fine.p[0] - 6, fine.p[1] + 1) < MM, JSON.stringify({ n: r.tutti.length, scarto: r.scarto, fine: fine.p }))
+  }
+}
+{
+  const guai = []
+  let pezzi = 0
+  for (const d of leggi('disegni.json')) {
+    const doc = V.apriDocumento ? V.apriDocumento(D.leggiDocumento ? D.leggiDocumento(d.doc ?? d.documento ?? d) : d) : d
+    for (const s of doc.elementi.filter((e) => e.tipo === 'struttura' && e.lati.length)) {
+      const r = P.posaStruttura(s, doc.voci)
+      for (const p of [...r.pezzi, ...r.torri.flatMap((t) => t.pezzi)]) {
+        pezzi++
+        const f = p.forma()
+        if (!f.tubi.length || f.tubi.some((t) => t.punti.flat().some((x) => !Number.isFinite(x)))) guai.push(`${s.nome}: ${p.chiave}`)
+        if (scartoForma(p) > MM) guai.push(`${s.nome}: ${p.cosa} ${scartoForma(p)}`)
+      }
+    }
+  }
+  prova(`disegni di prova: ${pezzi} pezzi con una forma vera`, pezzi > 100 && !guai.length, [...new Set(guai)].slice(0, 8).join('; '))
+}
+for (const s of C.SERIE)
+  for (const p of s.pezzi.filter((x) => x.attacchi)) {
+    const f = F.formaGiunto(s.sezione, p.attacchi)
+    const [a, b] = F.riquadroForma(f)
+    // dal primo tubo si arriva a tutti gli altri: niente pezzi per aria
+    const tubi = f.tubi.filter((t) => t.parte !== 'giunzione')
+    const tocca = (t, o) => t.punti.some((q) => o.punti.slice(1).some((w, i) => distanzaSegmento(q, o.punti[i], w) < (t.d + o.d) / 2))
+    const uniti = new Set([tubi[0]])
+    for (const t of uniti) for (const o of tubi) if (!uniti.has(o) && (tocca(t, o) || tocca(o, t))) uniti.add(o)
+    const staccati = tubi.filter((t) => !uniti.has(t))
+    prova(`${p.codice}: ${a.map((x, i) => Math.round((b[i] - x) * 1000)).join(' × ')} mm, tutto unito`, !staccati.length && b.every((x, i) => Number.isFinite(x - a[i])), `${staccati.length} tubi staccati`)
+  }
+{
+  // la quota è il filo di sotto: l'asse sta dove dice la sezione
+  const asse = (v, verso) => Math.round(P.altezze(verso ? A.giraSezione(stella(v, [0]), verso) : stella(v, [0]), v).asse * 1e4) / 1e4
+  uguale('altezza dell’asse a quota 5 m: F34, F33 con l’apice su e giù', [asse(quadra), asse(triangolare), asse(triangolare, 'giu')], [5.145, 5.0943, 5.1636])
+}
+{
+  const misure = (codice) => {
+    const [a, b] = F.riquadroForma(F.formaGiunto(F34.sezione, F34.pezzi.find((p) => p.codice === codice).attacchi))
+    return a.map((x, i) => Math.round((b[i] - x) * 1000))
+  }
+  uguale('C21: 500 × 500 × 290 mm come sul listino', misure('F34C21'), [500, 500, 290])
+  prova('C19: lungo 1 m come sul listino', Math.abs(misure('F34C19')[0] - 1000) <= 5, JSON.stringify(misure('F34C19')))
+  uguale('cubo: 290 mm per lato', misure('F34MULTIBOX'), [290, 290, 290])
+}
+function distanzaSegmento(p, a, b) {
+  const v = S.meno(b, a)
+  const t = Math.max(0, Math.min(1, S.scalare(S.meno(p, a), v) / S.scalare(v, v)))
+  return Math.hypot(...S.meno(p, S.piu(a, S.per(v, t))))
+}
+
 await app.chiudi()
 console.log(`\n${bene} prove a posto, ${male.length} no`)
 if (male.length) console.log(male.map((x) => ` - ${x}`).join('\n'))
-console.log('Non provati qui: archi in alto e in basso, cerchio verticale, 3D (tappe 2 e 3).')
+console.log('Non provati qui: archi in alto e in basso, cerchio verticale (tappa 3).')
 process.exit(male.length ? 1 : 0)

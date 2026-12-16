@@ -27,7 +27,7 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
 | Torri a pezzi | Torri in americana montate come le americane (3 m + 3 m + base), anche in piedi da sole sulla pianta; 3D pezzo per pezzo con i giunti, disegno in versione 5 (`0014`) | ✅ (da provare in Chrome) |
 | Montaggio a pezzi veri | I pezzi sono rigidi e le misure vengono da pezzi e cubi: una torre va solo sulle giunzioni, il suo cubo si mette da solo e la struttura si allunga; «Pezzi, lato per lato» nella scheda (`montaggio.ts`) | ✅ |
 | Stanze e oggetti | Stanze disegnate trascinando, muri che si spingono, misure che si scrivono sul disegno, rientranze e sporgenze; ostacoli che si allargano dai bordi; 71 oggetti da evento (mezzi, transenne, pubblico, servizi, persone e musicisti, strumenti) in pianta e in 3D, disegno in versione 6 (`0015`) | ✅ |
-| Americane dal catalogo | Motore nuovo in 4 tappe. **1** prove, catalogo, scelta degli angoli in piano, lista corretta (`0016`, versione 7): fatta, in attesa di ok. **2** 3D nuovo. **3** altezze, pendenze, archi, vista di lato. **4** forme pronte, altre marche, pezzi a mano | 🔶 tappa 1 |
+| Americane dal catalogo | Motore nuovo in 4 tappe. **1** prove, catalogo, scelta degli angoli in piano, lista corretta (`0016`, versione 7): fatta. **2** 3D nuovo: fatta, in attesa di ok. **3** altezze, pendenze, archi, vista di lato. **4** forme pronte, altre marche, pezzi a mano | 🔶 tappa 2 |
 | Strutture 2c | «Salva come modello» (tabella nuova), connettori per giunto, catena dei motori e punti d'appendimento | da fare |
 | Strutture 3 | Torri elevatrici e motori: controlli di carico dal peso degli apparecchi appesi (`peso_kg`) | da fare |
 | Strutture 4 | Vista 3D: scelta col tocco, scheda e quota, spostamento col dito, traverso e sostegni ✅ (da provare in Chrome); resta lo spostamento in altezza col dito | in parte |
@@ -1033,8 +1033,26 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
     `{vecchio, gradi}`; il pezzo resta nella lista con l'avviso finché non si
     preme «Correggi» o non si cambiano gli angoli. `apriDocumento` al posto di
     `leggiDocumento` per tutto quello che viene dal database o dal telefono;
-  - **non ancora**: 3D con le sezioni vere, salite, archi. Sopra una torre un
-    angolo con la gamba in giù alza l'americana: per ora è un avviso;
+  - **3D dai dati** (tappa 2), in tre passi: `forma3d.ts` dice di che tubi è
+    fatto un pezzo (dritto, curvo, angolo, cubo) partendo da sezione e
+    attacchi, senza sapere la marca; `posa.ts` mette i pezzi nello spazio
+    leggendo lo stesso montaggio della pianta e del materiale; `americana3d.ts`
+    li disegna con three.js. I primi due sono solo conti e si provano senza
+    browser. Le forme sono ricavate dalle misure, non copiate dai produttori:
+    il disegno delle diagonali è indicativo;
+  - **giunti nel 3D**: a 2 vie i correnti si raccordano come allo specchio; a
+    3 o più vie quelli opposti passano da parte a parte e quelli a squadra
+    arrivano in fondo (al centro resta un cubo aperto). Dove manca il pezzo c'è
+    un raccordo rosso con gli angoli veri, arancione per i giunti contati male;
+  - **altezza dell'asse** (`altezze`): la quota è il filo di sotto, l'asse
+    dipende dalla sezione e da dove guarda l'apice (non più metà larghezza);
+  - **leggerezza**: pezzi uguali disegnati insieme, tre versioni secondo la
+    distanza (22 e 50 m; da lontanissimo solo i correnti, ingrossati). Festival
+    intero: 121 disegni e 17.800 triangoli, prima 140 e 64.000. Il dito tocca
+    scatole invisibili, non i tubi;
+  - **non ancora**: salite, archi. Sopra una torre un angolo con la gamba in giù
+    alza l'americana: per ora è un avviso, e nel 3D la gamba si infila per quei
+    21 cm nella cima della torre;
   - **pubblicarla solo con la tappa 3**: il documento cambia forma anche lì e
     un'app ferma a metà cancellerebbe le altezze.
 
