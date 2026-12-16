@@ -122,22 +122,16 @@ export type Strumento =
 // ---------------------------------------------------------------------
 
 type StrumentoOggetto = Extract<Strumento, { tipo: 'oggetto' }>
-/** muro = porte, finestre, uscite e accessi; oggetti = tutto il resto */
-type Catalogo = 'muro' | 'oggetti'
-
 const LUOGO: TipoOggetto[] = ['palco', 'ostacolo', 'colonna', 'pilastro', 'scala']
 const NEL_MURO = (Object.keys(OGGETTI) as TipoOggetto[]).filter((t) => APERTURE.has(t))
 
 /** Un oggetto del luogo visto dall'alto, in piccolo */
 function IconaOggetto({ tipo }: { tipo: TipoOggetto }) {
   const o = OGGETTI[tipo]
-  // porte e frecce escono dall'ingombro
-  const alto = tipo === 'porta' ? o.larghezza * 2 : tipo === 'uscita' || tipo === 'accesso' ? 2.4 : o.profondita
-  const k = Math.min(80 / o.larghezza, 56 / alto, 60)
-  const giu = tipo === 'porta' ? -(o.larghezza * k) / 2 : tipo === 'uscita' || tipo === 'accesso' ? 0.45 * k : 0
+  const k = Math.min(80 / o.larghezza, 56 / o.profondita, 60)
   return (
     <svg width={88} height={64} viewBox="-44 -32 88 64" aria-hidden="true">
-      <g transform={`translate(0 ${giu}) scale(${k})`}>
+      <g transform={`scale(${k})`}>
         <Simbolo o={{ id: '', livello: 'ambiente', etichetta: '', note: '', tipo, x: 0, y: 0, rotazione: 0, specchio: false, larghezza: o.larghezza, profondita: o.profondita, altezza: o.altezza }} u={1 / k} />
       </g>
     </svg>
@@ -157,67 +151,58 @@ function Casella({ icona, nome, testo, scegli }: { icona: ReactNode; nome: strin
   )
 }
 
-function CatalogoOggetti({ quale, scegli, chiudi }: { quale: Catalogo; scegli: (s: StrumentoOggetto) => void; chiudi: () => void }) {
-  const muro = quale === 'muro'
+/** Gli oggetti da mettere sulla pianta (le porte no: si scelgono nella barra in basso) */
+export function CatalogoOggetti({ scegli, chiudi }: { scegli: (s: StrumentoOggetto) => void; chiudi: () => void }) {
   return (
-    <PannelloLaterale chiave="oggetti" etichetta={muro ? 'Porte e aperture' : 'Oggetti'} icona={muro ? DoorOpen : Armchair} chiudi={chiudi} modale>
+    <PannelloLaterale chiave="oggetti" etichetta="Oggetti" icona={Armchair} chiudi={chiudi} modale>
       {(esci) => {
         const prendi = (s: StrumentoOggetto) => {
           scegli(s)
           esci()
         }
-        const luogo = (elenco: TipoOggetto[]) => (
-          <ul className="grid grid-cols-2 gap-2 @md:grid-cols-3 @2xl:grid-cols-4">
-            {elenco.map((t) => (
-              <Casella
-                key={t}
-                icona={<IconaOggetto tipo={t} />}
-                nome={OGGETTI[t].nome}
-                testo={`${formatta(OGGETTI[t].larghezza)} × ${formatta(OGGETTI[t].profondita)} m${OGGETTI[t].aiuto ? ` · ${OGGETTI[t].aiuto}` : ''}`}
-                scegli={() => prendi({ tipo: 'oggetto', oggetto: t })}
-              />
-            ))}
-          </ul>
-        )
         return (
           <div className="px-4 pt-3 pb-4">
             <p className="mb-3 text-[14px] text-testo-tenue">
-              {conMouse(muro ? 'Scegli cosa mettere, poi tocca il muro dove va.' : 'Scegli cosa mettere, poi tocca la pianta dove va. Le misure sono quelle vere.')}
+              {conMouse('Scegli cosa mettere, poi tocca la pianta dove va. Le misure sono quelle vere.')}
             </p>
-            {muro ? (
-              luogo(NEL_MURO)
-            ) : (
-              <>
-                {/* il catalogo è lungo: si salta al gruppo */}
-                <nav className="mb-4 flex flex-wrap gap-1.5" aria-label="Vai al gruppo">
-                  {[...Object.entries(GRUPPI_ARREDI), ['luogo', 'Palco, ostacoli e scale']].map(([g, nome]) => (
-                    <button key={g} type="button" onClick={() => document.getElementById(`oggetti-${g}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="min-h-10 rounded-full bg-testo/[0.08] px-3.5 text-[14px] font-semibold text-primario active:bg-testo/[0.14]">
-                      {nome}
-                    </button>
+            {/* il catalogo è lungo: si salta al gruppo */}
+            <nav className="mb-4 flex flex-wrap gap-1.5" aria-label="Vai al gruppo">
+              {[...Object.entries(GRUPPI_ARREDI), ['luogo', 'Palco, ostacoli e scale']].map(([g, nome]) => (
+                <button key={g} type="button" onClick={() => document.getElementById(`oggetti-${g}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="min-h-10 rounded-full bg-testo/[0.08] px-3.5 text-[14px] font-semibold text-primario active:bg-testo/[0.14]">
+                  {nome}
+                </button>
+              ))}
+            </nav>
+            {(Object.keys(GRUPPI_ARREDI) as GruppoArredi[]).map((g) => (
+              <section key={g} id={`oggetti-${g}`} className="mb-5 scroll-mt-3">
+                <h3 className="mb-2 text-[16px] font-bold">{GRUPPI_ARREDI[g]}</h3>
+                <ul className="grid grid-cols-2 gap-2 @md:grid-cols-3 @2xl:grid-cols-4">
+                  {ID_ARREDI.filter((id) => ARREDI[id].gruppo === g).map((id) => (
+                    <Casella
+                      key={id}
+                      icona={<IconaArredo id={id} />}
+                      nome={ARREDI[id].nome}
+                      testo={`${formatta(ARREDI[id].larghezza)} × ${formatta(ARREDI[id].profondita)} m${ARREDI[id].uso === 'riga' || ARREDI[id].uso === 'blocco' ? ' l’uno' : ''}`}
+                      scegli={() => prendi({ tipo: 'oggetto', oggetto: 'ostacolo', modello: id, rotazione: ARREDI[id].gira })}
+                    />
                   ))}
-                </nav>
-                {(Object.keys(GRUPPI_ARREDI) as GruppoArredi[]).map((g) => (
-                  <section key={g} id={`oggetti-${g}`} className="mb-5 scroll-mt-3">
-                    <h3 className="mb-2 text-[16px] font-bold">{GRUPPI_ARREDI[g]}</h3>
-                    <ul className="grid grid-cols-2 gap-2 @md:grid-cols-3 @2xl:grid-cols-4">
-                      {ID_ARREDI.filter((id) => ARREDI[id].gruppo === g).map((id) => (
-                        <Casella
-                          key={id}
-                          icona={<IconaArredo id={id} />}
-                          nome={ARREDI[id].nome}
-                          testo={`${formatta(ARREDI[id].larghezza)} × ${formatta(ARREDI[id].profondita)} m${ARREDI[id].uso === 'riga' || ARREDI[id].uso === 'blocco' ? ' l’uno' : ''}`}
-                          scegli={() => prendi({ tipo: 'oggetto', oggetto: 'ostacolo', modello: id, rotazione: ARREDI[id].gira })}
-                        />
-                      ))}
-                    </ul>
-                  </section>
+                </ul>
+              </section>
+            ))}
+            <section id="oggetti-luogo" className="scroll-mt-3">
+              <h3 className="mb-2 text-[16px] font-bold">Palco, ostacoli e scale</h3>
+              <ul className="grid grid-cols-2 gap-2 @md:grid-cols-3 @2xl:grid-cols-4">
+                {LUOGO.map((t) => (
+                  <Casella
+                    key={t}
+                    icona={<IconaOggetto tipo={t} />}
+                    nome={OGGETTI[t].nome}
+                    testo={`${formatta(OGGETTI[t].larghezza)} × ${formatta(OGGETTI[t].profondita)} m${OGGETTI[t].aiuto ? ` · ${OGGETTI[t].aiuto}` : ''}`}
+                    scegli={() => prendi({ tipo: 'oggetto', oggetto: t })}
+                  />
                 ))}
-                <section id="oggetti-luogo" className="scroll-mt-3">
-                  <h3 className="mb-2 text-[16px] font-bold">Palco, ostacoli e scale</h3>
-                  {luogo(LUOGO)}
-                </section>
-              </>
-            )}
+              </ul>
+            </section>
           </div>
         )
       }}
@@ -240,8 +225,10 @@ type PropsBarra = {
   livello: Livello
   /** c'è un'immagine ancora da mettere in scala */
   conScala: boolean
-  /** gli oggetti stanno nell'ambiente: ci si passa anche dall'allestimento */
-  vaiAmbiente: () => void
+  /** elenco aperto da un pulsante della barra: finché si vede è acceso quello, non lo strumento */
+  elenco: 'oggetti' | 'strutture' | Famiglia | null
+  apriOggetti: () => void
+  chiudiElenco: () => void
   /** famiglia del tipo che si sta mettendo (per evidenziare il pulsante) */
   famigliaAttiva: Famiglia | null
   apriTipi: (f: Famiglia) => void
@@ -251,15 +238,33 @@ type PropsBarra = {
   scegliInsieme: () => void
 }
 
-export function BarraStrumenti({ strumento, cambia, insieme, scegliInsieme, livello, conScala, vaiAmbiente, famigliaAttiva, apriTipi, apriPannello }: PropsBarra) {
-  const [catalogo, setCatalogo] = useState<Catalogo | null>(null)
+/**
+ * Un solo pulsante acceso alla volta: quello dell'elenco che si vede o dello
+ * strumento in uso. Toccandolo di nuovo si smette (o si chiude l'elenco).
+ */
+export function BarraStrumenti({ strumento, cambia, insieme, scegliInsieme, livello, conScala, elenco, apriOggetti, chiudiElenco, famigliaAttiva, apriTipi, apriPannello }: PropsBarra) {
   type VoceBarra = { chiave: string; nome: string; icona: ReactNode; attivo: boolean; azione: () => void }
-  const sel: VoceBarra = { chiave: 'seleziona', nome: 'Seleziona', icona: <MousePointer2 className="size-5" />, attivo: strumento.tipo === 'seleziona' && !insieme, azione: () => cambia({ tipo: 'seleziona' }) }
-  const piu: VoceBarra = { chiave: 'insieme', nome: 'Scegli più', icona: <SquareDashedMousePointer className="size-5" />, attivo: insieme, azione: scegliInsieme }
-  const strum = (s: Strumento, nome: string, icona: ReactNode): VoceBarra => ({ chiave: s.tipo, nome, icona, attivo: strumento.tipo === s.tipo, azione: () => cambia(s) })
+  const sel: VoceBarra = { chiave: 'seleziona', nome: 'Seleziona', icona: <MousePointer2 className="size-5" />, attivo: strumento.tipo === 'seleziona' && !insieme && !elenco, azione: () => cambia({ tipo: 'seleziona' }) }
+  const piu: VoceBarra = { chiave: 'insieme', nome: 'Scegli più', icona: <SquareDashedMousePointer className="size-5" />, attivo: insieme && !elenco, azione: insieme ? () => cambia({ tipo: 'seleziona' }) : scegliInsieme }
+  /** lo strumento si accende; se era già acceso si torna a «Seleziona» */
+  const voce = (chiave: string, s: Strumento, nome: string, icona: ReactNode, inUso: boolean): VoceBarra => ({
+    chiave,
+    nome,
+    icona,
+    attivo: inUso && !elenco,
+    azione: () => cambia(inUso && !elenco ? { tipo: 'seleziona' } : s),
+  })
+  const strum = (s: Strumento, nome: string, icona: ReactNode) => voce(s.tipo, s, nome, icona, strumento.tipo === s.tipo)
   /** si sta mettendo una porta (true), un oggetto (false) o altro (null) */
   const nelMuro = strumento.tipo === 'oggetto' ? APERTURE.has(strumento.oggetto) : null
-  const fam = (f: Famiglia, nome: string, icona: ReactNode): VoceBarra => ({ chiave: f, nome, icona, attivo: famigliaAttiva === f && strumento.tipo === 'apparecchio', azione: () => apriTipi(f) })
+  const fam = (f: Famiglia, nome: string, icona: ReactNode): VoceBarra => ({ chiave: f, nome, icona, attivo: elenco ? elenco === f : famigliaAttiva === f && strumento.tipo === 'apparecchio', azione: () => (elenco === f ? chiudiElenco() : apriTipi(f)) })
+  const oggetti: VoceBarra = {
+    chiave: 'oggetti',
+    nome: 'Oggetti',
+    icona: <Armchair className="size-5" />,
+    attivo: elenco ? elenco === 'oggetti' : nelMuro === false,
+    azione: () => (elenco === 'oggetti' ? chiudiElenco() : apriOggetti()),
+  }
   const voci: VoceBarra[] =
     livello === 'ambiente'
       ? [
@@ -267,8 +272,8 @@ export function BarraStrumenti({ strumento, cambia, insieme, scegliInsieme, live
           piu,
           strum({ tipo: 'stanza', forma: 'rettangolo' }, 'Stanza', <RectangleHorizontal className="size-5" />),
           strum({ tipo: 'parete' }, 'Muri', <BrickWall className="size-5" />),
-          { chiave: 'porte', nome: 'Porte', icona: <DoorOpen className="size-5" />, attivo: nelMuro === true, azione: () => setCatalogo('muro') },
-          { chiave: 'oggetti', nome: 'Oggetti', icona: <Armchair className="size-5" />, attivo: nelMuro === false, azione: () => setCatalogo('oggetti') },
+          voce('porte', { tipo: 'oggetto', oggetto: 'porta' }, 'Porte', <DoorOpen className="size-5" />, nelMuro === true),
+          oggetti,
           strum({ tipo: 'zona', genere: 'area' }, 'Zona', <SquareDashed className="size-5" />),
           strum({ tipo: 'quota' }, 'Quota', <Ruler className="size-5" />),
           strum({ tipo: 'testo' }, 'Testo', <Type className="size-5" />),
@@ -282,23 +287,14 @@ export function BarraStrumenti({ strumento, cambia, insieme, scegliInsieme, live
             chiave: 'strutture',
             nome: 'Strutture',
             icona: <Fence className="size-5" />,
-            attivo: strumento.tipo === 'struttura' || strumento.tipo === 'sostegno' || strumento.tipo === 'modello',
-            azione: () => apriPannello('strutture'),
+            attivo: elenco ? elenco === 'strutture' : strumento.tipo === 'struttura' || strumento.tipo === 'sostegno' || strumento.tipo === 'modello' || strumento.tipo === 'traverso',
+            azione: () => (elenco === 'strutture' ? chiudiElenco() : apriPannello('strutture')),
           },
           fam('luci', 'Luci', <Lightbulb className="size-5" />),
           fam('audio', 'Audio', <Speaker className="size-5" />),
           fam('video', 'Video', <MonitorPlay className="size-5" />),
           fam('altro', 'Altro', <Package className="size-5" />),
-          {
-            chiave: 'oggetti',
-            nome: 'Oggetti',
-            icona: <Armchair className="size-5" />,
-            attivo: false,
-            azione: () => {
-              vaiAmbiente()
-              setCatalogo('oggetti')
-            },
-          },
+          oggetti,
         ]
   return (
     <nav className="pb-safe z-20 border-t border-bordo bg-superficie/95 backdrop-blur-lg" aria-label="Strumenti di disegno">
@@ -314,11 +310,7 @@ export function BarraStrumenti({ strumento, cambia, insieme, scegliInsieme, live
               ref={(b) => {
                 if (attivo) b?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
               }}
-              onClick={() => {
-                // un altro strumento: il catalogo aperto prima non serve più
-                setCatalogo(null)
-                v.azione()
-              }}
+              onClick={v.azione}
               className={`flex min-w-[3.15rem] flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-mini font-semibold whitespace-nowrap lg:text-[15px] ${attivo ? 'bg-primario-pieno text-su-primario' : 'text-testo/80 active:bg-superficie-2'}`}
             >
               {v.icona}
@@ -327,7 +319,6 @@ export function BarraStrumenti({ strumento, cambia, insieme, scegliInsieme, live
           )
         })}
       </div>
-      {catalogo && <CatalogoOggetti key={catalogo} quale={catalogo} scegli={cambia} chiudi={() => setCatalogo(null)} />}
     </nav>
   )
 }
@@ -350,24 +341,16 @@ type PropsInsieme = {
   tutti: () => void
   nessuno: () => void
   elimina: () => void
-  fine: () => void
 }
 
 export function BarraInsieme(p: PropsInsieme) {
   return (
     <div className="z-20 border-t border-bordo bg-superficie px-3 pt-2 pb-2" role="region" aria-label="Elementi scelti insieme">
-      <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <p className="text-[15px] font-semibold" role="status">
-            {p.quanti === 0 ? 'Scegli più elementi' : p.quanti === 1 ? '1 elemento scelto' : `${p.quanti} elementi scelti`}
-          </p>
-          {p.quanti > 0 && <p className="truncate text-[13px] text-testo-tenue">{p.testo}</p>}
-          <p className="mt-0.5 text-[13px] text-testo-tenue">{p.quanti ? AIUTO_SPOSTA : AIUTO_INSIEME}</p>
-        </div>
-        <button type="button" onClick={p.fine} className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-primario-pieno px-4 text-[15px] font-semibold text-su-primario active:bg-primario-forte">
-          <Check className="size-4" strokeWidth={3} /> Fine
-        </button>
-      </div>
+      <p className="text-[15px] font-semibold" role="status">
+        {p.quanti === 0 ? 'Scegli più elementi' : p.quanti === 1 ? '1 elemento scelto' : `${p.quanti} elementi scelti`}
+      </p>
+      {p.quanti > 0 && <p className="truncate text-[13px] text-testo-tenue">{p.testo}</p>}
+      <p className="mt-0.5 text-[13px] text-testo-tenue">{p.quanti ? AIUTO_SPOSTA : AIUTO_INSIEME}</p>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {p.quanti > 0 && (
           <Azione icona={<Trash2 className="size-4" />} pericolo onClick={p.elimina}>
@@ -411,10 +394,14 @@ type PropsDisegno = {
   creaTesto: (testo: string) => void
   cambiaGenere: (g: GenereZona) => void
   cambiaForma: (f: FormaStanza) => void
-  cambiaOggetto: (s: StrumentoOggetto) => void
+  /** porta, finestra, uscita o accesso */
+  cambiaApertura: (t: TipoOggetto) => void
+  /** apre il catalogo per mettere un altro oggetto */
+  apriOggetti: () => void
   /** oggetto da mettere: ruotato di 90° */
   ruotaOggetto: () => void
-  fine: () => void
+  /** lascia lo strumento (per quelli che non hanno un pulsante nella barra in basso) */
+  lascia: () => void
   /** tipo che si sta mettendo (americane e apparecchi) */
   voce: Voce | null
   /** quanti apparecchi (o pezzi: transenne, auto…) di questo tipo sono già sulla pianta */
@@ -459,7 +446,6 @@ export function BarraDisegno(p: PropsDisegno) {
   const [stanza, setStanza] = useState({ l: '', h: '' })
   const [reale, setReale] = useState('')
   const [testo, setTesto] = useState('')
-  const [catalogo, setCatalogo] = useState(false)
   const [soloImmagine, setSoloImmagine] = useState(() => p.doc.scalaVerificata && !!p.doc.sfondo)
 
   const tratto = (dx: number, dy: number) => {
@@ -575,7 +561,7 @@ export function BarraDisegno(p: PropsDisegno) {
             Togli punto
           </Azione>
           <Azione icona={<RectangleHorizontal className="size-4" />} onClick={() => p.concludi(true)} disabled={p.bozza.length < 3}>
-            {am ? 'Chiudi ad anello' : 'Chiudi la stanza'}
+            {am ? 'Chiudi ad anello' : 'Chiudi stanza'}
           </Azione>
           <Azione icona={am ? <Fence className="size-4" /> : <BrickWall className="size-4" />} onClick={() => p.concludi(false)} disabled={p.bozza.length < 2}>
             {am ? 'Fine struttura' : 'Fine muro'}
@@ -627,16 +613,19 @@ export function BarraDisegno(p: PropsDisegno) {
       </>
     )
   } else if (s.tipo === 'oggetto') {
-    const muro = APERTURE.has(s.oggetto)
     const a = arredo(s)
-    const come = muro
-      ? 'Tocca il muro dove va: si aggancia da sola.'
-      : a?.uso === 'fisso'
-        ? 'Tocca dove va. Puoi metterne altri, poi «Fine».'
+    const come =
+      a?.uso === 'fisso'
+        ? 'Tocca dove va. Puoi metterne quanti vuoi.'
         : a?.uso === 'riga'
           ? 'Tocca per metterne uno, oppure trascina: la fila si riempie da sola.'
           : 'Tocca dove va, oppure trascina per farlo della grandezza che vuoi.'
-    corpo = (
+    corpo = APERTURE.has(s.oggetto) ? (
+      <>
+        <Chips etichetta="Cosa mettere nel muro" opzioni={NEL_MURO.map((t) => ({ valore: t, etichetta: OGGETTI[t].nome }))} valore={s.oggetto} cambia={p.cambiaApertura} />
+        <p className="mt-2 text-[13px] text-testo-tenue">{conMouse('Tocca il muro dove va: si aggancia da sola.')}</p>
+      </>
+    ) : (
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <p className="min-w-[12rem] flex-1 text-[13px] text-testo-tenue">
           <b className="text-[15px] text-testo">{a?.nome ?? OGGETTI[s.oggetto].nome}</b>
@@ -644,15 +633,12 @@ export function BarraDisegno(p: PropsDisegno) {
           <br />
           {conMouse(come)}
         </p>
-        {!muro && (
-          <Azione icona={<RotateCw className="size-4" />} onClick={p.ruotaOggetto}>
-            Ruota 90°
-          </Azione>
-        )}
-        <Azione icona={<Replace className="size-4" />} onClick={() => setCatalogo(true)}>
+        <Azione icona={<RotateCw className="size-4" />} onClick={p.ruotaOggetto}>
+          Ruota 90°
+        </Azione>
+        <Azione icona={<Replace className="size-4" />} onClick={p.apriOggetti}>
           Cambia
         </Azione>
-        {catalogo && <CatalogoOggetti quale={muro ? 'muro' : 'oggetti'} scegli={p.cambiaOggetto} chiudi={() => setCatalogo(false)} />}
       </div>
     )
   } else if (s.tipo === 'sostegno' && p.voce) {
@@ -747,13 +733,18 @@ export function BarraDisegno(p: PropsDisegno) {
     )
   }
 
+  // si cambia o si lascia lo strumento dalla barra in basso; questi lì non hanno un pulsante loro
+  const uscita = s.tipo === 'sfondo' ? 'Fatto' : s.tipo === 'modello' || s.tipo === 'traverso' ? 'Lascia stare' : null
+
   return (
-    <div className="z-20 border-t border-bordo bg-superficie px-3 pt-2 pb-2">
+    <div className="z-20 overflow-hidden border-t border-bordo bg-superficie px-3 pt-2 pb-2">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">{corpo}</div>
-        <button type="button" onClick={p.fine} className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-primario-pieno px-4 text-[15px] font-semibold text-su-primario active:bg-primario-forte">
-          <Check className="size-4" strokeWidth={3} /> Fine
-        </button>
+        {uscita && (
+          <Azione icona={s.tipo === 'sfondo' ? <Check className="size-4" /> : <X className="size-4" />} onClick={p.lascia}>
+            {uscita}
+          </Azione>
+        )}
       </div>
     </div>
   )

@@ -815,6 +815,19 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
     vecchio menu ⋯. Nei pannelli i campi vanno su 2, 3 o 4 colonne secondo
     la larghezza del pannello (container query), non dello schermo. Fuori
     dall'editor lo stesso componente è un foglio dal basso;
+  - **un solo pulsante acceso nella barra in basso**: `BarraStrumenti`
+    accende l'elenco che si vede (`elenco`, calcolato nell'editor dalla
+    colonna: catalogo degli oggetti, strutture o una famiglia) oppure lo
+    strumento in uso, mai tutti e due. Il pulsante «Fine» non c'è più: si
+    cambia strumento direttamente e quello acceso, toccato di nuovo, torna a
+    «Seleziona»; «Fatto» o «Lascia stare» restano solo per gli strumenti senza
+    un pulsante loro (allinea immagine, struttura da posare, traverso). Porte,
+    finestre, uscite e accessi si scelgono nella barra, senza catalogo.
+    L'utente cambia strumento con `scegliStrumento`, che prima tiene il
+    disegno a metà (`tieniBozza`); `setStrumento` da solo lo butta;
+  - **immagine sostituita o tolta**: il file vecchio si cancella, quindi
+    `cambiaImmagine` mette l'immagine nuova anche nei disegni della storia:
+    «Annulla» non la riporta indietro;
   - **3D nella stessa pagina**: «Pianta | 3D» in alto al posto del
     pulsante 3D; il 3D non è più una finestra sopra l'editor ma prende il
     posto della pianta, con la stessa intestazione (annulla e ripeti), la
@@ -1130,6 +1143,12 @@ step e cose da ricordare. Le istruzioni d'uso sono nel [README](../README.md).
 - Più elementi insieme: 20 controlli in Node (`gruppo.ts`) e Edge senza
   finestra a 1366 px (riquadro, tocchi, Maiusc, Canc, Esc, due livelli) e a
   390 px con tocchi simulati. Non provato: un telefono vero.
+- Barra degli strumenti: Chrome senza finestra e un database finto, a 1366 px
+  col mouse e a 390 px con tocchi simulati: tutti i passaggi da un pulsante
+  all'altro nei due livelli (uno solo acceso, il pannello giusto), muro e
+  americana lasciati a metà, «Annulla» mentre si disegna, porte, oggetti, 3D,
+  PDF di più pagine, immagine sostituita e poi «Annulla», dipendente in sola
+  lettura. Non provati: Supabase vero, un telefono vero.
 - Planimetrie di prova (sala, giardino, dieci eventi, festival): su PGlite
   `aggiorna_planimetrie_prova.sql` dà gli stessi disegni dei file nuovi
   partendo da quelli vecchi, la seconda volta non cambia niente, non tocca le

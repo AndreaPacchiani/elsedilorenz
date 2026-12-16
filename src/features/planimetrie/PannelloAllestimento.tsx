@@ -1,5 +1,5 @@
 import { Check, ChevronLeft, ClipboardList, Eye, EyeOff, Hash, Lock, LockOpen, Pencil, Plus, SearchX, Trash2, TriangleAlert, X } from 'lucide-react'
-import { createContext, useContext, useDeferredValue, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useContext, useDeferredValue, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { conMouse } from '../../lib/mouse'
@@ -66,6 +66,8 @@ export type VistaPannello =
 
 type Props = {
   iniziale: VistaPannello
+  /** dice quale pagina si vede (accende il pulsante giusto nella barra in basso) */
+  inVista: (v: VistaPannello) => void
   doc: Documento
   modificabile: boolean
   lavoro: LavoroCompleto | null
@@ -117,7 +119,7 @@ function Titolo({ children, indietro }: { children: ReactNode; indietro?: () => 
   )
 }
 
-export function PannelloAllestimento({ iniziale, doc, modificabile, lavoro, applica, usa, seleziona, mettiStruttura, chiudi }: Props) {
+export function PannelloAllestimento({ iniziale, inVista, doc, modificabile, lavoro, applica, usa, seleziona, mettiStruttura, chiudi }: Props) {
   const [vista, setVista] = useState<VistaPannello>(iniziale)
   const [statoNuova, setStatoNuovaGrezzo] = useState<StatoNuova>(leggiStatoNuova)
   const setStatoNuova = (s: StatoNuova) => {
@@ -140,6 +142,8 @@ export function PannelloAllestimento({ iniziale, doc, modificabile, lavoro, appl
     const v = iniziale.tipo === 'voce' ? doc.voci.find((x) => x.id === iniziale.id) : null
     setBozza(v ? { voce: v, nuova: false, ritorno: null } : null)
   }
+
+  useEffect(() => inVista(vista), [inVista, vista])
 
   const modifica = (voce: Voce, ritorno: VistaPannello | null) => setBozza({ voce, nuova: false, ritorno })
   const crea = (famiglia: Famiglia, ritorno: VistaPannello | null) => setBozza({ voce: nuovaVoce(doc, famiglia), nuova: true, ritorno })

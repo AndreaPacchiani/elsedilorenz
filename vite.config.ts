@@ -77,7 +77,8 @@ export default defineConfig({
           {
             // lettore PDF e three.js: il nome del file cambia a ogni versione,
             // quindi quello salvato è sempre giusto (anche offline)
-            urlPattern: /\/assets\/(pdfjs|three)-[^/]*\.js$/,
+            // (il lettore PDF è in due file: pdfjs-….js e pdf.worker.min-….mjs)
+            urlPattern: /\/assets\/(pdfjs|pdf\.worker|three)[.-][^/]*\.m?js$/,
             handler: 'CacheFirst',
             options: {
               cacheName: 'librerie-pesanti',

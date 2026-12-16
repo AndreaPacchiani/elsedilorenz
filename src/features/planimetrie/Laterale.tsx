@@ -413,12 +413,14 @@ function Binario({ voci, s, tocca, verso }: { voci: VoceColonna[]; s: StatoColon
       const b = f.querySelector<HTMLElement>('[data-attivo="true"]')
       const g = segno.current
       if (!b || !g || !b.offsetWidth) return
+      // sul telefono la fila delle schede scorre: quella accesa deve vedersi
+      if (verso === 'schede') b.scrollIntoView({ block: 'nearest', inline: 'nearest' })
       if (g.offsetWidth === b.offsetWidth && g.offsetHeight === b.offsetHeight) return
       gsap.set(g, { x: b.offsetLeft, y: b.offsetTop, width: b.offsetWidth, height: b.offsetHeight, autoAlpha: 1, scale: 1, overwrite: true })
     })
     ro.observe(f)
     return () => ro.disconnect()
-  }, [])
+  }, [verso])
 
   return (
     <div ref={fila} className={`relative flex ${verso === 'schede' ? 'gap-1 overflow-x-auto [scrollbar-width:none]' : 'flex-col gap-1'}`}>

@@ -1,5 +1,5 @@
 import { Camera, FileImage } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Pulsante } from '../../components/ui/Pulsante'
 import { messaggioErrore } from '../inventario/azioni'
@@ -23,6 +23,9 @@ export function SceltaImmagine({ fotocamera = false, pdf = true, scelta, testoFi
   const inputFile = useRef<HTMLInputElement>(null)
   const [occupato, setOccupato] = useState(false)
   const [documento, setDocumento] = useState<Awaited<ReturnType<typeof apriPdf>> | null>(null)
+
+  // uscendo (o cambiando file) il PDF aperto si chiude
+  useEffect(() => () => documento?.chiudi(), [documento])
 
   async function file(f: File | undefined) {
     if (!f) return
@@ -48,7 +51,6 @@ export function SceltaImmagine({ fotocamera = false, pdf = true, scelta, testoFi
     setOccupato(true)
     try {
       scelta(await documento.pagina(n))
-      documento.chiudi()
       setDocumento(null)
     } catch (e) {
       toast.error(messaggioErrore(e))
@@ -76,6 +78,9 @@ export function SceltaImmagine({ fotocamera = false, pdf = true, scelta, testoFi
           ))}
         </div>
         {documento.pagine > n && <p className="mt-2 text-sm text-testo-tenue">Si possono scegliere le prime {n} pagine.</p>}
+        <Pulsante variante="fantasma" className="mt-2 -ml-3" disabled={occupato} onClick={() => setDocumento(null)}>
+          Scegli un altro file
+        </Pulsante>
       </div>
     )
   }

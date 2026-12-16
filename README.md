@@ -155,10 +155,15 @@ vedere la lista. In fondo il grafico dei prossimi 14 giorni.
   prende insieme sala, americane e luci. Stanze, palco e americane portano con
   sé porte, quello che hanno sopra e le luci appese. Le strutture bloccate
   restano ferme. Al computer anche Maiusc + clic, Ctrl+A e Canc.
+- **Cambiare strumento**: tocca quello che ti serve nella barra in basso, senza
+  chiudere prima quello di adesso. È acceso sempre e solo quello in uso;
+  toccandolo di nuovo torni a **Seleziona**. Un muro, una zona o un'americana
+  lasciati a metà non si perdono: resta quello che hai già disegnato (bastano
+  2 punti, 3 per una zona). Mentre disegni, «Annulla» toglie l'ultimo punto.
 - Altri strumenti in basso: **Seleziona** (tocca un elemento per spostarlo e
   cambiarlo), **Muri** (un tocco per ogni angolo, oppure scrivi la lunghezza e
-  scegli la direzione con le frecce), **Porte** (porte, finestre, uscite di
-  sicurezza, accessi: si agganciano al muro più vicino), **Zona** (area, area
+  scegli la direzione con le frecce), **Porte** (scegli tra porta, finestra,
+  uscita di sicurezza e accesso: si agganciano al muro più vicino), **Zona** (area, area
   riservata, zona tecnica, passaggio), **Quota**, **Testo** e, se c'è
   un'immagine, **Scala**. Con due dita sposti e ingrandisci la vista;
   sul computer rotella per ingrandire, tasto destro per spostare, «Vedi
@@ -239,7 +244,7 @@ vedere la lista. In fondo il grafico dei prossimi 14 giorni.
   Chiudi ad anello / Apri l'anello, Duplica (con gli appesi), Blocca,
   Nascondi, Cambia tipo, Elimina. Sul disegno: trascini gli
   angoli e il lato cambia di un pezzo alla volta, la maniglia in alto ruota.
-- **Apparecchi**: tocca dove metterli, uno dopo l'altro (poi «Fine»). Vicino a
+- **Apparecchi**: tocca dove metterli, uno dopo l'altro. Vicino a
   un'americana si **appendono** sotto di lei. Ogni tipo ha la sua numerazione
   (L1.1, L1.2…). Nel pannello dell'apparecchio: numero, altezza da terra,
   quantità (es. le casse di un cluster line array), moduli del ledwall in
