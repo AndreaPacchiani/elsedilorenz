@@ -41,6 +41,8 @@ export function App() {
         closeButton
         gap={10}
         offset="calc(env(safe-area-inset-top) + 12px)"
+        // sui telefoni conta solo questo: senza, gli avvisi finiscono sotto la fotocamera dell’iPhone
+        mobileOffset={{ top: 'calc(env(safe-area-inset-top) + 12px)', left: 16, right: 16 }}
         toastOptions={{ className: 'toast-ios', closeButtonAriaLabel: 'Chiudi avviso' }}
       />
     </>
