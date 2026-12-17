@@ -36,6 +36,7 @@
 | 1.2 | **Non esiste «Unisci strutture»**: due ring affiancati restano due, con un lato doppio e i cubi sbagliati nel materiale | Alta |
 | 1.3 | Non si può **continuare** un'americana da una punta né fare un **ramo** da un punto | Alta |
 | 3.1 | Un **traverso non si toglie più** (solo con Annulla subito dopo) | Alta |
+| 8.1 | **Americane curve**: le proposte «Ecco come si può fare» quasi mai tolgono l’avviso (ring, portali, americane attaccate); la soluzione vera (arco tangente) non viene mai proposta | Alta |
 | 2.1 | Il wizard «Nuova struttura» tiene le misure della forma di prima (portale da 15 m su 2 torri) e **non avvisa della campata** prima di metterla | Media |
 | 2.5 | Le lunghezze scritte o disegnate vengono **arrotondate in silenzio** ai pezzi (7,3 → 7,5 m) | Media |
 | 4.2 | La **vista salta** da sola (zoom diverso) quando si apre o chiude una barra o un pannello | Media |
@@ -355,6 +356,108 @@ un progetto Supabase di prova.
 
 ---
 
+## 8. Americane curve (aggiunto dopo la segnalazione: «confuse, l'avviso resta»)
+
+Controllato con script sulle funzioni vere (`inAltezza.ts`: `proposteArco`,
+`usaProposta`, `arcoEsatto`), su catalogo Global Truss F34 completo e archi
+che sporgono verso l'esterno. Ogni proposta è stata applicata come fa il
+pulsante e poi ricontrollata.
+
+### 8.1 Le proposte «Ecco come si può fare» non tolgono l'avviso — Alta
+
+Dopo aver toccato una proposta, nella grande maggioranza dei casi il lato
+resta «Così com'è non si fa con i pezzi veri», spesso con un angolo mancante
+in più. Risultati:
+
+| Struttura | Proposte con i curvi che diventano esatte |
+|---|---|
+| Arco da solo (non attaccato a niente) | 3 su 3 ✔ |
+| Ring 8 × 4 con un lato corto curvo (freccia 0,8 / 1,5 / 2,5 m) | 0 su 9 |
+| Ring a stadio (due lati curvi) | 0 su 3 |
+| Ring con il lato lungo curvo | 0 su 3 |
+| Portale con arco in alto sui montanti | 0 su 3 |
+| Americana a 3 tratti con quello in mezzo curvo | 1 su 3 (e restano 2 angoli da 149,6° che non esistono) |
+
+Le prove automatiche (`prove/americane.mjs`, «raggio che non esiste») provano
+solo l'arco da solo: per questo sono tutte verdi.
+
+**Perché**
+1. **In un anello la corda non può cambiare**: `conCorda` (`inAltezza.ts`)
+   restituisce null quando il lato è in un anello; allora la proposta piega
+   l'arco con il raggio del curvo ma sulla stessa corda, e i gradi che vengono
+   (es. 116°) non sono una somma di pezzi (45°, 90°…). Il titolo dice
+   «2 × F34R25-45» ma la struttura non è fatta con quei pezzi.
+2. **Agli estremi dell'arco serve un angolo che non esiste**: dove l'arco
+   incontra un lato dritto non è tangente, e il giunto diventa un angolo da
+   148°, 133°, 126,6°… Le proposte lo sanno (`quantiMancano`) ma vengono
+   mostrate lo stesso, e «Cambia:» lo dice solo se i giunti mancanti
+   **aumentano**.
+3. Nei pezzi con giunti ai capi il conto fa al massimo **2 giri**
+   (`for (let giro = 0; giro < 2; giro++)`) e, se non torna, la proposta
+   passa comunque se la struttura «si chiude» (`r.chiude`): non si
+   controlla `arcoEsatto` sul risultato.
+4. **Proposte doppie**: «2 × F34R25-45» e «3 × F34R25-45» danno la stessa
+   identica struttura (la corda è ferma, conta solo il raggio).
+5. **Raggio sotto metà corda**: con un curvo R15 o R20 (raggio 1,36 / 1,86 m)
+   su una corda di 4 m, `frecciaDa` fa un mezzo cerchio da 2 m di raggio: il
+   titolo promette «F34R20-90» e poi compare «Nessun pezzo curvo di raggio 2 m
+   nel tipo».
+
+### 8.2 «Curvo in piano» su un ring parte già sbagliato — Alta
+
+Ring 8 × 4 → lato corto → Forma «Curvo in piano»: l'app sceglie il raggio
+del curvo più piccolo adatto (`frecciaIniziale`) ma tiene la corda di 4 m →
+arco non esatto e 2 angoli mancanti **subito**. Ogni curva su un ring nasce
+con l'avviso arancione.
+
+### 8.3 La soluzione giusta esiste ma l'app non la propone — Alta
+
+Un ring «a D» montato davvero (mezzo cerchio **tangente** ai lati dritti,
+larghezza = 2 × raggio, es. 3,71 m con 2 × F34R20-90) è calcolato
+**perfettamente** dall'app: arco esatto, nessun giunto in mezzo, niente
+avvisi. Ma non c'è modo di arrivarci: né «Curvo in piano», né le proposte
+cambiano la larghezza del ring per far combaciare l'arco.
+
+### 8.4 Disegnare le curve è macchinoso — Media
+
+- Lo strumento di disegno fa solo tratti dritti: per una curva si disegna
+  dritto, si sceglie il lato, poi «Forma» e i numeri (raggio, freccia, gradi).
+- In pianta l'arco **non si trascina** (si può solo nella vista di lato, dove
+  si ferma sui raggi veri: `tiraArco`, `raggiCurvi`).
+- Non c'è «Arrotonda questo angolo» (un angolo a 90° che diventa un curvo da
+  90°), che è il caso più comune.
+- La scheda dice «non si fa» ma non dice **perché** (i gradi non tornano?
+  manca l'angolo agli estremi?).
+
+### Cosa fare
+
+1. **Mai una proposta che lascia l'avviso** (piccolo, subito): in
+   `proposteArco` tenere solo le proposte dopo le quali `arcoEsatto` è vero e
+   i giunti mancanti non aumentano; togliere quelle doppie (stessa struttura);
+   niente raggi sotto metà corda se la corda non può cambiare. Meglio nessuna
+   proposta, con la spiegazione, che una che non funziona.
+2. **Proposta «tangente» per prima**: arco che parte e arriva in linea con i
+   lati vicini (gradi = quanto gira la struttura in quel punto: 180° per la
+   punta di una D, 90° per un angolo arrotondato), con il raggio vero più
+   vicino; la corda diventa 2·R·sen(gradi/2) e la struttura si adatta.
+3. **Negli anelli cambiare la larghezza**: per far tornare la corda spostare
+   insieme i nodi da quella parte e allungare o accorciare i lati vicini,
+   come già fa `lungoLato` per i ring rettangolari («il lato di fronte cambia
+   uguale»). Dire nella proposta cosa cambia («il ring diventa largo 3,71 m»).
+4. **«Curvo in piano» su un ring** = proposta tangente già applicata (con le
+   misure che cambiano scritte nell'avviso), non un arco qualsiasi.
+5. **Scheda del lato**: dire il motivo («i gradi vengono 116°: con curvi da
+   45° servono 90° o 135°» / «all'estremo serve un angolo da 148°: non c'è»).
+6. **«Arrotonda angolo»** nella scheda di un punto a 90° (e 45°…), e una
+   maniglia per trascinare l'arco anche in pianta, che si ferma sui raggi veri.
+7. **Prove nuove** (gruppo «Curve in strutture vere» in `prove/americane.mjs`):
+   per ring con lato corto curvo, stadio, lato lungo curvo, portale con arco,
+   americana con tratto curvo → ogni proposta applicata con `usaProposta`
+   deve dare `arcoEsatto` vero e nessun giunto mancante in più; ring 8 × 4 →
+   «Curvo in piano» → nessun avviso; un ring a D tangente viene proposto.
+
+---
+
 ## Piano di lavoro a fasi
 
 Ogni fase si chiude con `npm run build`, `npm run lint`,
@@ -375,6 +478,13 @@ Ogni fase si chiude con `npm run build`, `npm run lint`,
   di un ring → cubo a 3 vie, stessa altezza; unire e poi dividere → si torna
   com'era; appesi e sostegni seguono; tipo diverso o altezza diversa → rifiuto
   con spiegazione.
+
+**Fase 2b — Americane curve (3–4 giorni)**
+- Subito il punto 1 di «Cosa fare» in 8 (nessuna proposta che lascia
+  l’avviso, niente doppioni): si può fare anche insieme alla fase 1.
+- Poi proposta tangente, anelli che cambiano larghezza, «Curvo in piano» che
+  nasce giusto, motivo scritto nella scheda, «Arrotonda angolo», arco
+  trascinabile in pianta; prove del gruppo «Curve in strutture vere».
 
 **Fase 3 — Editor più tranquillo (2–3 giorni)**
 - 4.2 vista che non salta; 4.3 ingombri; 4.4 scritte; 4.5 telefono;
@@ -403,6 +513,10 @@ Ogni fase si chiude con `npm run build`, `npm run lint`,
   collegare: controllare a mano cubi e giunti nel materiale.
 - **Forme a L, U, zig-zag**: disegnarle tutte in una volta, punto dopo punto,
   senza staccare.
+- **Ring con un lato curvo**: per ora farlo largo 2 volte il raggio del curvo
+  (es. 3,71 m con i curvi R20 da 90°), così l’arco è un mezzo cerchio che
+  combacia con i lati dritti; non fidarsi delle proposte finché l’avviso
+  resta.
 - **Traverso messo per sbaglio**: Annulla subito, prima di fare altro.
 - **Misure**: le lunghezze diventano sempre una somma dei pezzi del tipo (con
   il mezzo metro: multipli di 0,5 m). Leggere le misure nell'avviso dopo aver
