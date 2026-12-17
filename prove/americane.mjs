@@ -21,6 +21,7 @@ const N = await app.modulo('americane/suggerimenti.ts')
 const F = await app.modulo('americane/forma3d.ts')
 const P = await app.modulo('americane/posa.ts')
 const Q = await app.modulo('americane/quote.ts')
+const X = await app.modulo('americane/scontri.ts')
 
 let bene = 0
 const male = []
@@ -765,6 +766,62 @@ const anello = (quota = 5) => M.monta(forma(F34c, [{ x: 0, y: 0 }, { x: 6, y: 0 
   const d = A.dettaglioStruttura(con, [F34c, torreP])
   prova('avvisi: ognuno una volta sola', new Set(d.avvisi).size === d.avvisi.length && d.avvisi.length > 0)
   uguale('torri contate per altezza', d.sostegni.map((x) => x.numeri.length).sort(), [2, 2])
+}
+
+// ---------------------------------------------------------------------
+titolo('Un’americana non passa dentro un’altra')
+{
+  const voci = [quadra, quadraCubi, triangolare, torre]
+  const am = (id, punti, quota = 5, voce = quadra, chiusa = false) => ({ ...A.nuovaStruttura(vuoto, voce, punti, chiusa, quota), id, nome: id })
+  const doc = (...elementi) => ({ voci, elementi, sfondo: null })
+  const P2 = (x, y, z) => (z ? { x, y, z } : { x, y })
+  const base = am('A', [P2(0, 0), P2(8, 0)])
+  const passa = (b, a = base) => X.scontroNuovo(doc(a), doc(a, b)) !== null
+  prova('incrociate alla stessa altezza: no', passa(am('B', [P2(4, -3), P2(4, 3)])))
+  prova('incrociate, una 2 m più su: sì', !passa(am('B', [P2(4, -3), P2(4, 3)], 7)))
+  prova('una appoggiata sopra l’altra: sì', !passa(am('B', [P2(4, -3), P2(4, 3)], 5.29)))
+  prova('sopra ma per metà dentro: no', passa(am('B', [P2(4, -3), P2(4, 3)], 5.15)))
+  prova('una accanto all’altra, a contatto: sì', !passa(am('B', [P2(0, 0.29), P2(8, 0.29)])))
+  prova('accanto ma 10 cm dentro: no', passa(am('B', [P2(0, 0.19), P2(8, 0.19)])))
+  prova('testa contro testa: sì', !passa(am('B', [P2(8, 0), P2(14, 0)])))
+  prova('due copie nello stesso posto: no', passa({ ...base, id: 'B' }))
+  prova('in pendenza che attraversa quella in piano: no', passa(am('B', [P2(4, -3), P2(4, 3, 4)], 3)))
+  prova('in pendenza che ci passa sotto: sì', !passa(am('B', [P2(4, -3), P2(4, 3, 1)], 2)))
+  prova('in diagonale, a 45°: no', passa(am('B', [P2(2, -2), P2(6, 2)])))
+  {
+    const arco = { ...am('B', [P2(4, -3), P2(4, 3)], 3), lati: [{ a: 0, b: 1, curva: 2.2, piano: 90 }] }
+    prova('arco che sale e la attraversa: no', passa(arco))
+    prova('arco che ci passa sotto: sì', !passa({ ...arco, lati: [{ a: 0, b: 1, curva: 1, piano: 90 }] }))
+    prova('arco con la corda sotto ma il colmo sopra, di lato a tutte e due: sì', !passa({ ...arco, quota: 5.4 }))
+  }
+  prova('un anello attorno, senza toccarla: sì', !passa(am('R', [P2(-2, -2), P2(10, -2), P2(10, 2), P2(-2, 2)], 5, quadra, true)))
+  const conT = { ...am('T', [P2(4, -3), P2(4, 3)], 9), sostegni: [{ id: 't', voce: 'torre', numero: 1, lato: 0, t: 0.5 }] }
+  prova('la torre di un’altra struttura la attraversa: no', passa(conT))
+  prova('la torre le sta accanto: sì', !passa({ ...conT, sostegni: [{ ...conT.sostegni[0], t: 0 }] }))
+  const sola = { ...A.nuovoApparecchio(torre, P2(4, 0), 1, 0), alto: 5 }
+  prova('torre in piedi da sola alta fin sotto l’americana: sì', !passa(sola))
+  prova('torre in piedi da sola che la trapassa: no', passa({ ...sola, alto: 6 }))
+  prova('una luce non c’entra', X.scontroNuovo(doc(base), doc(base, { ...sola, voce: 'luce' })) === null)
+  // lati della stessa struttura
+  const otto = am('S', [P2(0, 0), P2(6, 6), P2(6, 0), P2(0, 6)])
+  prova('una spezzata che si attraversa da sola: no', X.scontroNuovo(doc(), doc(otto))?.b.id === 'S')
+  prova('un anello normale: sì', X.scontroNuovo(doc(), doc(am('S', [P2(0, 0), P2(6, 0), P2(6, 6), P2(0, 6)], 5, quadra, true))) === null)
+  for (const forma of Object.keys(A.FORME)) {
+    const r = A.proposteStruttura({ forma, larghezza: 8, profondita: 6, quota: 5, traversi: 1, inCorto: false, americana: quadraCubi, sostegno: torre, voci: [quadraCubi, torre], scorte: new Map() }) ?? []
+    for (const p of r.slice(0, 1)) prova(`«${A.FORME[forma].nome}» già pronta non si attraversa da sola`, X.scontroNuovo(doc(), doc({ ...p.struttura, id: 'F' })) === null)
+  }
+  // i disegni fatti prima: si possono sistemare, ma non peggiorare
+  const dentro = am('B', [P2(4, -3), P2(4, 3)])
+  const vecchio = doc(base, dentro)
+  uguale('quello che c’era già si vede', X.scontriDi(vecchio, 'A').map((x) => x.id), ['B'])
+  prova('e si può spostare', X.scontroNuovo(vecchio, doc(base, A.spostaStruttura(dentro, 1, 0))) === null)
+  prova('ma una volta fuori non ci si torna', X.scontroNuovo(doc(base, { ...dentro, quota: 8 }), vecchio) !== null)
+  prova('cambiare solo il nome si può sempre', X.scontroNuovo(vecchio, doc(base, { ...dentro, nome: 'x' })) === null)
+  // altezza libera più vicina e copia accanto
+  const q = X.quotaLibera(doc(base), dentro)
+  prova('altezza libera più vicina: appena sopra', q === 5.3, String(q))
+  prova('con una torre che trapassa non basta l’altezza', X.quotaLibera(doc(base), conT) === null)
+  for (const s of [base, am('R', [P2(0, 0), P2(8, 0), P2(8, 6), P2(0, 6)], 5, quadra, true)]) prova(`la copia di ${s.id} nasce dove non tocca niente`, X.scontroNuovo(doc(s), X.copiaLibera(doc(s), s).doc) === null)
 }
 
 await app.chiudi()

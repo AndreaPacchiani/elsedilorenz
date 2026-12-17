@@ -1,4 +1,4 @@
-import { Camera, Eye, Lightbulb, Minus, Navigation2, Plus, Ruler, Tag } from 'lucide-react'
+import { Camera, Eye, Footprints, Lightbulb, Minus, Navigation2, Plus, Ruler, Tag } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { colMouse, conMouse } from '../../lib/mouse'
@@ -72,6 +72,8 @@ import {
   type Struttura,
   type Voce,
 } from './modello'
+import { Passeggiata } from './Passeggiata'
+import { cammina, creaMondo, fermo, occhi, punteggio, type Comandi, type Mondo, type Punteggio, type Stato } from './camminata'
 import { IconaVoce } from './Simboli'
 
 /**
@@ -931,9 +933,13 @@ type Ganci = {
   /** cosa succede lasciando ora l'elemento trascinato (null = niente da dire) */
   avviso: (testo: string | null) => void
   mossa: () => void
+  /** giochino «Cammina»: come sta andando */
+  gioco: (p: Punteggio) => void
 }
 
 type Motore = {
+  /** si cammina nell'evento in prima persona, con questi comandi (null = si torna alla vista di sempre) */
+  passeggia: (comandi: Comandi | null) => void
   aggiorna: (doc: Documento) => void
   evidenzia: () => void
   inquadra: (q: Inquadratura) => void
@@ -1097,11 +1103,84 @@ function creaMotore(nodo: HTMLElement, ganci: { current: Ganci }, bussola: { cur
   /** scivolata dopo aver lasciato il dito (metri al millisecondo) */
   let inerzia: { v: Vector3; t: number } | null = null
   const dita = new Map<number, { x: number; y: number }>()
+  // ----- giochino «Cammina»: la camera è negli occhi di chi gira per l'evento -----
+  let gioco: { mondo: Mondo; stato: Stato; comandi: Comandi; pass: Group[]; ora: number; detto: number } | null = null
+  const dondola = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const gettoni = new Group()
+  scena.add(gettoni)
+  const gPass = new BoxGeometry(0.34, 0.46, 0.03)
+  const gFaro = new CylinderGeometry(0.16, 0.16, 14, 12, 1, true)
+  const mPass = new MeshBasicMaterial({ color: '#facc15' })
+  const mFaro = new MeshBasicMaterial({ color: '#facc15', transparent: true, opacity: 0.22, depthWrite: false, side: DoubleSide })
+  const vediGioco = (si: boolean) => {
+    evidenza.visible = !si
+    costruita.sigle.visible = !si && opz.sigle
+    costruita.misure.visible = !si && opz.pezzi
+  }
+  const passeggia = (comandi: Comandi | null) => {
+    gettoni.clear()
+    if (!comandi || !doc) {
+      if (!gioco) return
+      gioco = null
+      camera.fov = 50
+      vediGioco(false)
+      centraLibera(spostata.x, spostata.y)
+      return inquadra('pubblico', false)
+    }
+    rimettiTrascina()
+    volo = null
+    inerzia = null
+    const mondo = creaMondo(doc)
+    const pass = mondo.pass.map((p) => {
+      const g = new Group()
+      const c = new Mesh(gPass, mPass)
+      c.position.y = 1.2
+      const f = new Mesh(gFaro, mFaro)
+      f.position.y = 7
+      g.add(c, f)
+      g.position.set(p.x, p.z, p.y)
+      gettoni.add(g)
+      return g
+    })
+    gioco = { mondo, stato: mondo.partenza, comandi, pass, ora: performance.now(), detto: 0 }
+    vediGioco(true)
+    camera.clearViewOffset()
+    chiedi()
+  }
+  const unPasso = (g: NonNullable<typeof gioco>, ora: number) => {
+    if (!g.comandi.pausa) g.stato = cammina(g.mondo, g.stato, g.comandi, Math.min(0.05, Math.max(0, ora - g.ora) / 1000))
+    g.comandi.giraOra = g.comandi.alzaOra = 0
+    g.ora = ora
+    const s = g.stato
+    g.pass.forEach((x, i) => {
+      x.visible = !s.presi.has(i)
+      x.rotation.y = ora / 600
+    })
+    camera.position.set(s.x, occhi(s, dondola), s.y)
+    camera.rotation.set(s.alzata, s.giro, 0, 'YXZ')
+    // in verticale lo schermo è stretto: si allarga lo sguardo
+    camera.fov = camera.aspect < 1 ? 78 : 62
+    camera.near = 0.08
+    camera.far = 700
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    if (ora - g.detto > 150) {
+      g.detto = ora
+      ganci.current.gioco(punteggio(g.mondo, s))
+    }
+  }
   const disegna = () => {
     scegliDettaglio(costruita.radice.children, camera)
     renderer.render(scena, camera)
   }
   const giroCiclo = (ora: number) => {
+    if (gioco) {
+      unPasso(gioco, ora)
+      risoluzione(inMoto)
+      disegna()
+      rinfresco = requestAnimationFrame(giroCiclo)
+      return
+    }
     let ancora = dita.size > 0
     if (scivolaLibera()) ancora = true
     if (volo) {
@@ -1155,13 +1234,14 @@ function creaMotore(nodo: HTMLElement, ganci: { current: Ganci }, bussola: { cur
     if (!l || !h) return
     renderer.setSize(l, h)
     camera.aspect = l / h
-    centraLibera(spostata.x, spostata.y)
+    if (!gioco) centraLibera(spostata.x, spostata.y)
     camera.updateProjectionMatrix()
     chiedi()
   })
   ro.observe(nodo)
 
   const inquadra = (q: Inquadratura, animata = true) => {
+    if (gioco) return // si sta camminando
     if (!doc) return // ancora niente da inquadrare: ci pensa il primo «aggiorna»
     const cx = (rVista.minX + rVista.maxX) / 2
     const cz = (rVista.minY + rVista.maxY) / 2
@@ -1192,8 +1272,7 @@ function creaMotore(nodo: HTMLElement, ganci: { current: Ganci }, bussola: { cur
 
   const applicaOpzioni = () => {
     costruita.fasci.visible = opz.fasci
-    costruita.sigle.visible = opz.sigle
-    costruita.misure.visible = opz.pezzi
+    vediGioco(!!gioco)
     for (const m of costruita.muri) {
       m.transparent = !opz.muri
       m.opacity = opz.muri ? 1 : 0.28
@@ -1671,6 +1750,7 @@ function creaMotore(nodo: HTMLElement, ganci: { current: Ganci }, bussola: { cur
   }
 
   const giu = (e: PointerEvent) => {
+    if (gioco) return
     if (e.pointerType === 'mouse' && e.button > 2) return
     tela.setPointerCapture(e.pointerId)
     dita.set(e.pointerId, { x: e.clientX, y: e.clientY })
@@ -1698,6 +1778,7 @@ function creaMotore(nodo: HTMLElement, ganci: { current: Ganci }, bussola: { cur
   }
 
   const muovi = (e: PointerEvent) => {
+    if (gioco) return
     if (!dita.has(e.pointerId)) return
     dita.set(e.pointerId, { x: e.clientX, y: e.clientY })
     const m = modo
@@ -1789,6 +1870,7 @@ function creaMotore(nodo: HTMLElement, ganci: { current: Ganci }, bussola: { cur
   }
 
   const su = (e: PointerEvent) => {
+    if (gioco) return
     if (!dita.has(e.pointerId)) return
     const p = dita.get(e.pointerId)!
     dita.delete(e.pointerId)
@@ -1911,6 +1993,7 @@ function creaMotore(nodo: HTMLElement, ganci: { current: Ganci }, bussola: { cur
   /** rotellina (e pizzico sul trackpad, che arriva con Ctrl): avvicina verso il puntatore */
   const rotella = (e: WheelEvent) => {
     e.preventDefault()
+    if (gioco) return
     volo = null
     inerzia = null
     const passo = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY
@@ -1946,7 +2029,8 @@ function creaMotore(nodo: HTMLElement, ganci: { current: Ganci }, bussola: { cur
       evidenzia()
     },
     evidenzia,
-    inquadra,
+    inquadra: (q) => inquadra(q),
+    passeggia,
     libero(destra, basso) {
       coperto.destra = Math.min(destra, nodo.clientWidth * 0.7)
       coperto.basso = Math.min(basso, nodo.clientHeight * 0.6)
@@ -1988,7 +2072,7 @@ function creaMotore(nodo: HTMLElement, ganci: { current: Ganci }, bussola: { cur
       tela.removeEventListener('contextmenu', niente)
       ro.disconnect()
       evidenza.clear()
-      for (const x of [gScatola, gBordi, gPallina, mGiallo, mPunto, mBordo, mLuce]) x.dispose()
+      for (const x of [gPass, gFaro, mPass, mFaro, gScatola, gBordi, gPallina, mGiallo, mPunto, mBordo, mLuce]) x.dispose()
       libera(scena)
       for (const x of costruita.f.condivisi) (x as { dispose: () => void }).dispose()
       renderer.dispose()
@@ -2063,9 +2147,30 @@ export default function Vista3d(props: PropsVista3d) {
     posa: nulla,
     avviso: nulla,
     mossa: nulla,
+    gioco: nulla,
   })
   /** cosa succede lasciando l'elemento che si sta trascinando */
   const [avviso, setAvviso] = useState<string | null>(null)
+  /** giochino «Cammina» */
+  const [gioca, setGioca] = useState(false)
+  const [punti, setPunti] = useState<Punteggio | null>(null)
+  const comandi = useRef(fermo())
+  /** sul PC il mouse resta agganciato e gira la visuale; se il browser non vuole si trascina */
+  const aggancia = () => {
+    if (colMouse && !document.pointerLockElement) void Promise.resolve(contenitore.current?.requestPointerLock()).catch(() => {})
+  }
+  const parti = () => {
+    aggancia()
+    setPunti(null)
+    setGioca(true)
+    motore.current?.passeggia(comandi.current)
+  }
+  const smetti = () => {
+    if (document.pointerLockElement) document.exitPointerLock()
+    setGioca(false)
+    setInq('pubblico')
+    motore.current?.passeggia(null)
+  }
   useEffect(() => {
     ultime.current = props
     inqOra.current = inq
@@ -2079,6 +2184,7 @@ export default function Vista3d(props: PropsVista3d) {
       posa: props.posa ?? nulla,
       avviso: (t) => setAvviso(t),
       mossa: () => setInq(null),
+      gioco: (p) => setPunti(p),
     }
   })
 
@@ -2154,11 +2260,12 @@ export default function Vista3d(props: PropsVista3d) {
   }
 
   return (
-    <div className="absolute inset-0 z-10 bg-[#151922] text-white" role="region" aria-label="Vista 3D">
+    <div className={`${gioca ? 'fixed z-50' : 'absolute z-10'} inset-0 bg-[#151922] text-white`} role="region" aria-label="Vista 3D">
       <div ref={contenitore} className="absolute inset-0 touch-none" />
+      {gioca && <Passeggiata comandi={comandi} punti={punti} aggancia={aggancia} ricomincia={parti} esci={smetti} />}
 
       {/* in alto, nella parte libera: inquadrature, cosa mostrare, salva immagine */}
-      <div className="pointer-events-none absolute top-2 left-2 flex flex-col items-start gap-2" style={{ right: lib.destra + 8 }}>
+      <div className={`pointer-events-none absolute top-2 left-2 flex-col items-start gap-2 ${gioca ? 'hidden' : 'flex'}`} style={{ right: lib.destra + 8 }}>
         <div className="pointer-events-auto flex max-w-full gap-1 overflow-x-auto rounded-full bg-[#151922]/70 p-1 lg:flex-wrap lg:rounded-3xl ring-1 ring-white/12 backdrop-blur-xl [scrollbar-width:none]">
           <Scelta attivo={inq === 'pubblico'} onClick={() => inquadra('pubblico')}>
             <Eye className="size-4" /> Dal pubblico
@@ -2168,6 +2275,9 @@ export default function Vista3d(props: PropsVista3d) {
           </Scelta>
           <Scelta attivo={inq === 'lato'} onClick={() => inquadra('lato')}>
             Di lato
+          </Scelta>
+          <Scelta attivo={false} onClick={parti}>
+            <Footprints className="size-4" /> Cammina
           </Scelta>
           <span className="mx-1 my-1.5 w-px shrink-0 bg-white/20" />
           <Scelta attivo={opz.fasci} onClick={() => setOpz({ ...opz, fasci: !opz.fasci })}>
@@ -2195,7 +2305,7 @@ export default function Vista3d(props: PropsVista3d) {
       </div>
 
       {/* in basso, nella parte libera: bussola, strumento in uso o legenda */}
-      <div className="pointer-events-none absolute left-0 flex flex-col gap-2" style={{ right: lib.destra, bottom: lib.basso }}>
+      <div className={`pointer-events-none absolute left-0 flex-col gap-2 ${gioca ? 'hidden' : 'flex'}`} style={{ right: lib.destra, bottom: lib.basso }}>
         <div className="flex items-center justify-end gap-2 px-2">
           {[
             { f: 1.3, nome: 'Allontana', icona: <Minus className="size-5" /> },

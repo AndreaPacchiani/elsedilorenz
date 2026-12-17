@@ -548,6 +548,12 @@ Altre planimetrie di prova, più grandi:
 [`festival_prova.sql`](supabase/dati_prova/festival_prova.sql) (un festival di
 200 × 130 m).
 
+Il lavoro più difficile di tutti è
+[`festival_estremo_prova.sql`](supabase/dati_prova/festival_estremo_prova.sql):
+tre palchi con americane storte, inclinate e ad arco, più materiale, preventivo e
+sub-noleggi. Funziona anche senza il magazzino di prova; si toglie con
+[`rimuovi_festival_estremo_prova.sql`](supabase/dati_prova/rimuovi_festival_estremo_prova.sql).
+
 Se le planimetrie di prova sono **già nel database** non serve toglierle:
 [`aggiorna_planimetrie_prova.sql`](supabase/dati_prova/aggiorna_planimetrie_prova.sql)
 le porta alle novità (gente, strumenti, oggetti veri, americane a misura di

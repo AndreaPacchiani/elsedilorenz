@@ -36,6 +36,7 @@ import {
   vociOrdinate,
   type ContoVoce,
 } from './allestimento'
+import { scontriDi } from './americane/scontri'
 import { rimontaTipo, togliTipo } from './montaggio'
 import { Azione, CampoNumero, CampoTesto } from './Campi'
 import { COLORI, FAMIGLIE, ORDINE_FAMIGLIE, SIMBOLI, SOSTEGNI, campataPredefinita, formatta, type ArticoloRif, type Documento, type Famiglia, type Pezzo, type Simbolo, type Struttura, type Voce } from './modello'
@@ -77,7 +78,7 @@ type Props = {
   doc: Documento
   modificabile: boolean
   lavoro: LavoroCompleto | null
-  applica: (d: Documento) => void
+  applica: (d: Documento) => boolean
   /** sceglie il tipo da mettere sulla pianta (o, con «attuale», quello nuovo dell'apparecchio selezionato) */
   usa: (voce: Voce, doc: Documento) => void
   /** seleziona un elemento sulla pianta (dall'elenco delle strutture) */
@@ -197,6 +198,8 @@ export function PannelloAllestimento({ iniziale, inVista, doc, modificabile, lav
               scegliArticolo={setScopo}
               indietro={torna}
               salva={(voce) => {
+                // più grossa potrebbe passare dentro le altre: allora il tipo resta aperto
+                if (!bozza.nuova && !applica(rimontaTipo(doc, cambiaVoce(doc, voce), voce.id))) return
                 ricorda(voce).catch((e) => toast.warning(`Il tipo è salvato in questa planimetria, ma i collegamenti col magazzino non sono stati ricordati per le altre: ${messaggioErrore(e)}`))
                 if (bozza.nuova) {
                   const d = { ...doc, voci: [...doc.voci, voce] }
@@ -206,7 +209,7 @@ export function PannelloAllestimento({ iniziale, inVista, doc, modificabile, lav
                     esci()
                     return
                   }
-                } else applica(rimontaTipo(doc, cambiaVoce(doc, voce), voce.id))
+                }
                 torna()
               }}
               elimina={() => {
@@ -471,6 +474,7 @@ function ElencoStrutture({
   const tipi = vociOrdinate(doc.voci.filter((v) => v.famiglia === 'struttura'))
   const americane = tipi.filter((v) => v.simbolo === 'americana')
   const sostegni = tipi.filter((v) => v.simbolo !== 'americana')
+  const scontri = new Set(strutture.filter((s) => scontriDi(doc, s.id).length).map((s) => s.id))
   const sole = doc.elementi.filter((e) => e.tipo === 'apparecchio').flatMap((e) => {
     const voce = doc.voci.find((v) => v.id === e.voce)
     return voce?.simbolo === 'torre' ? [{ e, voce, t: torreSola(e, voce) }] : []
@@ -504,7 +508,11 @@ function ElencoStrutture({
                     <span className="flex items-center gap-1.5 font-medium">
                       <span className="truncate">{s.nome}</span>
                       {voce && <Sigla voce={voce} />}
-                      {d.avvisi.length > 0 && <TriangleAlert className="size-4 shrink-0 text-fuori" aria-label="Da verificare" />}
+                      {scontri.has(s.id) ? (
+                        <TriangleAlert className="size-4 shrink-0 text-guasto" aria-label="Passa dentro un’altra americana" />
+                      ) : (
+                        d.avvisi.length > 0 && <TriangleAlert className="size-4 shrink-0 text-fuori" aria-label="Da verificare" />
+                      )}
                     </span>
                     <span className="block truncate text-nota text-testo-tenue tabular-nums">
                       {testoMisure(d)} · {testoAltezze(d.altezze)} · {sost || 'senza sostegni'}

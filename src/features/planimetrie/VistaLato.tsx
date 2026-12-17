@@ -30,7 +30,6 @@ type Trascina = {
   /** il disegno com'era: si riparte sempre da lì */
   prima: Documento
   s: Struttura
-  ultimo: Documento | null
   vista: Vista
   /** la struttura si vedeva tutta da sola: alla fine torna a vedersi tutta */
   auto: boolean
@@ -55,8 +54,12 @@ type Props = {
   setVertice: (i: number | null) => void
   setLato: (i: number | null) => void
   anteprima: (d: Documento) => void
-  /** prima = com'era all'inizio del gesto (per «Annulla») */
-  applica: (d: Documento, prima?: Documento) => void
+  /** gesto lasciato perdere */
+  rimetti: (d: Documento) => void
+  /** gesto finito: prima = com'era all'inizio (per «Annulla») */
+  concludi: (prima: Documento) => void
+  /** perché quello che si trascina non può andare dov'è il dito */
+  urto: string | null
   /** px coperti dai pannelli */
   coperto: { destra: number; basso: number }
 }
@@ -81,7 +84,7 @@ export function VistaLato(p: Props) {
   )
 }
 
-function Fianchi({ doc, s, strutture, scegli, modificabile, vertice, lato, setVertice, setLato, anteprima, applica, coperto }: Props & { s: Struttura }) {
+function Fianchi({ doc, s, strutture, scegli, modificabile, vertice, lato, setVertice, setLato, anteprima, rimetti, concludi, urto, coperto }: Props & { s: Struttura }) {
   const svg = useRef<SVGSVGElement>(null)
   const [dim, setDim] = useState<{ l: number; h: number } | null>(null)
   const [fianco, setFianco] = useState<Fianco>('davanti')
@@ -193,7 +196,7 @@ function Fianchi({ doc, s, strutture, scegli, modificabile, vertice, lato, setVe
     const g = gesto.current
     gesto.current = null
     if (g?.tipo !== 'trascina') return
-    anteprima(g.prima)
+    rimetti(g.prima)
     setSegno(null)
     setFerma(null)
     if (g.auto) setMia(null)
@@ -223,7 +226,7 @@ function Fianchi({ doc, s, strutture, scegli, modificabile, vertice, lato, setVe
   /** Comincia a trascinare quello che c'era sotto il dito (o il foglio) */
   const inizia = (g: Attesa): Gesto => {
     if (!libera || (!g.maniglia && g.lato === null)) return { tipo: 'pan', id: g.id, inizio: g.inizio, vista: v }
-    const comune = { tipo: 'trascina' as const, id: g.id, prima: doc, ultimo: null, vista: v, auto: mia?.di !== chiave, da: g.inizio }
+    const comune = { tipo: 'trascina' as const, id: g.id, prima: doc, vista: v, auto: mia?.di !== chiave, da: g.inizio }
     // lo zoom non deve cambiare sotto il dito
     setMia({ di: chiave, v })
     setFerma(u)
@@ -309,8 +312,7 @@ function Fianchi({ doc, s, strutture, scegli, modificabile, vertice, lato, setVe
       dopo = { ...g.s, quota, nodi: g.s.nodi.map((p) => ({ ...p, ...sp(p) })), modello: g.s.modello && { ...g.s.modello, centro: sp(g.s.modello.centro) } }
       setSegno({ guide: [], testo: `↑ ${metri(quota)}` })
     }
-    g.ultimo = trasforma(g.prima, com0, dopo, mappa)
-    anteprima(g.ultimo)
+    anteprima(trasforma(g.prima, com0, dopo, mappa))
   }
 
   const su = (e: PE<SVGSVGElement>, annullato = false) => {
@@ -328,7 +330,7 @@ function Fianchi({ doc, s, strutture, scegli, modificabile, vertice, lato, setVe
       setSegno(null)
       setFerma(null)
       if (g.auto) setMia(null)
-      if (g.ultimo) applica(g.ultimo, g.prima)
+      concludi(g.prima)
       return
     }
     if (g.tipo !== 'attesa') return
@@ -429,7 +431,11 @@ function Fianchi({ doc, s, strutture, scegli, modificabile, vertice, lato, setVe
             cambia={setFianco}
           />
         </div>
-        {segno?.testo ? (
+        {urto ? (
+          <span className="rounded-full bg-guasto px-3.5 py-1.5 text-[14px] font-semibold text-white shadow-lg" role="status">
+            {urto}
+          </span>
+        ) : segno?.testo ? (
           <span className="rounded-full bg-[#facc15] px-3.5 py-1.5 text-[14px] font-semibold text-[#151922] tabular-nums shadow-lg" role="status">
             {segno.testo}
           </span>

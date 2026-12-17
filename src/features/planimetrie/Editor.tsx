@@ -20,6 +20,7 @@ import { angoliSerie } from './americane/catalogo'
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as PE, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
+import { consiglioScontro, quotaLibera, scontriDi, scontroNuovo, testoScontri, testoScontro, type Scontro } from './americane/scontri'
 import { Pulsante } from '../../components/ui/Pulsante'
 import { StatoVuoto } from '../../components/ui/StatoVuoto'
 import { gsap } from '../../lib/animazioni'
@@ -356,7 +357,41 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
   const torna = useTorna()
   const lavoro = useLavoro(p.lavoro_id)
   const storia = useStoria(iniziale.documento)
-  const { doc, applica, anteprima, annulla } = storia
+  const { doc, annulla, applica: scrivi, anteprima: mostra } = storia
+  /** quello che si sta trascinando non ci sta: resta all'ultimo posto buono finché il dito non va più in là */
+  const [urto, setUrto] = useState<string | null>(null)
+  const avvisaScontro = (x: Scontro, d: Documento) => void toast.error(testoScontro(x, d), { id: 'scontro', description: consiglioScontro(x) })
+  /**
+   * Ogni modifica passa di qui. Se un'americana finirebbe dentro un'altra non si fa
+   * niente, si dice perché e torna false.
+   */
+  const applica = useCallback((d: Documento, prima?: Documento): boolean => {
+    const x = scontroNuovo(doc, d)
+    if (x) {
+      avvisaScontro(x, d)
+      return false
+    }
+    scrivi(d, prima)
+    return true
+  }, [doc, scrivi])
+  /** Come «applica», mentre si trascina. False = non ci sta, il disegno resta com'era */
+  const anteprima = (d: Documento): boolean => {
+    const x = scontroNuovo(doc, d)
+    setUrto(x && testoScontro(x, d))
+    if (!x) mostra(d)
+    return !x
+  }
+  /** Trascinamento lasciato perdere: torna tutto com'era */
+  const rimetti = (d: Documento) => {
+    setUrto(null)
+    mostra(d)
+  }
+  /** Trascinamento finito: resta l'ultimo posto buono */
+  const concludiTrascinamento = (prima: Documento) => {
+    if (urto) toast.warning(urto, { id: 'scontro', description: 'È rimasta dove c’era posto.' })
+    setUrto(null)
+    applica(doc, prima)
+  }
   const [nome, setNome] = useState(iniziale.nome)
   const [sfondoPath, setSfondoPath] = useState(p.sfondo_path)
   const sfondoUrl = useUrlFoto(sfondoPath)
@@ -658,7 +693,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
   // ----- modifiche -----
   const sostituisci = (d: Documento, id: string, nuovo: Elemento): Documento => ({ ...d, elementi: d.elementi.map((e) => (e.id === id ? nuovo : e)) })
   const aggiungi = (nuovo: Elemento, seleziona = true) => {
-    applica({ ...doc, elementi: [...doc.elementi, nuovo] })
+    if (!applica({ ...doc, elementi: [...doc.elementi, nuovo] })) return false
     if (seleziona) {
       setStrumentoGrezzo({ tipo: 'seleziona' })
       setSelezione(nuovo.id)
@@ -666,6 +701,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
       setCursore(null)
       portaInVista(nuovo)
     }
+    return true
   }
   const elimina = useCallback(
     (id: string) => {
@@ -796,27 +832,42 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
     })
   }
 
+  /** Una struttura nuova che a quell'altezza passerebbe dentro un'altra va all'altezza libera più vicina (null = lì non ci sta) */
+  const alPosto = (base: Documento, s: Struttura): { s: Struttura; nota: string } | null => {
+    const quota = quotaLibera(base, s)
+    if (quota === s.quota) return { s, nota: '' }
+    const con = { ...base, elementi: [...base.elementi, s] }
+    if (quota !== null) return { s: { ...s, quota }, nota: ` Sta a ${metri(quota)} da terra: a ${metri(s.quota)} passava dentro ${testoScontri(scontriDi(con, s.id), s, con).replace('Passa dentro ', '')}.` }
+    const x = scontroNuovo(base, con)
+    if (x) avvisaScontro(x, con)
+    return null
+  }
+
   /** Mette una struttura con i punti disegnati (e un sostegno su ogni angolo, se scelto) */
   const mettiStruttura = (punti: Punto[], chiusa: boolean, base: Documento = doc) => {
-    if (!voceAttiva) return
+    if (!voceAttiva) return false
     let s = nuovaStruttura(base, voceAttiva, punti, chiusa, opzStruttura.quota)
     const sostegno = opzStruttura.sostegno ? trovaVoce(base, opzStruttura.sostegno) : null
     if (sostegno) s = sostegniAiNodi(base, s, sostegno)
     // restano i pezzi mostrati mentre si disegna (7 m → 3 + 3 + 1); i cubi si aggiungono
     const r = monta(s, base.voci, { disegnata: true, soloPezzi: true })
-    s = r.struttura
-    applica({ ...base, elementi: [...base.elementi, s] })
+    const posto = alPosto(base, r.struttura)
+    if (!posto) return false
+    s = posto.s
+    if (!applica({ ...base, elementi: [...base.elementi, s] })) return false
     const cubi = montabile(s, base.voci) ? giunti(s, voceAttiva, base.voci).filter((g) => g?.cubo).length : 0
-    if (!r.chiude) toast.warning(`${s.nome}: con questi pezzi l’anello non si chiude preciso. Prova a farlo a squadra.`)
-    else toast.success(`${s.nome} messa: ${testoMisure(misureStruttura(s))}${cubi ? `, ${cubi} ${cubi === 1 ? 'cubo compreso' : 'cubi compresi'}` : ''}`)
+    if (!r.chiude) toast.warning(`${s.nome}: con questi pezzi l’anello non si chiude preciso. Prova a farlo a squadra.${posto.nota}`)
+    else toast.success(`${s.nome} messa: ${testoMisure(misureStruttura(s))}${cubi ? `, ${cubi} ${cubi === 1 ? 'cubo compreso' : 'cubi compresi'}` : ''}.${posto.nota}`)
+    return true
   }
 
   /** Mette la struttura di «Nuova struttura» con il centro in p, e la seleziona */
   const posaModello = (pronta: Struttura, p: Punto) => {
-    const s = posaStruttura(doc, pronta, p)
-    aggiungi(s)
+    const posto = alPosto(doc, posaStruttura(doc, pronta, p))
+    if (!posto || !aggiungi(posto.s)) return
+    const { s } = posto
     const d = dettaglioStruttura(s, doc.voci)
-    toast.success(`${s.nome} messa: ${d.testo}`)
+    toast.success(`${s.nome} messa: ${d.testo}${posto.nota && `.${posto.nota}`}`)
   }
   /** Traverso tra due punti di una struttura: nascono i cubi a T; sostegni e appesi seguono */
   const posaTraverso = (s: Struttura, a: PuntoStruttura, b: PuntoStruttura) => {
@@ -825,7 +876,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
       toast.error(r.errore)
       return false
     }
-    applica(trasforma(doc, s, r.struttura, r.mappa))
+    if (!applica(trasforma(doc, s, r.struttura, r.mappa))) return false
     setStrumento({ tipo: 'seleziona' })
     setSelezione(s.id)
     setVertice(null)
@@ -849,7 +900,8 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
         if (bozza.length >= 3) aggiungi(chiusaDritta(nuovaZona(bozza, strumento.genere)))
         else toast.error('Una zona ha almeno 3 punti')
       } else if (strumento.tipo === 'struttura') {
-        if (bozza.length >= 2) mettiStruttura(bozza, chiudi && bozza.length >= 3)
+        // se non ci sta, il disegno a metà resta: si sposta l'ultimo punto o si cambia altezza
+        if (bozza.length >= 2 && !mettiStruttura(bozza, chiudi && bozza.length >= 3)) return
       }
       setBozza([])
     },
@@ -873,8 +925,9 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
         if (ultimo && distanza(ultimo, q) < 1e-6) return
         if (bozza.length >= 3 && distanza(bozza[0], q) < 1e-6) {
           if (strumento.tipo === 'parete') aggiungi(chiusaDritta(nuovaParete(bozza, true)))
-          else if (strumento.tipo === 'struttura') mettiStruttura(bozza, true)
-          else aggiungi(chiusaDritta(nuovaZona(bozza, strumento.genere)))
+          else if (strumento.tipo === 'struttura') {
+            if (!mettiStruttura(bozza, true)) return
+          } else aggiungi(chiusaDritta(nuovaZona(bozza, strumento.genere)))
           setBozza([])
           return
         }
@@ -998,7 +1051,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
     if (!voceAttiva) return
     if (!s && voceAttiva.simbolo === 'torre') {
       const t = nuovaTorre(doc, voceAttiva, q)
-      applica({ ...doc, elementi: [...doc.elementi, t] })
+      if (!applica({ ...doc, elementi: [...doc.elementi, t] })) return
       toast.success(`${voceAttiva.sigla}.${t.numero}: torre da sola, alta ${metri(t.alto)}`)
       return
     }
@@ -1029,7 +1082,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
       toast.error(r.errore)
       return
     }
-    applica(trasforma(doc, s, r.struttura, r.mappa))
+    if (!applica(trasforma(doc, s, r.struttura, r.mappa))) return
     setVertice(null)
     const sigla = `${voce.sigla}.${x.numero}`
     if (!r.chiude) toast.warning(`${sigla} messa, ma con il suo cubo l’anello non si chiude preciso: controlla i pezzi`)
@@ -1062,7 +1115,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
       // secondo dito: zoom; si annulla quello che stava facendo il primo
       const g = gesto.current
       const prima = g && (g.tipo === 'sposta' || g.tipo === 'gruppo' || g.tipo === 'maniglia' || g.tipo === 'sfondo') ? g.prima : doc
-      if (prima !== doc) anteprima(prima)
+      if (prima !== doc) rimetti(prima)
       const [a, b] = [...puntatori.current.values()]
       const c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
       gesto.current = { tipo: 'pinch', d0: Math.max(10, distanza(a, b)), k0: v.k, m0: aMondo(c), prima }
@@ -1289,7 +1342,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
     setPartenza(null)
     setRiquadroScelta(null)
     if (annullato) {
-      if (g.tipo === 'sposta' || g.tipo === 'gruppo' || g.tipo === 'maniglia' || g.tipo === 'sfondo') anteprima(g.prima)
+      if (g.tipo === 'sposta' || g.tipo === 'gruppo' || g.tipo === 'maniglia' || g.tipo === 'sfondo') rimetti(g.prima)
       setCursore(null)
       return
     }
@@ -1304,7 +1357,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
       return
     }
     if (g.tipo === 'sposta' || g.tipo === 'gruppo' || g.tipo === 'maniglia' || g.tipo === 'sfondo') {
-      applica(doc, g.prima)
+      concludiTrascinamento(g.prima)
       return
     }
     if (g.tipo === 'attesa') {
@@ -1433,7 +1486,11 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
       // il disegno è già giusto: si ingrandisce solo l'immagine, tenendo fermo il primo punto
       applica(applicaScalaSfondo(doc, f, calibra.a))
     } else {
-      applica(scalaDisegno(doc, f))
+      // la scala giusta serve comunque: se con le misure vere due americane si toccano lo si dice e basta
+      const d = scalaDisegno(doc, f)
+      const x = scontroNuovo(doc, d)
+      if (x) toast.warning(`Con le misure vere ${testoScontro(x, d).replace('passerebbe', 'passa')}`, { description: consiglioScontro(x) })
+      scrivi(d)
       setVista((w) => (w ? { ...w, k: w.k / f } : w))
     }
     setCalibra(null)
@@ -1524,11 +1581,12 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
         struttura={{
           trasforma: trasformaStruttura,
           applica: (d, id) => {
-            applica(d)
+            if (!applica(d)) return false
             if (id) {
               setSelezione(id)
               setVertice(null)
             }
+            return true
           },
           mettiSostegno: (t) => usaVoce(t),
           mettiIn: mettiSostegnoIn,
@@ -1808,7 +1866,11 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
               <TriangleAlert className="size-4" /> Scala non verificata: misure indicative{modificabile ? ' · Imposta' : ''}
             </button>
           )}
-          {aggancio ? (
+          {urto ? (
+            <span className="rounded-full bg-guasto px-3.5 py-1.5 text-[14px] font-semibold text-white shadow-lg" role="status">
+              {urto}
+            </span>
+          ) : aggancio ? (
             <span className="rounded-full bg-[#facc15] px-3.5 py-1.5 text-[14px] font-semibold text-[#151922] shadow-lg" role="status">
               {aggancio.testo}
             </span>
@@ -1852,7 +1914,9 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
             setVertice={setVertice}
             setLato={setLato}
             anteprima={anteprima}
-            applica={applica}
+            rimetti={rimetti}
+            concludi={concludiTrascinamento}
+            urto={urto}
             coperto={coperto}
           />
         )}
@@ -2081,7 +2145,7 @@ function Editor({ p, iniziale, modificabile, piuNuova, ricarica }: { p: Planimet
               else {
                 if (app.voce !== v.id) {
                   const r = pronta(app, d.voci) ? conAmericana(app, d.voci, v) : { struttura: { ...app, voce: v.id }, mappa: undefined }
-                  applica(trasforma(d, app, r.struttura, r.mappa))
+                  if (!applica(trasforma(d, app, r.struttura, r.mappa))) return
                 }
                 toast.success(`${app.nome}: ora è ${v.sigla} · ${v.nome}`)
               }

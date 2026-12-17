@@ -10,7 +10,6 @@ import {
   chiudiAnello,
   conTorri,
   dettaglioStruttura,
-  duplicaStruttura,
   ePiatta,
   eRing,
   giraSezione,
@@ -39,6 +38,7 @@ import {
   type PropostaStruttura,
   type VersoSezione,
 } from './allestimento'
+import { copiaLibera, quotaLibera, scontriDi, testoScontri } from './americane/scontri'
 import { pendenza } from './americane/sezioni'
 import { altezzaNodo, alzaNodi, conPendenza, inPianoTutta, nomePunti, saleCon, usaProposta } from './inAltezza'
 import { LatiStruttura } from './LatiStruttura'
@@ -60,10 +60,10 @@ import { IconaVoce } from './Simboli'
  */
 
 export type AzioniStruttura = {
-  /** la struttura cambia: gli apparecchi appesi la seguono («mappa» se cambiano i lati) */
-  trasforma: (dopo: Struttura, mappa?: MappaLati) => void
+  /** la struttura cambia: gli apparecchi appesi la seguono («mappa» se cambiano i lati). False = passerebbe dentro un'altra, non si è fatto niente */
+  trasforma: (dopo: Struttura, mappa?: MappaLati) => boolean
   /** documento nuovo (es. dopo «Duplica») e cosa selezionare */
-  applica: (d: Documento, seleziona?: string) => void
+  applica: (d: Documento, seleziona?: string) => boolean
   /** strumento per mettere sostegni di quel tipo toccando la struttura */
   mettiSostegno: (voce: Voce) => void
   /** mette subito un sostegno in quel punto della struttura (una torre porta il suo cubo) */
@@ -114,6 +114,9 @@ export function ProprietaStruttura({ s: disegnata, doc, vertice, lato: latoScelt
   const d = useMemo(() => dettaglioStruttura(s, doc.voci), [s, doc.voci])
   const appesi = useMemo(() => appesiA(doc, s).length, [doc, s])
   const libera = modificabile && !s.bloccata
+  /** americane che occupano lo stesso posto (disegni fatti prima del controllo) */
+  const scontri = useMemo(() => scontriDi(doc, s.id), [doc, s.id])
+  const libero = useMemo(() => (scontri.length ? quotaLibera(doc, s) : null), [scontri, doc, s])
   const { scorte } = useScorte(doc, z.lavoro, s.id)
   const tipiSostegno = vociOrdinate(doc.voci.filter((x) => SOSTEGNI.has(x.simbolo)))
   const nodo = vertice !== null && vertice < s.nodi.length ? vertice : null
@@ -129,7 +132,7 @@ export function ProprietaStruttura({ s: disegnata, doc, vertice, lato: latoScelt
       toast.error(r.errore)
       return
     }
-    z.trasforma(r.struttura, r.mappa)
+    if (!z.trasforma(r.struttura, r.mappa)) return
     if (r.struttura.nodi.length !== s.nodi.length || r.struttura.lati.length !== s.lati.length) z.setVertice(null)
     if (!r.chiude) toast.warning('Con questi pezzi l’anello non si chiude preciso: controlla le misure')
     else if (fatto) toast.success(fatto)
@@ -238,8 +241,8 @@ export function ProprietaStruttura({ s: disegnata, doc, vertice, lato: latoScelt
         key="dup"
         icona={<Copy className="size-4" />}
         onClick={() => {
-          const r = duplicaStruttura(doc, s)
-          z.applica(r.doc, r.copia.id)
+          const r = copiaLibera(doc, s)
+          if (!z.applica(r.doc, r.copia.id)) return
           toast.success(`${r.copia.nome}: copiata con ${appesi} ${appesi === 1 ? 'apparecchio appeso' : 'apparecchi appesi'}`)
         }}
       >
@@ -320,6 +323,21 @@ export function ProprietaStruttura({ s: disegnata, doc, vertice, lato: latoScelt
         )}
       </div>
 
+      {scontri.length > 0 && (
+        <div className="mt-2 rounded-xl bg-guasto/12 px-3 py-2 text-[13px]" role="alert">
+          <p className="flex items-center gap-1.5 font-semibold text-guasto">
+            <TriangleAlert className="size-4 shrink-0" /> {testoScontri(scontri, s, doc)}
+          </p>
+          <p className="mt-0.5">Così non si può montare: spostala o cambia altezza.</p>
+          {libera && libero !== null && (
+            <div className="mt-1.5">
+              <Azione icona={<Wrench className="size-4" />} onClick={() => z.trasforma({ ...s, quota: libero }) && toast.success(`${s.nome}: ora sta a ${metri(libero)} da terra`)}>
+                Mettila a {metri(libero)}
+              </Azione>
+            </div>
+          )}
+        </div>
+      )}
       {d.avvisi.length > 0 && (
         <div className="mt-2 rounded-xl bg-fuori/12 px-3 py-2 text-[13px]">
           <p className="flex items-center gap-1.5 font-semibold text-fuori">
@@ -365,7 +383,7 @@ export function ProprietaStruttura({ s: disegnata, doc, vertice, lato: latoScelt
           montata={!!montata}
           applica={applica}
           usaProposta={(p) => {
-            z.applica(usaProposta(doc, s.id, p))
+            if (!z.applica(usaProposta(doc, s.id, p))) return
             if (p.struttura.lati.length !== s.lati.length) z.setVertice(null)
             toast.success(`${s.nome}: ${p.titolo}`)
           }}
@@ -586,7 +604,7 @@ function CorreggiGiunti({ s, doc, applica }: { s: Struttura; doc: Documento; app
  * pezzi liberi (sostegni e appesi restano sugli stessi lati, alla stessa
  * frazione). Se la misura non si chiude esatta si sceglie tra le più vicine.
  */
-function MisureModello({ s, doc, lavoro, trasforma }: { s: Struttura; doc: Documento; lavoro: LavoroCompleto | null; trasforma: (dopo: Struttura) => void }) {
+function MisureModello({ s, doc, lavoro, trasforma }: { s: Struttura; doc: Documento; lavoro: LavoroCompleto | null; trasforma: (dopo: Struttura) => boolean }) {
   const forma = s.modello!.forma as FormaStruttura
   const info = FORME[forma]
   const { scorte } = useScorte(doc, lavoro, s.id)
@@ -594,7 +612,7 @@ function MisureModello({ s, doc, lavoro, trasforma }: { s: Struttura; doc: Docum
   const misure = { larghezza: s.modello!.misure.larghezza ?? 0, profondita: s.modello!.misure.profondita ?? 0 }
 
   const applica = (p: PropostaStruttura) => {
-    trasforma(rifaiStruttura(s, p))
+    if (!trasforma(rifaiStruttura(s, p))) return
     setProposte(null)
     if (p.mancano.length) toast.warning(`${s.nome}: ${testoMisureModello(forma, p.larghezza, p.profondita)}, ma non basta: ${p.mancano.map((r) => r.articolo.nome).join(', ')}`)
     else toast.success(`${s.nome}: ${testoMisureModello(forma, p.larghezza, p.profondita)} · ${p.pezzi.map((x) => `${x.n} da ${formatta(x.lunghezza)} m`).join(', ')}`)

@@ -784,7 +784,7 @@ type PropsProprieta = {
   /** apparecchio selezionato da passare a un altro tipo */
   cambiaTipo: (a: Apparecchio) => void
   /** azioni per le strutture (con i loro apparecchi appesi) */
-  struttura: Pick<AzioniStruttura, 'applica' | 'mettiSostegno' | 'mettiIn' | 'apriTipi' | 'cambiaTipo' | 'lavoro' | 'traverso' | 'vistaLato'> & { trasforma: (prima: Struttura, dopo: Struttura, mappa?: MappaLati) => void }
+  struttura: Pick<AzioniStruttura, 'applica' | 'mettiSostegno' | 'mettiIn' | 'apriTipi' | 'cambiaTipo' | 'lavoro' | 'traverso' | 'vistaLato'> & { trasforma: (prima: Struttura, dopo: Struttura, mappa?: MappaLati) => boolean }
 }
 
 const fmtQ = (n: number) => new Intl.NumberFormat('it-IT', { maximumFractionDigits: 2 }).format(n)

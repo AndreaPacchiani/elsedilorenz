@@ -748,14 +748,14 @@ export function ruotaStruttura(s: Struttura, g: number, centro: Punto = centroSt
 }
 
 /** Copia della struttura (spostata di d) con i suoi apparecchi appesi: numeri nuovi per sostegni e apparecchi */
-export function duplicaStruttura(doc: Documento, s: Struttura, d = 1): { doc: Documento; copia: Struttura } {
+export function duplicaStruttura(doc: Documento, s: Struttura, d: Punto = { x: 1, y: 1 }): { doc: Documento; copia: Struttura } {
   const numeri = new Map<string, number>()
   const numero = (voce: string) => {
     const n = numeri.get(voce) ?? prossimoNumero(doc, voce)
     numeri.set(voce, n + 1)
     return n
   }
-  const base = spostaStruttura(s, d, d)
+  const base = spostaStruttura(s, d.x, d.y)
   const copia: Struttura = {
     ...base,
     id: nuovoId(),
@@ -764,7 +764,7 @@ export function duplicaStruttura(doc: Documento, s: Struttura, d = 1): { doc: Do
     nascosta: false,
     sostegni: s.sostegni.map((x) => ({ ...x, id: nuovoId(), numero: numero(x.voce) })),
   }
-  const appesi = appesiA(doc, s).map((a): Apparecchio => ({ ...a, id: nuovoId(), x: a.x + d, y: a.y + d, numero: numero(a.voce) }))
+  const appesi = appesiA(doc, s).map((a): Apparecchio => ({ ...a, id: nuovoId(), x: a.x + d.x, y: a.y + d.y, numero: numero(a.voce) }))
   return { doc: { ...doc, elementi: [...doc.elementi, copia, ...appesi] }, copia }
 }
 
